@@ -1,0 +1,222 @@
+{
+  "data1.dat": {
+    "sha256": "fafcc39a95233bf3d7603389eb8f3be2eb56ebc6f9032172544db59c5cbfe419",
+    "size": 1017215499,
+    "files": [
+      {
+        "path": "update/common/text/americanRR.gxt",
+        "size": 9620
+      },
+      {
+        "path": "update/common/text/frenchRR.gxt",
+        "size": 10544
+      },
+      {
+        "path": "update/common/text/germanRR.gxt",
+        "size": 9826
+      },
+      {
+        "path": "update/common/text/italianRR.gxt",
+        "size": 9620
+      },
+      {
+        "path": "update/common/text/japaneseRR.gxt",
+        "size": 26552
+      },
+      {
+        "path": "update/common/text/russianRR.gxt",
+        "size": 15192
+      },
+      {
+        "path": "update/common/text/spanishRR.gxt",
+        "size": 11518
+      },
+      {
+        "path": "update/pc/audio/config/CATEGORIES.DAT15",
+        "size": 15859
+      },
+      {
+        "path": "update/pc/audio/config/CURVES.DAT12",
+        "size": 37254
+      },
+      {
+        "path": "update/pc/audio/config/EFLC_SPEECH.DAT",
+        "size": 4498
+      },
+      {
+        "path": "update/pc/audio/config/rpf.xml",
+        "size": 6363
+      },
+      {
+        "path": "update/pc/audio/config/SOUNDS.DAT15",
+        "size": 1929323
+      },
+      {
+        "path": "update/pc/audio/config/speech.dat",
+        "size": 544393
+      },
+      {
+        "path": "update/pc/audio/sfx/RADIO_RESTORATION.rpf",
+        "size": 676575232
+      },
+      {
+        "path": "update/TBoGT/e2_audio.xml",
+        "size": 753
+      },
+      {
+        "path": "update/TBoGT/e2_radio.xml",
+        "size": 415
+      },
+      {
+        "path": "update/TBoGT/pc/audio/config/EP2_GAME.DAT16",
+        "size": 42818
+      },
+      {
+        "path": "update/TBoGT/pc/audio/config/EP2_RADIO_GAME.DAT16",
+        "size": 2477
+      },
+      {
+        "path": "update/TBoGT/pc/audio/config/EP2_RADIO_SOUNDS.DAT15",
+        "size": 53200
+      },
+      {
+        "path": "update/TBoGT/pc/audio/config/EP2_SOUNDS.DAT15",
+        "size": 367546
+      },
+      {
+        "path": "update/TBoGT/pc/audio/sfx/RR_EP2_SFX.rpf",
+        "size": 296474624
+      },
+      {
+        "path": "update/TLAD/e1_radio.xml",
+        "size": 559
+      },
+      {
+        "path": "update/TLAD/pc/audio/config/EP1_GAME.DAT16",
+        "size": 34711
+      },
+      {
+        "path": "update/TLAD/pc/audio/config/EP1_RADIO_GAME.DAT16",
+        "size": 2648
+      },
+      {
+        "path": "update/TLAD/pc/audio/config/EP1_RADIO_SOUNDS.DAT15",
+        "size": 80587
+      },
+      {
+        "path": "update/TLAD/pc/audio/config/EP1_RADIO_SPEECH.DAT",
+        "size": 1134
+      },
+      {
+        "path": "update/TLAD/pc/audio/config/EP1_SOUNDS.DAT15",
+        "size": 205819
+      },
+      {
+        "path": "update/TLAD/pc/audio/sfx/RR_EP1_SFX.rpf",
+        "size": 221806592
+      }
+    ]
+  },
+  "opALL.dat": {
+    "sha256": "c63269b255ad08f9d6ee76bdb8a809465293c80dcd1106bea5d884ea32702c7d",
+    "size": 69209,
+    "files": [
+      {
+        "path": "update/pc/audio/config/GAME.DAT16",
+        "size": 268352
+      }
+    ]
+  },
+  "opCLASSIC.dat": {
+    "sha256": "0345a725b1366f04a169163cacb654fdfb3560ddf30373b225ac668425b1a08a",
+    "size": 69190,
+    "files": [
+      {
+        "path": "update/pc/audio/config/GAME.DAT16",
+        "size": 268320
+      }
+    ]
+  },
+  "opSPLITBETA.dat": {
+    "sha256": "5a85600477e4943115fd4a6a4135c46ac3c48dd2c20625b7a255150bf5a2ac45",
+    "size": 68558,
+    "files": [
+      {
+        "path": "update/pc/audio/config/eflc_GAME.DAT16",
+        "size": 266976
+      }
+    ]
+  },
+  "opSPLITVANILLA.dat": {
+    "sha256": "0601952783fb131969335f8f74ae339b681ffca349f76732262a62ef51692fcf",
+    "size": 68543,
+    "files": [
+      {
+        "path": "update/pc/audio/config/eflc_GAME.DAT16",
+        "size": 266944
+      }
+    ]
+  },
+  "opSPLITbase.dat": {
+    "sha256": "570241b91d5ccfbdfd0c117f4295e1e950d2e560786cae74e45cdab52106d000",
+    "size": 527308,
+    "files": [
+      {
+        "path": "update/pc/audio/config/EFLC_SOUNDS.DAT15",
+        "size": 1929203
+      },
+      {
+        "path": "update/TBOGT/downsplit.dat",
+        "size": 100
+      },
+      {
+        "path": "update/TBOGT/e2_audio.xml",
+        "size": 1349
+      },
+      {
+        "path": "update/TBOGT/e2_radio.xml",
+        "size": 195
+      },
+      {
+        "path": "update/TBOGT/setup2.xml",
+        "size": 784
+      },
+      {
+        "path": "update/tlad/downsplit.dat",
+        "size": 102
+      },
+      {
+        "path": "update/tlad/e1_audio.xml",
+        "size": 1229
+      },
+      {
+        "path": "update/tlad/e1_radio.xml",
+        "size": 268
+      },
+      {
+        "path": "update/tlad/setup2.xml",
+        "size": 781
+      }
+    ]
+  },
+  "opVANILLA.dat": {
+    "sha256": "6d18f09ecb3e981934c928a09a13f6bb59720cf2502d825de0622ca1cd2545be",
+    "size": 69060,
+    "files": [
+      {
+        "path": "update/pc/audio/config/GAME.DAT16",
+        "size": 268136
+      }
+    ]
+  },
+  "opVANILLABETA.dat": {
+    "sha256": "1bb3301e9fa2a82797db2fd39c7caf60823e8d2db868084f1722073fa27cac09",
+    "size": 68687,
+    "files": [
+      {
+        "path": "update/pc/audio/config/GAME.DAT16",
+        "size": 268168
+      }
+    ]
+  }
+}

@@ -23,10 +23,13 @@ Expect rough edges, and please report what you find in the
    [releases](https://github.com/Awis13/liberty-pro-max/releases) and open it.
    It is not signed by Apple: the first time, go to System Settings, Privacy &
    Security, and press **Open Anyway**.
-2. Drop your Grand Theft Auto IV folder (or `GTAIV.exe`) on it. If asked,
-   install Apple's Command Line Tools with its button (free).
-3. Press **Build Liberty Pro Max**. About 5 to 20 minutes later it is in
-   Applications: open it, check the options, press **Play**.
+2. Drop your GTA IV folder or `GTAIV.exe` on the Builder. For the Complete
+   Edition, follow the [Patch 8 steps](#complete-edition-with-the-builder).
+   Install Apple's Command Line Tools if the Builder asks.
+3. Click **Build Liberty Pro Max**. The app goes in Applications after about
+   5 to 20 minutes.
+4. To restore the radio, follow the [Radio Restoration steps](#restore-the-radio).
+   Open Liberty Pro Max and click **Play**.
 
 For the iPad, the iPhone and the Apple TV, see [Install](#install).
 
@@ -51,11 +54,11 @@ iPad's touch controls are there too, but small on a phone).
 
 ## What you need
 
-- **Your own GTA IV for PC, version 1.0.8.0**: the folder with `GTAIV.exe`
-  (SHA-256 `3d90e7c516fa450ca002e5031e62c0f66b404590f33e6cc9793b0da4fffbfd0f`)
-  and the game's data next to it (`pc/`, `common/`, …). Only this file, as
-  Rockstar signed it, works: a changed or cracked exe does not. The Complete
-  Edition (1.2.0.x) is not supported.
+- **Your own GTA IV for PC.** Use the folder with `GTAIV.exe`, `pc/` and
+  `common/`. The Complete Edition also has `TLAD/` and `TBoGT/`.
+  Liberty Pro Max compiles Rockstar's signed `GTAIV.exe` version 1.0.8.0.
+  Check its SHA-256 against
+  `3d90e7c516fa450ca002e5031e62c0f66b404590f33e6cc9793b0da4fffbfd0f`.
 
   If you own the game on Steam, you can download this version from your own
   account with [DepotDownloader](https://github.com/SteamRE/DepotDownloader)
@@ -91,12 +94,72 @@ iPad's touch controls are there too, but small on a phone).
 
 ### Mac, with the Builder
 
-See [Quick start](#quick-start). The Builder carries everything that is not
-the game's code (the runtime, its libraries, the translator) and compiles only
-what it translates from your own `GTAIV.exe`, with Apple's compiler; no
-Homebrew. `builder/make_builder.sh` makes it.
+See [Quick start](#quick-start). The Builder carries the runtime, libraries
+and translator. It uses Apple's compiler. Run `builder/make_builder.sh` to
+package the Builder from source.
+
+#### Complete Edition with the Builder
+
+1. Install [7-Zip](https://www.7-zip.org/) with
+   `brew install sevenzip`, or put the standalone `7zz` in `/usr/local/bin`.
+   A game folder that already has Rockstar's 1.0.8.0 executable can skip
+   this step.
+2. Drop the Complete Edition folder on the Builder. Use the folder that
+   contains `GTAIV.exe`, or its parent if it contains a `GTAIV` subfolder.
+3. Click **Download Rockstar's GTA IV Patch 8 installer**. Choose the
+   downloaded `GTA_IV_EFIGS_PATCH_8.exe` in the Builder.
+   [Rockstar Patch 8 notes](https://support.rockstargames.com/articles/4DH92vTMXDygNI5nFQGoy6/grand-theft-auto-iv-patch-8-title-update-notes-pc-only)
+4. Click **Build Liberty Pro Max**. The Builder checks the installer and the
+   extracted executable before it compiles the game. The Builder writes the
+   executable to a temporary folder and the launcher reads the game data
+   from your Complete Edition folder.
+
+To play an episode, enable **Episodes** in the launcher's **Extras**. The
+game uses the 1.0.8.0 save format. See [Saves from elsewhere](#saves-from-elsewhere)
+for details.
+
+#### Restore the radio
+
+1. Build Liberty Pro Max. Open its launcher and click **Open Mods Folder**.
+   Close the game before changing the radio mod.
+2. Download Tomasak's 23 May 2025 release. Extract `Resources/Radio Restorer`
+   and keep its DAT files together.
+   [Original Radio Restoration release](https://github.com/Tomasak/GTA-Downgraders/releases/tag/iv-latest)
+3. Open **Radio Restoration** and select **Liberty Pro Max**. Choose
+   `data1.dat` from the extracted folder. Choose **Pre-cut** to restore the
+   pre-cut playlist. For separate playlists, choose **Separate GTA IV and
+   Episodes**.
+4. Click **Export Mod** and select the Mods folder you opened in step 1.
+   Keep **Load mods** on in the launcher, then click **Play**.
+
+To change the playlist or remove the mod, move the `Radio Restoration`
+folder out of the Mods folder while the game is closed. Export again to
+install a different playlist. Export before you run `install-ios.sh` if
+you plan to copy your mods to another Apple device.
+
+[Radio Restoration source and build instructions](radio-restoration/README.md)
 
 ### Mac, from the Terminal
+
+If your game is the Complete Edition, duplicate the game folder in Finder
+first. Extract the executable from Rockstar's Patch 8 installer. Use
+`7zz` from the [Builder steps](#complete-edition-with-the-builder).
+
+```sh
+(
+  set -e
+  tmp=$(mktemp -d)
+  trap 'rm -rf "$tmp"' EXIT
+  7zz x -so -bsp0 -- "/path/to/GTA_IV_EFIGS_PATCH_8.exe" '$0/GTAIV.exe' > "$tmp/GTAIV.exe"
+  cd "$tmp"
+  printf '%s  GTAIV.exe\n' \
+    3d90e7c516fa450ca002e5031e62c0f66b404590f33e6cc9793b0da4fffbfd0f | shasum -a 256 -c
+  cp GTAIV.exe "/path/to/GTAIV-copy/GTAIV.exe"
+)
+```
+
+Use the duplicate in the next command and when the launcher asks for the
+game folder.
 
 ```bash
 git clone https://github.com/Awis13/liberty-pro-max
@@ -344,9 +407,10 @@ folder is not changed, and **Load mods** turns them off.
 The game's own `update` folder is read the same way, so mods already there keep
 working.
 
-Only files are loaded: mods with Windows code (`.asi`, `.dll`) do not run. Mods
-are not part of this project, and it does not supply or support any. Add them
-before `install-ios.sh` to have them on the iPad, iPhone or Apple TV too.
+Liberty Pro Max loads mod data files. Windows `.asi` plugins and `.dll`
+libraries require the Windows game. Get mod data from its original
+distributor. Add mods before `install-ios.sh` to copy them to the iPad,
+iPhone or Apple TV.
 
 ## Fixes and options
 
