@@ -43,7 +43,7 @@ struct GameInput: Sendable {
     if try FileDigest.sha256(executable, size: Kit.exeSize) == Kit.exeSHA256 {
       return GameInput(folder: folder, needsPatch: false)
     }
-    if try hasCompleteEditionVersion(executable) {
+    if try WindowsFileVersion.read(executable)?.isCompleteEdition == true {
       for name in ["TLAD", "TBoGT"] {
         let episode = folder.appendingPathComponent(name)
         var isDirectory: ObjCBool = false
@@ -55,23 +55,6 @@ struct GameInput: Sendable {
       return GameInput(folder: folder, needsPatch: true)
     }
     throw Failure("Choose a Complete Edition install or Rockstar's GTAIV.exe 1.0.8.0.")
-  }
-
-  /// A bounded check for the fixed Windows file version 1.2.0.x.
-  private static func hasCompleteEditionVersion(_ url: URL) throws -> Bool {
-    let maxSize = 64 * 1024 * 1024
-    let handle = try FileHandle(forReadingFrom: url)
-    defer { try? handle.close() }
-    guard let bytes = try handle.read(upToCount: maxSize + 1),
-          bytes.count <= maxSize, bytes.starts(with: [0x4D, 0x5A]) else {
-      return false
-    }
-    let signature = Data([0xBD, 0x04, 0xEF, 0xFE, 0, 0, 1, 0])
-    guard let version = bytes.range(of: signature),
-          bytes.count >= version.upperBound + 8 else { return false }
-    let start = version.upperBound
-    return bytes[start..<(start + 4)].elementsEqual([2, 0, 1, 0])
-      && bytes[(start + 6)..<(start + 8)].elementsEqual([0, 0])
   }
 
   /// The staging folder belongs to the caller and is removed after the build.

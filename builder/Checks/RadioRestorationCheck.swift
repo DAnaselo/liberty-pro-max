@@ -6,6 +6,10 @@ import Foundation
 struct RadioRestorationCheck {
   @MainActor
   static func main() async throws {
+    try checkOptionalSelection()
+    try checkPresets()
+    print("PASS: build ready with radio disabled and all eight radio preset mappings")
+    if CommandLine.arguments.count == 1 { return }
     guard CommandLine.arguments.count == 3 else {
       throw Failure("Pass data1.dat and the extracted RADIO_RESTORATION.rpf.")
     }
@@ -16,8 +20,6 @@ struct RadioRestorationCheck {
     try fm.createDirectory(at: root, withIntermediateDirectories: false)
     defer { try? fm.removeItem(at: root) }
 
-    try checkOptionalSelection(args[1])
-    try checkPresets()
     for (index, source) in args.enumerated() {
       let mods = root.appendingPathComponent("mods-\(index)")
       let input = try RadioInput(source)
@@ -25,19 +27,24 @@ struct RadioRestorationCheck {
       try await checkInstall(input, mods: mods, catalog: catalog)
     }
     try await rejectMissingCompanions(root, catalog: catalog)
-    print("PASS: optional selection, eight presets, DAT and RPF installs, and safe failures")
+    print("PASS: DAT and RPF installs, and safe failures")
   }
 
   @MainActor
-  private static func checkOptionalSelection(_ url: URL) throws {
+  private static func checkOptionalSelection() throws {
+    let url = URL(fileURLWithPath: "/check").appendingPathComponent(RadioInput.rpfPath)
     let engine = Engine(loadSavedGame: false)
     engine.game = .ok("GTA IV")
     engine.tools = .ok("Command Line Tools")
+    try require(!engine.restoreRadio, "Radio starts disabled")
     try require(engine.canBuild, "Radio is optional")
     engine.restoreRadio = true
     try require(!engine.canBuild, "Radio needs a selection when enabled")
     engine.setRadio(url.deletingLastPathComponent().appendingPathComponent("unrelated.rpf"))
     try require(!engine.canBuild, "The Builder rejects an unrecognized RPF")
+    engine.restoreRadio = false
+    try require(engine.canBuild, "Radio errors do not block a build with radio disabled")
+    engine.restoreRadio = true
     engine.setRadio(url)
     try require(engine.canBuild, "The selected RPF enables the build")
   }

@@ -99,6 +99,11 @@ See [Quick start](#quick-start). The Builder carries the runtime, libraries
 and translator. It uses Apple's compiler. Run `builder/make_builder.sh` to
 package the Builder from source.
 
+Run `builder/check_builder.sh` on macOS with Apple's Command Line Tools
+to check Complete Edition detection, rejection of malformed executables,
+the radio preset mappings and build readiness with radio disabled.
+The checks use test data in place of game files and radio archives.
+
 #### Complete Edition with the Builder
 
 1. Install [7-Zip](https://www.7-zip.org/) with
