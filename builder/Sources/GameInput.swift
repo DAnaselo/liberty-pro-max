@@ -1,6 +1,5 @@
 // Identify the game data and supply the executable used by both translators.
 
-import CryptoKit
 import Foundation
 
 struct GameInput: Sendable {
@@ -41,7 +40,7 @@ struct GameInput: Sendable {
     }
 
     let executable = folder.appendingPathComponent(executableName)
-    if try digest(executable, size: Kit.exeSize) == Kit.exeSHA256 {
+    if try FileDigest.sha256(executable, size: Kit.exeSize) == Kit.exeSHA256 {
       return GameInput(folder: folder, needsPatch: false)
     }
     if try hasCompleteEditionVersion(executable) {
@@ -79,7 +78,7 @@ struct GameInput: Sendable {
   func executable(patch: URL?, staging: URL) async throws -> URL {
     if !needsPatch {
       let executable = folder.appendingPathComponent(Self.executableName)
-      guard try Self.digest(executable, size: Kit.exeSize) == Kit.exeSHA256 else {
+      guard try FileDigest.sha256(executable, size: Kit.exeSize) == Kit.exeSHA256 else {
         throw Failure("GTAIV.exe changed. Choose the game folder again.")
       }
       return executable
@@ -96,14 +95,11 @@ struct GameInput: Sendable {
     let invalidPatch = Failure(
       "Choose the GTA IV Patch 8 installer for English, French, Italian, German and Spanish.")
     let source = patch.resolvingSymlinksInPath()
-    let values = try source.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey])
-    guard values.isRegularFile == true, values.fileSize == patchSize else {
-      throw invalidPatch
-    }
+    guard FileDigest.hasSize(source, patchSize) else { throw invalidPatch }
     let installer = staging.appendingPathComponent("Patch8.exe")
     let executable = staging.appendingPathComponent(executableName)
     try FileManager.default.copyItem(at: source, to: installer)
-    guard try digest(installer, size: patchSize) == patchDigest else {
+    guard try FileDigest.sha256(installer, size: patchSize) == patchDigest else {
       throw invalidPatch
     }
     let result = await Run.run(extractor,
@@ -113,29 +109,9 @@ struct GameInput: Sendable {
     guard result.ok else {
       throw Failure("Could not extract GTAIV.exe from Patch 8.\n" + result.output.suffix(600))
     }
-    guard try digest(executable, size: Kit.exeSize) == Kit.exeSHA256 else {
+    guard try FileDigest.sha256(executable, size: Kit.exeSize) == Kit.exeSHA256 else {
       throw Failure("Patch 8 did not yield the expected GTAIV.exe 1.0.8.0.")
     }
     return executable
-  }
-
-  /// Check the input size and read at most 32 chunks plus one EOF check.
-  private static func digest(_ url: URL, size: Int) throws -> String? {
-    let values = try url.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey])
-    guard values.isRegularFile == true, values.fileSize == size else { return nil }
-    let handle = try FileHandle(forReadingFrom: url)
-    defer { try? handle.close() }
-    let chunkSize = 4 * 1024 * 1024
-    var remaining = size
-    var hash = SHA256()
-    for _ in 0..<32 where remaining > 0 {
-      guard let chunk = try handle.read(upToCount: min(remaining, chunkSize)),
-            !chunk.isEmpty else { return nil }
-      hash.update(data: chunk)
-      remaining -= chunk.count
-    }
-    guard remaining == 0, (try handle.read(upToCount: 1) ?? Data()).isEmpty
-    else { return nil }
-    return hash.finalize().map { String(format: "%02x", $0) }.joined()
   }
 }
