@@ -134,8 +134,9 @@ for details.
    `update/pc/audio/sfx/RADIO_RESTORATION.rpf` instead. Keep the extracted
    `update` folder beside the playlist DAT files.
 3. Choose **Pre-cut** or **Pre-cut + post-cut Vladivostok**. You can include
-   restored beta songs and choose shared or separate playlists for GTA IV
-   and the episodes.
+   restored beta songs. **Separate GTA IV and Episodes** gives GTA IV its
+   original station lineup and uses a different playlist for the episodes.
+   **Share GTA IV and Episodes playlists** keeps all stations available.
 4. Click **Build Liberty Pro Max**. The Builder installs the radio files
    under `Radio Restoration` in the Mods folder and applies the playlist
    mode in the launcher. Leave **Load mods** enabled in the launcher.

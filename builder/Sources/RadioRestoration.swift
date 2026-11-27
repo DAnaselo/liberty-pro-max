@@ -13,7 +13,7 @@ struct RadioOptions: Sendable {
     if beta {
       playlist = postCut ? "opALL.dat" : "opVANILLABETA.dat"
     } else {
-      playlist = postCut ? "opVANILLA.dat" : "opCLASSIC.dat"
+      playlist = postCut ? "opCLASSIC.dat" : "opVANILLA.dat"
     }
     guard split else { return [playlist] }
     return [playlist, "opSPLITbase.dat", beta ? "opSPLITBETA.dat" : "opSPLITVANILLA.dat"]
@@ -138,6 +138,12 @@ private struct RadioPackage {
       let selectedRPF = unpacked ? request.input.source : nil
       try stageFiles(archive.files, from: directory, in: work, selectedRPF: selectedRPF)
       if !unpacked { try FileManager.default.removeItem(at: directory) }
+    }
+    if request.options.split {
+      let basePlaylist = work.appendingPathComponent("mod/" + RadioStationList.basePath)
+      var metadata = try Data(contentsOf: basePlaylist)
+      try RadioStationList.removeEpisodeStations(from: &metadata)
+      try metadata.write(to: basePlaylist, options: .atomic)
     }
   }
 
