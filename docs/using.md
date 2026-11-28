@@ -123,13 +123,21 @@ the game's audio settings. Tracks from 20 seconds to two hours long are
 taken. The app the Builder makes and the iPad's and iPhone's read MP3 only;
 one built with `install.sh` (Homebrew's full FFmpeg) also reads WMA.
 
-## Bloom on Mac
+## Bloom and Screen Filter on Mac
 
 In the launcher's **Advanced** tab, choose **On** or **Off** to control
 bloom from the launcher. **On** is the game's default. **Use in-game setting
 (Display)** gives control to the Display menu in the game. The game remembers
 that menu choice for the next time you delegate control. The first time,
 it starts from your last launcher On or Off choice.
+
+**Screen Filter** in the same tab offers FusionFix's **Off**, **GTA IV**,
+**TLAD**, and **TBoGT** presets. **Default** keeps the current game's colour
+correction, including the port's Natural filter when ray tracing uses it.
+Choose **Use in-game setting (Display)** to add Screen Filter to the title
+and pause Display menus. The game remembers your menu choice and uses your
+last launcher preset the first time you delegate control. The palettes are
+built into the app.
 
 ## If something goes wrong
 

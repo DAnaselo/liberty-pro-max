@@ -273,6 +273,24 @@ void TestBloomOwnership() {
   [d removeVolatileDomainForName:NSArgumentDomain];
 }
 
+void TestScreenFilterOwnership() {
+  NSUserDefaults* d = [[NSUserDefaults alloc] initWithSuiteName:@"launcher_options_test.screen_filter"];
+  EXPECT(ScreenFilterSelection(d) == 0);
+  [d setVolatileDomain:@{kScreenFilterKey:@3, kScreenFilterInGameKey:@YES} forName:NSArgumentDomain];
+  EXPECT(ScreenFilterSelection(d) == kScreenFilterInGame);
+  ApplyScreenFilter(d);
+  EXPECT(std::string(std::getenv("GTAIV_FF_SCREEN_FILTER") ?: "") == "3");
+  EXPECT(std::string(std::getenv("GTAIV_FF_SCREEN_FILTER_OWNER") ?: "") == "menu");
+  [d setVolatileDomain:@{kScreenFilterKey:@4} forName:NSArgumentDomain];
+  EXPECT(ScreenFilterSelection(d) == 4);
+  ApplyScreenFilter(d);
+  EXPECT(std::getenv("GTAIV_FF_SCREEN_FILTER_OWNER") == nullptr);
+  EXPECT(std::string(std::getenv("GTAIV_FF_SCREEN_FILTER") ?: "") == "4");
+  [d setVolatileDomain:@{kScreenFilterKey:@99} forName:NSArgumentDomain];
+  EXPECT(ScreenFilterSelection(d) == 0);
+  [d removeVolatileDomainForName:NSArgumentDomain];
+}
+
 }  // namespace
 
 int main() {
@@ -293,6 +311,7 @@ int main() {
     TestSharpening();
     TestConsoleGamma();
     TestBloomOwnership();
+    TestScreenFilterOwnership();
     TestEpisodesNote();
     TestTvDefaults();
     TestRayTracing();
