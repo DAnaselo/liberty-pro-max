@@ -307,6 +307,28 @@ void TestInstantStopTaxiOwnership() {
   [d removeVolatileDomainForName:NSArgumentDomain];
 }
 
+void TestFrameLimitOwnership() {
+  NSUserDefaults* d = [[NSUserDefaults alloc] initWithSuiteName:@"launcher_options_test.frame_limit"];
+  [d setVolatileDomain:@{kFrameLimitKey:@2, kFrameLimitInGameKey:@YES} forName:NSArgumentDomain];
+  EXPECT(FrameLimitSelection(d) == kFrameLimitInGame);
+  ApplyOptions(d);
+  ApplyFrameLimitOwner(d);
+  EXPECT(std::string(std::getenv("GTAIV_FPS_LIMIT") ?: "") == "60");
+  EXPECT(std::string(std::getenv("GTAIV_FPS_LIMIT_OWNER") ?: "") == "menu");
+  [d setVolatileDomain:@{kFrameLimitKey:@1} forName:NSArgumentDomain];
+  EXPECT(FrameLimitSelection(d) == 1);
+  ApplyOptions(d);
+  ApplyFrameLimitOwner(d);
+  EXPECT(std::getenv("GTAIV_FPS_LIMIT_OWNER") == nullptr);
+  EXPECT(std::string(std::getenv("GTAIV_FPS_LIMIT") ?: "") == "30");
+  [d setVolatileDomain:@{kFrameLimitKey:@0} forName:NSArgumentDomain];
+  setenv("GTAIV_FPS_LIMIT", "36.5", 1);
+  ApplyOptions(d);
+  EXPECT(std::string(std::getenv("GTAIV_FPS_LIMIT") ?: "") == "36.5");
+  unsetenv("GTAIV_FPS_LIMIT");
+  [d removeVolatileDomainForName:NSArgumentDomain];
+}
+
 void TestWardrobeTransitionOwnership() {
   NSUserDefaults* d = [[NSUserDefaults alloc] initWithSuiteName:@"launcher_options_test.wardrobe_transition"];
   EXPECT(WardrobeTransitionSelection(d) == 0);
@@ -347,6 +369,7 @@ int main() {
     TestScreenFilterOwnership();
     TestInstantStopTaxiOwnership();
     TestWardrobeTransitionOwnership();
+    TestFrameLimitOwnership();
     TestEpisodesNote();
     TestTvDefaults();
     TestRayTracing();

@@ -84,6 +84,7 @@ extern "C" void GtaivSyncSaves(const char* when);  // save_sync_mac.mm
 // environment. Returns only if that failed.
 void Launch(NSString* folder, NSUserDefaults* d, const Args& args) {
   ApplyOptions(d);
+  ApplyFrameLimitOwner(d);
   ApplyBloomOwner(d);
   ApplyScreenFilter(d);
   ApplyInstantStopTaxi(d);
@@ -508,8 +509,8 @@ constexpr CGFloat kWindowWidth = 760, kNoteWidth = 520;
   self.display = [self popup:@[ @"Full screen", @"Window" ] selected:[d boolForKey:kWindowKey] ? 1 : 0];
   self.vsync = [self popup:@[ @"As set in the game", @"On", @"Off" ]
                   selected:std::clamp<NSInteger>([d integerForKey:kVsyncKey], 0, 2)];
-  self.frameLimit = [self popup:@[ @"Off", @"30 fps", @"60 fps", @"120 fps" ]
-                       selected:std::clamp<NSInteger>([d integerForKey:kFrameLimitKey], 0, 3)];
+  self.frameLimit = [self popup:@[ @"Off", @"30 fps", @"60 fps", @"120 fps", @"Use in-game setting (Graphics)" ]
+                       selected:FrameLimitSelection(d)];
   self.language = [self popup:@[ @"Same as the system", @"English" ] selected:[d boolForKey:kSystemLanguageKey] ? 0 : 1];
   self.antialiasing = [self popup:@[
     @"Off", @"SMAA (light)", @"MetalFX (temporal)", @"TAA (temporal, light)", @"SMAA + MetalFX spatial (fast)"
@@ -868,7 +869,9 @@ constexpr CGFloat kWindowWidth = 760, kNoteWidth = 520;
   Store(d, kWindowKey, @(self.display.indexOfSelectedItem == 1));
   Store(d, kOverNotchKey, @(self.overNotch.state == NSControlStateValueOn));
   Store(d, kVsyncKey, @(self.vsync.indexOfSelectedItem));
-  Store(d, kFrameLimitKey, @(self.frameLimit.indexOfSelectedItem));
+  const NSInteger frame_limit = self.frameLimit.indexOfSelectedItem;
+  Store(d, kFrameLimitInGameKey, @(frame_limit == kFrameLimitInGame));
+  if (frame_limit >= 0 && frame_limit < kFrameLimitInGame) Store(d, kFrameLimitKey, @(frame_limit));
   Store(d, kSystemLanguageKey, @(self.language.indexOfSelectedItem == 0));
   Store(d, kAntiAliasingKey, @(self.antialiasing.indexOfSelectedItem));
   Store(d, kMetalFXScaleKey, @(self.metalfxScale.indexOfSelectedItem));

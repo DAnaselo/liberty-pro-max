@@ -82,6 +82,7 @@ bool GtaivDepthPlanes(float* near_plane, float* far_plane);
 void GtaivPadFeedbackExit();
 // display_menu.cpp: add the rows whose controls the player delegates to the game.
 std::string DisplayMenuRedirect(const std::string& guest_path, const std::string& redirected);
+void GtaivPrepareFrameLimit();
 }  // namespace recomp::gen
 
 // shadows_lights.cpp: the game's own wrong shader bytecode corrected; the
@@ -259,6 +260,7 @@ int main(int argc, char** argv) {
     return 2;
   }
 
+  recomp::gen::GtaivPrepareFrameLimit();
   recomp::GameConfig game;
   game.id = "gtaiv";
   game.guest_dir = "C:\\Program Files\\Rockstar Games\\Grand Theft Auto IV";

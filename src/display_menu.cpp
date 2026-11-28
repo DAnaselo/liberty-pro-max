@@ -2,6 +2,7 @@
 #include <array>
 #include <atomic>
 #include <charconv>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -42,18 +43,28 @@ struct DisplaySpec {
   const char* owner_env;
   std::span<const char* const> choices;
   bool reload_timecycle = true;
+  const char* menu_name = "Display menu";
 };
 
 constexpr std::array kToggleChoices{"off", "on"};
 constexpr std::array kFilterChoices{"Default", "Off", "GTA IV", "TLAD", "TBoGT"};
+constexpr std::array kFilterLabels{"MO_DEF", "MO_OFF", "GTA IV", "TLAD", "TBoGT"};
+constexpr std::array kFrameChoices{"Off", "Custom", "30", "40", "50", "60", "75", "100",
+                                   "120", "144", "165", "200", "240"};
+constexpr std::array kFrameRates{0, 0, 30, 40, 50, 60, 75, 100, 120, 144, 165, 200, 240};
+static_assert(kFrameChoices.size() == kFrameRates.size());
 constexpr DisplaySpec kBloom{0xA5, "PREF_BLOOM", "Bloom", "bloom",
                              "GTAIV_BLOOM_OWNER", kToggleChoices};
 constexpr DisplaySpec kFilter{0xA6, "PREF_TIMECYC", "Screen Filter", "screen-filter",
                               "GTAIV_FF_SCREEN_FILTER_OWNER", kFilterChoices};
 constexpr DisplaySpec kTaxi{0xA7, "PREF_STOPTAXI", "Stop Taxi", "instant-stop-taxi",
-                            "GTAIV_FF_INSTANT_TAXI_STOP_OWNER", kToggleChoices, false};
+                            "GTAIV_FF_INSTANT_TAXI_STOP_OWNER", kToggleChoices, false, "Controls menu"};
 constexpr DisplaySpec kWardrobe{0xA8, "PREF_NOWARDROBEFADING", "No Outfit Fade", "no-wardrobe-fade",
-                               "GTAIV_FF_NO_WARDROBE_FADE_OWNER", kToggleChoices, false};
+                               "GTAIV_FF_NO_WARDROBE_FADE_OWNER", kToggleChoices, false, "Controls menu"};
+constexpr DisplaySpec kFrameLimit{0xA9, "PREF_FPS_LIMIT_PRESET", "FPS Limiter", "frame-limit",
+                                  "GTAIV_FPS_LIMIT_OWNER", kFrameChoices, false, "Graphics menu"};
+
+double g_custom_frame_rate = 0;
 
 bool MenuOwns(const DisplaySpec& spec) {
 #if TARGET_OS_OSX
@@ -87,9 +98,9 @@ struct DisplaySetting {
       if (input >> saved && !(input >> extra))
         value.store(ParseChoice(saved, spec.choices.size(), initial), std::memory_order_relaxed);
     }
-    if (LogTimecycle())
+    if ((spec.id != kFrameLimit.id || menu_owned) && LogTimecycle())
       WarnF("gtaiv: %s %s from %s\n", spec.label, spec.choices[Value()],
-            menu_owned ? (spec.reload_timecycle ? "Display menu" : "Controls menu") : "launcher");
+            menu_owned ? spec.menu_name : "launcher");
   }
 
   uint32_t Value() const { return value.load(std::memory_order_relaxed); }
@@ -117,6 +128,8 @@ struct DisplaySetting {
     }
     value.store(choice, std::memory_order_relaxed);
     if (spec.reload_timecycle) reload.store(true, std::memory_order_release);
+    if (spec.id == kFrameLimit.id && LogTimecycle())
+      WarnF("gtaiv: FPS Limiter changed to %s\n", spec.choices[choice]);
   }
 };
 
@@ -143,11 +156,22 @@ DisplaySetting& DisableWardrobeTransition() {
   return setting;
 }
 
+DisplaySetting& FrameLimit() {
+  static DisplaySetting setting{kFrameLimit, []() -> uint32_t {
+    if (g_custom_frame_rate <= 0) return 0;
+    for (uint32_t i = 2; i < kFrameRates.size(); ++i)
+      if (g_custom_frame_rate == kFrameRates[i]) return i;
+    return 1;
+  }()};
+  return setting;
+}
+
 DisplaySetting* CustomSetting(uint32_t id) {
   if (id == kBloom.id) return &Bloom();
   if (id == kFilter.id) return &ScreenFilter();
   if (id == kTaxi.id) return &InstantStopTaxi();
   if (id == kWardrobe.id) return &DisableWardrobeTransition();
+  if (id == kFrameLimit.id) return &FrameLimit();
   return nullptr;
 }
 
@@ -207,22 +231,24 @@ bool InsertControlsToggle(std::string& xml, const DisplaySpec& spec) {
   return pause || title;
 }
 
-bool InsertScreenFilter(std::string& xml) {
+bool InsertChoiceRows(std::string& xml, const DisplaySpec& spec, std::string_view pause,
+                      std::string_view title, std::span<const char* const> labels) {
   if (xml.find("</sMenuDisplayValue>") == std::string::npos) return false;
   // Patch 8 reserves eleven additional display tables. Leave modded tables alone.
   for (int i = 0; i < 11; ++i) {
     const std::string slot = "MENU_DISPLAY_EXTRA_" + std::to_string(i);
     if (xml.find(slot + '"') != std::string::npos || xml.find(slot + '\'') != std::string::npos)
       continue;
-    if (!InsertDisplayRows(xml, kFilter, slot)) return false;
-    xml.insert(xml.find("</sMenuDisplayValue>"),
-               "<menupc enum=\"" + slot + "\">\n"
-               "<options text=\"MO_DEF\" action=\"ACTION_NONE\" value=\"0\"/>\n"
-               "<options text=\"MO_OFF\" action=\"ACTION_NONE\" value=\"1\"/>\n"
-               "<options text=\"GTA IV\" action=\"ACTION_NONE\" value=\"2\"/>\n"
-               "<options text=\"TLAD\" action=\"ACTION_NONE\" value=\"3\"/>\n"
-               "<options text=\"TBoGT\" action=\"ACTION_NONE\" value=\"4\"/>\n"
-               "</menupc>\n");
+    const bool inserted_pause = InsertMenuRow(xml, pause, spec, slot);
+    const bool inserted_title = InsertMenuRow(xml, title, spec, slot);
+    if (!inserted_pause && !inserted_title) return false;
+    std::string table = "<menupc enum=\"" + slot + "\">\n";
+    for (size_t choice = 0; choice < labels.size(); ++choice) {
+      table += "<options text=\"" + std::string(labels[choice]) + "\" action=\"ACTION_NONE\" value=\"" +
+               std::to_string(choice) + "\"/>\n";
+    }
+    table += "</menupc>\n";
+    xml.insert(xml.find("</sMenuDisplayValue>"), table);
     return true;
   }
   return false;
@@ -234,6 +260,31 @@ uint32_t GtaivScreenFilter() { return ScreenFilter().Value(); }
 bool GtaivInstantStopTaxi() { return InstantStopTaxi().Value() != 0; }
 bool GtaivDisableWardrobeTransition() { return DisableWardrobeTransition().Value() != 0; }
 
+void GtaivPrepareFrameLimit() {
+  if (!MenuOwns(kFrameLimit)) return;
+  if (const char* text = std::getenv("GTAIV_FPS_LIMIT"); text && *text) {
+    char* end = nullptr;
+    const double rate = std::strtod(text, &end);
+    if (!*end && std::isfinite(rate) && rate >= 1.0) g_custom_frame_rate = rate;
+  }
+  // The game timer owns pacing in this mode, so the present limiter must
+  // see an unset variable before it caches its startup value.
+  unsetenv("GTAIV_FPS_LIMIT");
+}
+
+double GtaivGraphicsFrameLimit() {
+  static const bool menu_owned = MenuOwns(kFrameLimit);
+  if (!menu_owned) return 0;
+  constexpr gaddr kLoadscreenShown = 0x018CB06C, kMenuActive = 0x010FC63F;
+  if (Rd8(kLoadscreenShown) && !Rd8(kMenuActive)) return 0;
+  const uint32_t choice = FrameLimit().Value();
+  if (choice != 1) return kFrameRates[choice];
+  if (g_custom_frame_rate > 0) return g_custom_frame_rate;
+  constexpr gaddr kActiveRefreshRate = 0x018CAD10;
+  const uint32_t refresh = Rd32(kActiveRefreshRate);
+  return (refresh > 2 ? refresh : 60) - 2;
+}
+
 std::string DisplayMenuRedirect(const std::string& guest_path, const std::string& redirected) {
   static thread_local bool resolving = false;
   if (resolving) return {};
@@ -243,7 +294,8 @@ std::string DisplayMenuRedirect(const std::string& guest_path, const std::string
     return {};
   constexpr gaddr kStartingEpisode = 0x0112D788;
   const bool wardrobe_owned = DisableWardrobeTransition().menu_owned && Rd32(kStartingEpisode) != 1;
-  if (!Bloom().menu_owned && !ScreenFilter().menu_owned && !InstantStopTaxi().menu_owned && !wardrobe_owned)
+  if (!Bloom().menu_owned && !ScreenFilter().menu_owned && !InstantStopTaxi().menu_owned &&
+      !wardrobe_owned && !FrameLimit().menu_owned)
     return {};
   // Resolve the real source through the normal install/overlay logic. The
   // nested redirect must not enter this function again.
@@ -260,10 +312,15 @@ std::string DisplayMenuRedirect(const std::string& guest_path, const std::string
   if (!in) return {};
   std::string xml((std::istreambuf_iterator<char>(in)), {});
   const bool bloom = Bloom().menu_owned && InsertDisplayRows(xml, kBloom, "MENU_DISPLAY_ON_OFF");
-  const bool filter = ScreenFilter().menu_owned && InsertScreenFilter(xml);
+  const bool filter = ScreenFilter().menu_owned &&
+                      InsertChoiceRows(xml, kFilter, "SCR_DISPLAY", "SCR_TDISPLAY", kFilterLabels);
   const bool taxi = InstantStopTaxi().menu_owned && InsertControlsToggle(xml, kTaxi);
   const bool wardrobe = wardrobe_owned && InsertControlsToggle(xml, kWardrobe);
-  if (!bloom && !filter && !taxi && !wardrobe) return {};
+  auto frame_labels = kFrameChoices;
+  frame_labels[0] = "MO_OFF";
+  const bool fps = FrameLimit().menu_owned &&
+                   InsertChoiceRows(xml, kFrameLimit, "SCR_ADVANCED", "SCR_TGRAPHICS", frame_labels);
+  if (!bloom && !filter && !taxi && !wardrobe && !fps) return {};
 
   if (files.directory.empty()) {
     const auto drive = fs::path(DataDir()) / "drive_c";
@@ -303,7 +360,8 @@ void f_0049BD90_lifted(Ctx& c);
 void f_0049BD90(Ctx& c) {
   if (c.edi) {
     const auto* key = reinterpret_cast<const char*>(GPtr(c.edi));
-    for (auto* setting : {&Bloom(), &ScreenFilter(), &InstantStopTaxi(), &DisableWardrobeTransition()}) {
+    for (auto* setting : {&Bloom(), &ScreenFilter(), &InstantStopTaxi(), &DisableWardrobeTransition(),
+                          &FrameLimit()}) {
       if (setting->menu_owned && strcasecmp(key, setting->spec.key) == 0) {
         c.eax = setting->spec.id;
         c.esp += 4;
