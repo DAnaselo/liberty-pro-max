@@ -15,6 +15,7 @@
 //     as 200.
 
 #include <algorithm>
+#include <atomic>
 #include <cctype>
 #include <cstdint>
 #include <cstring>
@@ -124,12 +125,17 @@ void f_00B1B350(Ctx& c) {
   f_00B1B350_lifted(c);
   if (!name || !result || Rd32(result) || Rd8(name) != 'P') return;
   const auto preference = guest_string::Read(name, kWardrobePreference.size() + 1, Rd8);
+  static std::atomic<int> last_taxi_value{-1};
+  static std::atomic<int> last_wardrobe_value{-1};
+  std::atomic<int>* last_value;
   bool enabled;
   const char* label;
   if (preference == "PREF_STOPTAXI") {
+    last_value = &last_taxi_value;
     enabled = GtaivInstantStopTaxi();
     label = "Instant Stop Taxi";
   } else if (preference == kWardrobePreference) {
+    last_value = &last_wardrobe_value;
     enabled = GtaivDisableWardrobeTransition();
     label = "Disable Wardrobe Transition";
   } else {
@@ -137,7 +143,8 @@ void f_00B1B350(Ctx& c) {
   }
   Wr32(result, enabled);
   static const bool log = OptionOn("GTAIV_LOAD_LOG", false);
-  if (log) WarnF("gtaiv: script read %s %s\n", label, enabled ? "on" : "off");
+  if (log && last_value->exchange(enabled, std::memory_order_relaxed) != enabled)
+    WarnF("gtaiv: script read %s %s\n", label, enabled ? "on" : "off");
 }
 
 // --- The climb onto the helicopter in the last mission (Out of
