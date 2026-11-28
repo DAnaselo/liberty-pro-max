@@ -44,14 +44,16 @@ struct DisplaySpec {
   bool reload_timecycle = true;
 };
 
-constexpr std::array kBloomChoices{"off", "on"};
+constexpr std::array kToggleChoices{"off", "on"};
 constexpr std::array kFilterChoices{"Default", "Off", "GTA IV", "TLAD", "TBoGT"};
 constexpr DisplaySpec kBloom{0xA5, "PREF_BLOOM", "Bloom", "bloom",
-                             "GTAIV_BLOOM_OWNER", kBloomChoices};
+                             "GTAIV_BLOOM_OWNER", kToggleChoices};
 constexpr DisplaySpec kFilter{0xA6, "PREF_TIMECYC", "Screen Filter", "screen-filter",
                               "GTAIV_FF_SCREEN_FILTER_OWNER", kFilterChoices};
 constexpr DisplaySpec kTaxi{0xA7, "PREF_STOPTAXI", "Stop Taxi", "instant-stop-taxi",
-                            "GTAIV_FF_INSTANT_TAXI_STOP_OWNER", kBloomChoices, false};
+                            "GTAIV_FF_INSTANT_TAXI_STOP_OWNER", kToggleChoices, false};
+constexpr DisplaySpec kWardrobe{0xA8, "PREF_NOWARDROBEFADING", "No Outfit Fade", "no-wardrobe-fade",
+                               "GTAIV_FF_NO_WARDROBE_FADE_OWNER", kToggleChoices, false};
 
 bool MenuOwns(const DisplaySpec& spec) {
 #if TARGET_OS_OSX
@@ -136,10 +138,16 @@ DisplaySetting& InstantStopTaxi() {
   return setting;
 }
 
+DisplaySetting& DisableWardrobeTransition() {
+  static DisplaySetting setting{kWardrobe, OptionOn("GTAIV_FF_NO_WARDROBE_FADE", false)};
+  return setting;
+}
+
 DisplaySetting* CustomSetting(uint32_t id) {
   if (id == kBloom.id) return &Bloom();
   if (id == kFilter.id) return &ScreenFilter();
   if (id == kTaxi.id) return &InstantStopTaxi();
+  if (id == kWardrobe.id) return &DisableWardrobeTransition();
   return nullptr;
 }
 
@@ -151,7 +159,7 @@ uint32_t ReadPreference(uint32_t id) {
   return Rd32(kPreferences + id * 4);
 }
 void WritePreference(uint32_t id, uint32_t value) {
-  if (auto* setting = CustomSetting(id)) setting->Set(id == kBloom.id || id == kTaxi.id ? value != 0 : value);
+  if (auto* setting = CustomSetting(id)) setting->Set(setting->spec.choices.size() == 2 ? value != 0 : value);
   else Wr32(kPreferences + id * 4, value);
 }
 void WriteScaler(uint32_t id, uint32_t value) {
@@ -159,7 +167,7 @@ void WriteScaler(uint32_t id, uint32_t value) {
 }
 
 struct FrontendFiles {
-  std::map<std::string, std::string> paths;
+  std::map<std::pair<std::string, bool>, std::string> paths;
   fs::path directory;
   ~FrontendFiles() {
     if (directory.empty()) return;
@@ -193,6 +201,12 @@ bool InsertDisplayRows(std::string& xml, const DisplaySpec& spec, std::string_vi
   return pause || title;
 }
 
+bool InsertControlsToggle(std::string& xml, const DisplaySpec& spec) {
+  const bool pause = InsertMenuRow(xml, "SCR_CONTROLS", spec, "MENU_DISPLAY_ON_OFF");
+  const bool title = InsertMenuRow(xml, "SCR_TCONTROL", spec, "MENU_DISPLAY_ON_OFF");
+  return pause || title;
+}
+
 bool InsertScreenFilter(std::string& xml) {
   if (xml.find("</sMenuDisplayValue>") == std::string::npos) return false;
   // Patch 8 reserves eleven additional display tables. Leave modded tables alone.
@@ -218,6 +232,7 @@ bool InsertScreenFilter(std::string& xml) {
 bool GtaivBloomEnabled() { return Bloom().Value() != 0; }
 uint32_t GtaivScreenFilter() { return ScreenFilter().Value(); }
 bool GtaivInstantStopTaxi() { return InstantStopTaxi().Value() != 0; }
+bool GtaivDisableWardrobeTransition() { return DisableWardrobeTransition().Value() != 0; }
 
 std::string DisplayMenuRedirect(const std::string& guest_path, const std::string& redirected) {
   static thread_local bool resolving = false;
@@ -226,7 +241,10 @@ std::string DisplayMenuRedirect(const std::string& guest_path, const std::string
   if (guest_path.size() < suffix.size() ||
       strcasecmp(guest_path.c_str() + guest_path.size() - suffix.size(), suffix.data()) != 0)
     return {};
-  if (!Bloom().menu_owned && !ScreenFilter().menu_owned && !InstantStopTaxi().menu_owned) return {};
+  constexpr gaddr kStartingEpisode = 0x0112D788;
+  const bool wardrobe_owned = DisableWardrobeTransition().menu_owned && Rd32(kStartingEpisode) != 1;
+  if (!Bloom().menu_owned && !ScreenFilter().menu_owned && !InstantStopTaxi().menu_owned && !wardrobe_owned)
+    return {};
   // Resolve the real source through the normal install/overlay logic. The
   // nested redirect must not enter this function again.
   resolving = true;
@@ -235,7 +253,7 @@ std::string DisplayMenuRedirect(const std::string& guest_path, const std::string
   static std::mutex mutex;
   const std::lock_guard lock(mutex);
   static FrontendFiles files;
-  auto [it, added] = files.paths.try_emplace(source);
+  auto [it, added] = files.paths.try_emplace(std::pair(source, wardrobe_owned));
   if (!added) return it->second;
 
   std::ifstream in(source, std::ios::binary);
@@ -243,13 +261,9 @@ std::string DisplayMenuRedirect(const std::string& guest_path, const std::string
   std::string xml((std::istreambuf_iterator<char>(in)), {});
   const bool bloom = Bloom().menu_owned && InsertDisplayRows(xml, kBloom, "MENU_DISPLAY_ON_OFF");
   const bool filter = ScreenFilter().menu_owned && InsertScreenFilter(xml);
-  bool taxi = false;
-  if (InstantStopTaxi().menu_owned) {
-    const bool pause = InsertMenuRow(xml, "SCR_CONTROLS", kTaxi, "MENU_DISPLAY_ON_OFF");
-    const bool title = InsertMenuRow(xml, "SCR_TCONTROL", kTaxi, "MENU_DISPLAY_ON_OFF");
-    taxi = pause || title;
-  }
-  if (!bloom && !filter && !taxi) return {};
+  const bool taxi = InstantStopTaxi().menu_owned && InsertControlsToggle(xml, kTaxi);
+  const bool wardrobe = wardrobe_owned && InsertControlsToggle(xml, kWardrobe);
+  if (!bloom && !filter && !taxi && !wardrobe) return {};
 
   if (files.directory.empty()) {
     const auto drive = fs::path(DataDir()) / "drive_c";
@@ -279,7 +293,7 @@ void GtaivDisplaySettingsFrame(Ctx& c) {
   hook::KeepRegs keep(c);
   CallGuest(c, 0x00A3B450, {});  // reload the active episode's timecycle
   if (LogTimecycle()) {
-    if (bloom_changed) WarnF("gtaiv: Bloom %s; reloaded timecycle\n", kBloomChoices[bloom.Value()]);
+    if (bloom_changed) WarnF("gtaiv: Bloom %s; reloaded timecycle\n", kToggleChoices[bloom.Value()]);
     if (filter_changed)
       WarnF("gtaiv: Screen Filter %s; reloaded timecycle\n", kFilterChoices[filter.Value()]);
   }
@@ -289,7 +303,7 @@ void f_0049BD90_lifted(Ctx& c);
 void f_0049BD90(Ctx& c) {
   if (c.edi) {
     const auto* key = reinterpret_cast<const char*>(GPtr(c.edi));
-    for (auto* setting : {&Bloom(), &ScreenFilter(), &InstantStopTaxi()}) {
+    for (auto* setting : {&Bloom(), &ScreenFilter(), &InstantStopTaxi(), &DisableWardrobeTransition()}) {
       if (setting->menu_owned && strcasecmp(key, setting->spec.key) == 0) {
         c.eax = setting->spec.id;
         c.esp += 4;

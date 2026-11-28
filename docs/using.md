@@ -150,6 +150,16 @@ release under the game's `update/GTAIV.EFLC.FusionFix/` folder, in its
 original **IV**, **TLAD**, or **TBOGT** subfolder. Each game uses its own
 archive.
 
+## Disable Wardrobe Transition on Mac
+
+**Disable Wardrobe Transition (FusionFix)** in **Advanced** skips the
+screen fade when changing clothes or buying an outfit. It starts **Off**.
+**Use in-game setting (Controls)** adds **No Outfit Fade** to the title and
+pause Controls menus for GTA IV and The Ballad of Gay Tony. The game
+remembers the menu choice. It uses the wardrobe and shop scripts from
+the corresponding local FusionFix IMG archive, in the same update
+folder described above.
+
 ## If something goes wrong
 
 The game's log is `~/Library/Logs/gtaiv.log` on the Mac (written anew at every

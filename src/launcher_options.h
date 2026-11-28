@@ -137,6 +137,20 @@ inline void ApplyInstantStopTaxi(NSUserDefaults* d) {
   else unsetenv("GTAIV_FF_INSTANT_TAXI_STOP_OWNER");
 }
 
+NSString* const kDisableWardrobeTransitionKey = @"DisableWardrobeTransition";
+NSString* const kWardrobeTransitionInGameKey = @"WardrobeTransitionInGame";
+
+inline NSInteger WardrobeTransitionSelection(NSUserDefaults* d) {
+  if ([d boolForKey:kWardrobeTransitionInGameKey]) return 2;
+  return [d boolForKey:kDisableWardrobeTransitionKey] ? 1 : 0;
+}
+
+inline void ApplyWardrobeTransition(NSUserDefaults* d) {
+  setenv("GTAIV_FF_NO_WARDROBE_FADE", [d boolForKey:kDisableWardrobeTransitionKey] ? "1" : "0", 1);
+  if ([d boolForKey:kWardrobeTransitionInGameKey]) setenv("GTAIV_FF_NO_WARDROBE_FADE_OWNER", "menu", 1);
+  else unsetenv("GTAIV_FF_NO_WARDROBE_FADE_OWNER");
+}
+
 // Advanced, the community's fixes (community_fixes.cpp, widescreen.cpp):
 // each a checkbox, on unless the player turns it off. Extras, the port's
 // own additions: a tab (Mac) and a section (iPad, iPhone) of their own,

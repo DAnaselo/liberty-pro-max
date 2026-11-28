@@ -307,6 +307,23 @@ void TestInstantStopTaxiOwnership() {
   [d removeVolatileDomainForName:NSArgumentDomain];
 }
 
+void TestWardrobeTransitionOwnership() {
+  NSUserDefaults* d = [[NSUserDefaults alloc] initWithSuiteName:@"launcher_options_test.wardrobe_transition"];
+  EXPECT(WardrobeTransitionSelection(d) == 0);
+  [d setVolatileDomain:@{kDisableWardrobeTransitionKey:@YES, kWardrobeTransitionInGameKey:@YES}
+                forName:NSArgumentDomain];
+  EXPECT(WardrobeTransitionSelection(d) == 2);
+  ApplyWardrobeTransition(d);
+  EXPECT(std::string(std::getenv("GTAIV_FF_NO_WARDROBE_FADE") ?: "") == "1");
+  EXPECT(std::string(std::getenv("GTAIV_FF_NO_WARDROBE_FADE_OWNER") ?: "") == "menu");
+  [d setVolatileDomain:@{kDisableWardrobeTransitionKey:@NO} forName:NSArgumentDomain];
+  EXPECT(WardrobeTransitionSelection(d) == 0);
+  ApplyWardrobeTransition(d);
+  EXPECT(std::getenv("GTAIV_FF_NO_WARDROBE_FADE_OWNER") == nullptr);
+  EXPECT(std::string(std::getenv("GTAIV_FF_NO_WARDROBE_FADE") ?: "") == "0");
+  [d removeVolatileDomainForName:NSArgumentDomain];
+}
+
 }  // namespace
 
 int main() {
@@ -329,6 +346,7 @@ int main() {
     TestBloomOwnership();
     TestScreenFilterOwnership();
     TestInstantStopTaxiOwnership();
+    TestWardrobeTransitionOwnership();
     TestEpisodesNote();
     TestTvDefaults();
     TestRayTracing();
