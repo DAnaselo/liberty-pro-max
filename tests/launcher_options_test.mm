@@ -291,6 +291,22 @@ void TestScreenFilterOwnership() {
   [d removeVolatileDomainForName:NSArgumentDomain];
 }
 
+void TestInstantStopTaxiOwnership() {
+  NSUserDefaults* d = [[NSUserDefaults alloc] initWithSuiteName:@"launcher_options_test.instant_stop_taxi"];
+  EXPECT(InstantStopTaxiSelection(d) == 0);
+  [d setVolatileDomain:@{kInstantStopTaxiKey:@YES, kInstantStopTaxiInGameKey:@YES} forName:NSArgumentDomain];
+  EXPECT(InstantStopTaxiSelection(d) == 2);
+  ApplyInstantStopTaxi(d);
+  EXPECT(std::string(std::getenv("GTAIV_FF_INSTANT_TAXI_STOP") ?: "") == "1");
+  EXPECT(std::string(std::getenv("GTAIV_FF_INSTANT_TAXI_STOP_OWNER") ?: "") == "menu");
+  [d setVolatileDomain:@{kInstantStopTaxiKey:@NO} forName:NSArgumentDomain];
+  EXPECT(InstantStopTaxiSelection(d) == 0);
+  ApplyInstantStopTaxi(d);
+  EXPECT(std::getenv("GTAIV_FF_INSTANT_TAXI_STOP_OWNER") == nullptr);
+  EXPECT(std::string(std::getenv("GTAIV_FF_INSTANT_TAXI_STOP") ?: "") == "0");
+  [d removeVolatileDomainForName:NSArgumentDomain];
+}
+
 }  // namespace
 
 int main() {
@@ -312,6 +328,7 @@ int main() {
     TestConsoleGamma();
     TestBloomOwnership();
     TestScreenFilterOwnership();
+    TestInstantStopTaxiOwnership();
     TestEpisodesNote();
     TestTvDefaults();
     TestRayTracing();

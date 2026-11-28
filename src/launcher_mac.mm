@@ -86,6 +86,7 @@ void Launch(NSString* folder, NSUserDefaults* d, const Args& args) {
   ApplyOptions(d);
   ApplyBloomOwner(d);
   ApplyScreenFilter(d);
+  ApplyInstantStopTaxi(d);
   // The newest saves from the player's iPad and Apple TV first.
   GtaivSyncSaves("before the game");
 
@@ -439,6 +440,7 @@ static NSString* AchievementGameTitle(gtaiv::achievements::Game game) {
 @property(strong) NSPopUpButton* fov;
 @property(strong) NSPopUpButton* bloom;
 @property(strong) NSPopUpButton* screenFilter;
+@property(strong) NSPopUpButton* instantStopTaxi;
 @property(strong) NSButton* fastLoading;
 @property(strong) NSButton* stunPunch;
 @property(strong) NSButton* executions;
@@ -636,6 +638,9 @@ constexpr CGFloat kWindowWidth = 760, kNoteWidth = 520;
     @[ NSGridCell.emptyContentView, meleeNote ],
   ]];
   self.shaderChoices = [NSMutableArray new];
+  self.instantStopTaxi = [self popup:@[@"Off", @"On", @"Use in-game setting (Controls)"]
+                            selected:InstantStopTaxiSelection(d)];
+  [rows addObject:@[[self label:@"Instant Stop Taxi (FusionFix):"], self.instantStopTaxi]];
   for (const ShaderChoice& sc : kShaderChoices) {
     NSPopUpButton* p = [self popup:sc.items
                           selected:std::clamp<NSInteger>([d integerForKey:sc.key], 0, NSInteger(sc.items.count) - 1)];
@@ -884,6 +889,9 @@ constexpr CGFloat kWindowWidth = 760, kNoteWidth = 520;
   const NSInteger filter = self.screenFilter.indexOfSelectedItem;
   Store(d, kScreenFilterInGameKey, @(filter == kScreenFilterInGame));
   if (filter >= 0 && filter < kScreenFilterInGame) Store(d, kScreenFilterKey, @(filter));
+  const NSInteger taxi = self.instantStopTaxi.indexOfSelectedItem;
+  Store(d, kInstantStopTaxiInGameKey, @(taxi == 2));
+  if (taxi >= 0 && taxi < 2) Store(d, kInstantStopTaxiKey, @(taxi == 1));
   if (self.achievementsTab.style)
     Store(d, kAchievementStyleKey, AchievementStyleKeys()[self.achievementsTab.style.indexOfSelectedItem]);
   if (self.achievementsTab.place)

@@ -41,6 +41,7 @@ struct DisplaySpec {
   const char* filename;
   const char* owner_env;
   std::span<const char* const> choices;
+  bool reload_timecycle = true;
 };
 
 constexpr std::array kBloomChoices{"off", "on"};
@@ -49,6 +50,8 @@ constexpr DisplaySpec kBloom{0xA5, "PREF_BLOOM", "Bloom", "bloom",
                              "GTAIV_BLOOM_OWNER", kBloomChoices};
 constexpr DisplaySpec kFilter{0xA6, "PREF_TIMECYC", "Screen Filter", "screen-filter",
                               "GTAIV_FF_SCREEN_FILTER_OWNER", kFilterChoices};
+constexpr DisplaySpec kTaxi{0xA7, "PREF_STOPTAXI", "Stop Taxi", "instant-stop-taxi",
+                            "GTAIV_FF_INSTANT_TAXI_STOP_OWNER", kBloomChoices, false};
 
 bool MenuOwns(const DisplaySpec& spec) {
 #if TARGET_OS_OSX
@@ -84,7 +87,7 @@ struct DisplaySetting {
     }
     if (LogTimecycle())
       WarnF("gtaiv: %s %s from %s\n", spec.label, spec.choices[Value()],
-            menu_owned ? "Display menu" : "launcher");
+            menu_owned ? (spec.reload_timecycle ? "Display menu" : "Controls menu") : "launcher");
   }
 
   uint32_t Value() const { return value.load(std::memory_order_relaxed); }
@@ -107,11 +110,11 @@ struct DisplaySetting {
   void Set(uint32_t choice) {
     if (!menu_owned || choice >= spec.choices.size() || Value() == choice) return;
     if (!Save(choice)) {
-      WarnF("gtaiv: could not save the Display menu's %s setting\n", spec.label);
+      WarnF("gtaiv: could not save the menu's %s setting\n", spec.label);
       return;
     }
     value.store(choice, std::memory_order_relaxed);
-    reload.store(true, std::memory_order_release);
+    if (spec.reload_timecycle) reload.store(true, std::memory_order_release);
   }
 };
 
@@ -128,9 +131,15 @@ DisplaySetting& ScreenFilter() {
   return setting;
 }
 
+DisplaySetting& InstantStopTaxi() {
+  static DisplaySetting setting{kTaxi, OptionOn("GTAIV_FF_INSTANT_TAXI_STOP", false)};
+  return setting;
+}
+
 DisplaySetting* CustomSetting(uint32_t id) {
   if (id == kBloom.id) return &Bloom();
   if (id == kFilter.id) return &ScreenFilter();
+  if (id == kTaxi.id) return &InstantStopTaxi();
   return nullptr;
 }
 
@@ -142,7 +151,7 @@ uint32_t ReadPreference(uint32_t id) {
   return Rd32(kPreferences + id * 4);
 }
 void WritePreference(uint32_t id, uint32_t value) {
-  if (auto* setting = CustomSetting(id)) setting->Set(id == kBloom.id ? value != 0 : value);
+  if (auto* setting = CustomSetting(id)) setting->Set(id == kBloom.id || id == kTaxi.id ? value != 0 : value);
   else Wr32(kPreferences + id * 4, value);
 }
 void WriteScaler(uint32_t id, uint32_t value) {
@@ -160,9 +169,9 @@ struct FrontendFiles {
 };
 
 // Keep each game's own layout. Only insert before the end marker of the two
-// Display pages. A custom layout that already supplies the row stays intact.
-bool InsertDisplayRow(std::string& xml, std::string_view page, const DisplaySpec& spec,
-                      std::string_view display) {
+// pages that show the setting. A custom layout that already supplies the row stays intact.
+bool InsertMenuRow(std::string& xml, std::string_view page, const DisplaySpec& spec,
+                   std::string_view display) {
   const std::string selector = "enum=\"" + std::string(page) + "\"";
   const size_t start = xml.find(selector);
   if (start == std::string::npos) return false;
@@ -179,8 +188,8 @@ bool InsertDisplayRow(std::string& xml, std::string_view page, const DisplaySpec
 }
 
 bool InsertDisplayRows(std::string& xml, const DisplaySpec& spec, std::string_view display) {
-  const bool pause = InsertDisplayRow(xml, "SCR_DISPLAY", spec, display);
-  const bool title = InsertDisplayRow(xml, "SCR_TDISPLAY", spec, display);
+  const bool pause = InsertMenuRow(xml, "SCR_DISPLAY", spec, display);
+  const bool title = InsertMenuRow(xml, "SCR_TDISPLAY", spec, display);
   return pause || title;
 }
 
@@ -208,6 +217,7 @@ bool InsertScreenFilter(std::string& xml) {
 
 bool GtaivBloomEnabled() { return Bloom().Value() != 0; }
 uint32_t GtaivScreenFilter() { return ScreenFilter().Value(); }
+bool GtaivInstantStopTaxi() { return InstantStopTaxi().Value() != 0; }
 
 std::string DisplayMenuRedirect(const std::string& guest_path, const std::string& redirected) {
   static thread_local bool resolving = false;
@@ -216,7 +226,7 @@ std::string DisplayMenuRedirect(const std::string& guest_path, const std::string
   if (guest_path.size() < suffix.size() ||
       strcasecmp(guest_path.c_str() + guest_path.size() - suffix.size(), suffix.data()) != 0)
     return {};
-  if (!Bloom().menu_owned && !ScreenFilter().menu_owned) return {};
+  if (!Bloom().menu_owned && !ScreenFilter().menu_owned && !InstantStopTaxi().menu_owned) return {};
   // Resolve the real source through the normal install/overlay logic. The
   // nested redirect must not enter this function again.
   resolving = true;
@@ -233,7 +243,13 @@ std::string DisplayMenuRedirect(const std::string& guest_path, const std::string
   std::string xml((std::istreambuf_iterator<char>(in)), {});
   const bool bloom = Bloom().menu_owned && InsertDisplayRows(xml, kBloom, "MENU_DISPLAY_ON_OFF");
   const bool filter = ScreenFilter().menu_owned && InsertScreenFilter(xml);
-  if (!bloom && !filter) return {};
+  bool taxi = false;
+  if (InstantStopTaxi().menu_owned) {
+    const bool pause = InsertMenuRow(xml, "SCR_CONTROLS", kTaxi, "MENU_DISPLAY_ON_OFF");
+    const bool title = InsertMenuRow(xml, "SCR_TCONTROL", kTaxi, "MENU_DISPLAY_ON_OFF");
+    taxi = pause || title;
+  }
+  if (!bloom && !filter && !taxi) return {};
 
   if (files.directory.empty()) {
     const auto drive = fs::path(DataDir()) / "drive_c";
@@ -273,7 +289,7 @@ void f_0049BD90_lifted(Ctx& c);
 void f_0049BD90(Ctx& c) {
   if (c.edi) {
     const auto* key = reinterpret_cast<const char*>(GPtr(c.edi));
-    for (auto* setting : {&Bloom(), &ScreenFilter()}) {
+    for (auto* setting : {&Bloom(), &ScreenFilter(), &InstantStopTaxi()}) {
       if (setting->menu_owned && strcasecmp(key, setting->spec.key) == 0) {
         c.eax = setting->spec.id;
         c.esp += 4;

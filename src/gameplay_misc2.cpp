@@ -20,11 +20,13 @@
 #include <cstring>
 #include <initializer_list>
 #include <string>
+#include <string_view>
 
 #include "guest_string.h"
 #include "hook_util.h"
 #include "option.h"
 #include "runtime/lifted.h"
+#include "runtime/log.h"
 #include "runtime/runtime.h"
 
 namespace recomp::gen {
@@ -32,6 +34,8 @@ namespace recomp::gen {
 void f_00B51C70_lifted(Ctx& c);
 void f_0084D2B0_lifted(Ctx& c);
 void f_008B3A30_lifted(Ctx& c);
+void f_00B1B350_lifted(Ctx& c);
+bool GtaivInstantStopTaxi();  // display_menu.cpp
 
 using namespace hook;
 
@@ -108,6 +112,22 @@ enum : uint32_t {
 };
 
 }  // namespace
+
+// FusionFix's taxi scripts use GET_NUMBER_OF_INSTANCES_OF_STREAMED_SCRIPT
+// to ask for this preference. The stock handler still owns actual counts.
+void f_00B1B350(Ctx& c) {
+  constexpr std::string_view kPreference = "PREF_STOPTAXI";
+  const gaddr native = Rd32(c.esp + 4);
+  const gaddr name = Rd32(Rd32(native + 8));
+  const gaddr result = Rd32(native);
+  f_00B1B350_lifted(c);
+  if (!name || !result || Rd32(result) || Rd8(name) != 'P') return;
+  if (guest_string::Read(name, kPreference.size() + 1, Rd8) != kPreference) return;
+  const bool enabled = GtaivInstantStopTaxi();
+  Wr32(result, enabled);
+  static const bool log = OptionOn("GTAIV_LOAD_LOG", false);
+  if (log) WarnF("gtaiv: taxi script read Instant Stop Taxi %s\n", enabled ? "on" : "off");
+}
 
 // --- The climb onto the helicopter in the last mission (Out of
 // Commission). finale2.sco's mash: each press adds 1.5 to the
