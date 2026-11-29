@@ -234,6 +234,8 @@ NSString* const kExtendedSniperInGameKey = @"ExtendedSniperInGame";
 
 NSString* const kCameraShakeKey = @"CameraShake";
 NSString* const kCameraShakeInGameKey = @"CameraShakeInGame";
+NSString* const kActionCameraKey = @"ActionCamera";
+NSString* const kActionCameraInGameKey = @"ActionCameraInGame";
 
 inline NSInteger ControlsToggleSelection(NSUserDefaults* d, NSString* key, NSString* in_game_key) {
   if ([d boolForKey:in_game_key]) return 2;
@@ -253,6 +255,11 @@ inline void ApplyAutoClimbLaddersOwner(NSUserDefaults* d) {
 inline void ApplyCameraShakeOwner(NSUserDefaults* d) {
   if ([d boolForKey:kCameraShakeInGameKey]) setenv("GTAIV_CAMERA_SHAKE_OWNER", "menu", 1);
   else unsetenv("GTAIV_CAMERA_SHAKE_OWNER");
+}
+
+inline void ApplyActionCameraOwner(NSUserDefaults* d) {
+  if ([d boolForKey:kActionCameraInGameKey]) setenv("GTAIV_ACTION_CAMERA_OWNER", "menu", 1);
+  else unsetenv("GTAIV_ACTION_CAMERA_OWNER");
 }
 
 inline void ApplySniperOwners(NSUserDefaults* d) {
