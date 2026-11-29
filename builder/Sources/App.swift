@@ -27,6 +27,11 @@ enum Main {
     if let i = args.firstIndex(of: "--build"), i + 1 < args.count {
       let patch = fileArgument("--patch", in: args)
       let radio = fileArgument("--radio", in: args)
+      let fusionFix = fileArgument("--fusionfix", in: args)
+      if args.contains("--fusionfix") && fusionFix == nil {
+        print("Supply --fusionfix /path/to/GTAIV.EFLC.FusionFix.zip.")
+        exit(2)
+      }
       if args.contains("--radio") && radio == nil {
         print("Supply --radio data1.dat or --radio RADIO_RESTORATION.rpf.")
         exit(2)
@@ -35,7 +40,7 @@ enum Main {
                                  beta: args.contains("--radio-beta"), split: !args.contains("--radio-shared"))
       Task { @MainActor in
         exit(await Engine.headless(game: URL(fileURLWithPath: args[i + 1]),
-                                   patch: patch, radio: radio, options: options))
+                                   patch: patch, radio: radio, options: options, fusionFix: fusionFix))
       }
       dispatchMain()
     }
@@ -96,6 +101,15 @@ struct ContentView: View {
 
       Card(number: 3, title: "Radio Restoration", state: engine.restoreRadio ? engine.radioCheck : .none) {
         radioControls
+      }
+      .disabled(engine.building)
+
+      Card(number: 4, title: "FusionFix data (optional)", state: .none) {
+        DropZone(text: engine.fusionFixArchive?.lastPathComponent ?? "Choose the FusionFix 5.1.2 ZIP",
+                 symbol: "archivebox", allowsDirectories: false) { engine.fusionFixArchive = $0 }
+        if engine.fusionFixArchive != nil {
+          Button("Remove archive") { engine.fusionFixArchive = nil }
+        }
       }
       .disabled(engine.building)
 

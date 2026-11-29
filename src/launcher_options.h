@@ -46,12 +46,52 @@ inline const char* OutputCurveFor(NSInteger mode) {
   static const char* const kCurves[] = {nullptr, "bt709", "1.2"};
   return kCurves[std::clamp<NSInteger>(mode, 0, 2)];
 }
+// The timecycle's colour filter (colour_filter.h): 0 unset (the game's own,
+// natural with ray tracing), 1 natural, 2 cool; GTAIV_COLOUR_FILTER for each
+// (nullptr: unset).
+NSString* const kColourFilterKey = @"ColourFilter";
+inline const char* ColourFilterFor(NSInteger mode) {
+  static const char* const kFilters[] = {nullptr, "natural", "cool"};
+  return kFilters[std::clamp<NSInteger>(mode, 0, 2)];
+}
 NSString* const kHudKey = @"PerformanceOverlay";
 NSString* const kSkipKey = @"SkipLauncher";
 NSString* const kSkipIntroKey = @"SkipIntro";
 NSString* const kContinueKey = @"ContinueLastSave";
 // The game in the system's language (YES) or always in English (NO).
 NSString* const kSystemLanguageKey = @"SystemLanguage";
+// The Mac, iPhone and iPad launchers' explicit choice; absent in older versions.
+NSString* const kGameLanguageKey = @"GameLanguage";
+inline NSArray<NSString*>* LauncherLanguageTitles() {
+  return @[ @"Same as the system", @"English", @"French", @"German", @"Italian", @"Spanish", @"Russian" ];
+}
+inline NSString* LauncherLanguageCode(NSInteger index) {
+  return @[ @"system", @"en", @"fr", @"de", @"it", @"es", @"ru" ][std::clamp<NSInteger>(index, 0, 6)];
+}
+inline NSInteger LauncherLanguageIndex(NSUserDefaults* d) {
+  id saved = [d objectForKey:kGameLanguageKey];
+  if (!saved) return [d boolForKey:kSystemLanguageKey] ? 0 : 1;
+  for (NSInteger i = 0; i < 7; ++i)
+    if ([LauncherLanguageCode(i) isEqual:saved]) return i;
+  return 0;
+}
+// Called by the Mac, iPhone and iPad launchers after ApplyOptions. The marker lets an
+// explicit choice win over SETTINGS.CFG, and identifies an override to clear
+// if a relaunched launcher returns to following the system.
+inline void ApplyLauncherLanguage(NSUserDefaults* d) {
+  const NSInteger index = LauncherLanguageIndex(d);
+  if (index == 0) {
+    const char* previous = std::getenv("GTAIV_LAUNCHER_LANGUAGE");
+    if (previous && std::string(previous) == "1") unsetenv("GTAIV_LANG_ID");
+    unsetenv("GTAIV_LAUNCHER_LANGUAGE");
+    setenv("GTAIV_SYSTEM_LANGUAGE", "1", 1);
+    return;
+  }
+  static const char* const ids[] = {"", "0x0409", "0x040C", "0x0407", "0x0410", "0x0C0A", "0x0419"};
+  setenv("GTAIV_LANG_ID", ids[index], 1);
+  setenv("GTAIV_SYSTEM_LANGUAGE", "0", 1);
+  setenv("GTAIV_LAUNCHER_LANGUAGE", "1", 1);
+}
 // The player's mods (mods.cpp).
 NSString* const kModsKey = @"Mods";
 // Advanced: 0 the game's own, 1 high.
@@ -191,6 +231,7 @@ const Fix kFixes[] = {
     {@"HoodCamera", "GTAIV_HOOD_CAMERA", @"Bonnet camera sway smooth at high frame rates"},
     {@"CarCameraReturn", "GTAIV_CAR_CAMERA_RETURN", @"Car camera swings back faster with keyboard and mouse"},
     {@"FusionFixData", "GTAIV_FF_DATA", @"Use FusionFix's mission and model fixes if installed (update folder)"},
+    {@"BundledFusionFix", "GTAIV_FF_BUNDLE", @"Use FusionFix data imported by the Builder", false},
     {@"RunInBackground", "GTAIV_RUN_IN_BACKGROUND", @"Keep running when the window is not in front", false},
     {@"MenuRightClick", "GTAIV_MENU_RIGHT_CLICK", @"Right click goes back in menus and steps an option down"},
     {@"ActionCamera", "GTAIV_ACTION_CAMERA", @"Cinematic camera when vaulting walls and jacking cars"},
@@ -288,7 +329,8 @@ inline bool AdvancedFixShown(const Fix& f) {
 // Mac's own, keeping running behind other windows (iOS suspends an app
 // that is not in front).
 inline bool IpadFixShown(const Fix& f) {
-  return AdvancedFixShown(f) && ![f.key isEqualToString:@"RunInBackground"];
+  return AdvancedFixShown(f) && ![f.key isEqualToString:@"RunInBackground"] &&
+         ![f.key isEqualToString:@"BundledFusionFix"];
 }
 inline NSInteger ShownFixCount() {
   NSInteger n = 0;
@@ -469,6 +511,10 @@ void ApplyOptions(NSUserDefaults* d) {
     setenv("RECOMP_OUTPUT_CURVE", curve, 1);
   else
     unsetenv("RECOMP_OUTPUT_CURVE");
+  if (const char* filter = ColourFilterFor([d integerForKey:kColourFilterKey]))
+    setenv("GTAIV_COLOUR_FILTER", filter, 1);
+  else
+    unsetenv("GTAIV_COLOUR_FILTER");
   setenv("MTL_HUD_ENABLED", [d boolForKey:kHudKey] ? "1" : "0", 1);
   setenv("GTAIV_SKIP_INTRO", [d boolForKey:kSkipIntroKey] ? "1" : "0", 1);
   // Render targets made larger (RECOMP_RT_BOOST): the shadow maps (the
