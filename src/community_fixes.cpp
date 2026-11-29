@@ -370,20 +370,16 @@ void f_00A8C920(Ctx& c) {
 // CStuntJumpManager::Update on a unique stunt jump: the cinematic camera
 // (push ecx; mov ecx, 011CAEC0; call 850890) and then the slow motion
 // unless (call 6C1A10; test al, al; jne) says not. Both skipped when off.
-namespace {
-bool StuntJumpCamera() {
-  static const bool on = OptionOn("GTAIV_STUNT_JUMP_CAMERA", true);
-  return on;
-}
-}  // namespace
+bool GtaivStuntJumpCamera();  // display_menu.cpp
+
 void hook_00CC3F3A(Ctx& c) {
-  if (!StuntJumpCamera()) return;
+  if (!GtaivStuntJumpCamera()) return;
   const uint32_t arg = c.ecx;
   c.ecx = 0x011CAEC0;
   CallGuest(c, 0x00850890, {arg});
 }
 void hook_00CC3F45(Ctx& c) {
-  TestFlags8(c, StuntJumpCamera() ? uint8_t(CallGuest(c, 0x006C1A10, {})) : 1);
+  TestFlags8(c, GtaivStuntJumpCamera() ? uint8_t(CallGuest(c, 0x006C1A10, {})) : 1);
 }
 
 // Reflections: the environment's are scaled by 0.6 on the PC (movss xmm1,

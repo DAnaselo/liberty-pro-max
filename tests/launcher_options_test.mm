@@ -475,6 +475,25 @@ void TestActionCameraOwnership() {
   [d removeVolatileDomainForName:NSArgumentDomain];
 }
 
+void TestStuntJumpCameraOwnership() {
+  NSUserDefaults* d = [[NSUserDefaults alloc] initWithSuiteName:@"launcher_options_test.stunt_jump_camera"];
+  RegisterDefaults(d);
+  EXPECT(ControlsToggleSelection(d, kStuntJumpCameraKey, kStuntJumpCameraInGameKey) == 1);
+  [d setVolatileDomain:@{kStuntJumpCameraKey:@NO, kStuntJumpCameraInGameKey:@YES} forName:NSArgumentDomain];
+  EXPECT(ControlsToggleSelection(d, kStuntJumpCameraKey, kStuntJumpCameraInGameKey) == 2);
+  ApplyOptions(d);
+  ApplyStuntJumpCameraOwner(d);
+  EXPECT(std::string(std::getenv("GTAIV_STUNT_JUMP_CAMERA") ?: "") == "0");
+  EXPECT(std::string(std::getenv("GTAIV_STUNT_JUMP_CAMERA_OWNER") ?: "") == "menu");
+  [d setVolatileDomain:@{kStuntJumpCameraKey:@YES} forName:NSArgumentDomain];
+  EXPECT(ControlsToggleSelection(d, kStuntJumpCameraKey, kStuntJumpCameraInGameKey) == 1);
+  ApplyOptions(d);
+  ApplyStuntJumpCameraOwner(d);
+  EXPECT(std::string(std::getenv("GTAIV_STUNT_JUMP_CAMERA") ?: "") == "1");
+  EXPECT(std::getenv("GTAIV_STUNT_JUMP_CAMERA_OWNER") == nullptr);
+  [d removeVolatileDomainForName:NSArgumentDomain];
+}
+
 void TestSniperOwnership() {
   NSUserDefaults* d = [[NSUserDefaults alloc] initWithSuiteName:@"launcher_options_test.sniper"];
   RegisterDefaults(d);
@@ -585,6 +604,7 @@ int main() {
     TestSniperOwnership();
     TestCameraShakeOwnership();
     TestActionCameraOwnership();
+    TestStuntJumpCameraOwnership();
     TestFovOwnership();
     TestEpisodesNote();
     TestTvDefaults();

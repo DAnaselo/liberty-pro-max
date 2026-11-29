@@ -235,6 +235,14 @@ with the last launcher choice, On by default, then remembers changes made
 in the game. Turn it off to keep the normal camera while vaulting fences
 and taking occupied vehicles.
 
+## Stunt Jump Camera on Mac
+
+In the launcher's **Advanced** tab, choose **Use in-game setting (Display)**
+to add **Stunt Jump Camera** to the title and pause Display menus. It starts
+with the last launcher choice, On by default, and saves changes made in
+the game. Off skips the cinematic camera and its slow motion. The jump
+can still count toward your progress.
+
 ## Sniper controls on Mac
 
 In the launcher's **Advanced** tab, choose **Use in-game setting (Controls)**

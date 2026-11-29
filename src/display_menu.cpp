@@ -87,6 +87,9 @@ constexpr DisplaySpec kCameraShake{0xB1, "PREF_CAMERASHAKE", "Camera Shake", "ca
 constexpr DisplaySpec kActionCamera{0xB2, "PREF_ACTIONCAM", "Action Camera", "action-camera",
                                     "GTAIV_ACTION_CAMERA_OWNER", kToggleChoices, false};
 
+constexpr DisplaySpec kStuntJumpCamera{0xB3, "PREF_STUNTJUMPCAM", "Stunt Jump Camera", "stunt-jump-camera",
+                                       "GTAIV_STUNT_JUMP_CAMERA_OWNER", kToggleChoices, false};
+
 double g_custom_frame_rate = 0;
 
 bool MenuOwns(const DisplaySpec& spec) {
@@ -229,6 +232,11 @@ DisplaySetting& ActionCamera() {
   return setting;
 }
 
+DisplaySetting& StuntJumpCamera() {
+  static DisplaySetting setting{kStuntJumpCamera, OptionOn("GTAIV_STUNT_JUMP_CAMERA", true)};
+  return setting;
+}
+
 float LauncherFov() {
   static const float degrees = [] {
     const char* text = std::getenv("GTAIV_FOV");
@@ -262,6 +270,7 @@ DisplaySetting* CustomSetting(uint32_t id) {
   if (id == kExtendedSniper.id) return &ExtendedSniper();
   if (id == kCameraShake.id) return &CameraShake();
   if (id == kActionCamera.id) return &ActionCamera();
+  if (id == kStuntJumpCamera.id) return &StuntJumpCamera();
   return nullptr;
 }
 
@@ -357,6 +366,7 @@ bool GtaivScopedMovement() { return ScopedMovement().Value() != 0; }
 bool GtaivExtendedSniper() { return ExtendedSniper().Value() != 0; }
 bool GtaivCameraShake() { return CameraShake().Value() != 0; }
 bool GtaivActionCamera() { return ActionCamera().Value() != 0; }
+bool GtaivStuntJumpCamera() { return StuntJumpCamera().Value() != 0; }
 float GtaivExtraFieldOfView() {
   static const bool menu_owned = MenuOwns(kFieldOfView);
   return menu_owned ? FieldOfView().Value() * kFovStep : LauncherFov();
@@ -400,7 +410,7 @@ std::string DisplayMenuRedirect(const std::string& guest_path, const std::string
       !wardrobe_owned && !FrameLimit().menu_owned && !CarCamera().menu_owned && !FootCamera().menu_owned &&
       !MenuOwns(kFieldOfView) && !AlwaysRun().menu_owned && !AutoClimbLadders().menu_owned &&
       !ScopedMovement().menu_owned && !ExtendedSniper().menu_owned && !CameraShake().menu_owned &&
-      !ActionCamera().menu_owned)
+      !ActionCamera().menu_owned && !StuntJumpCamera().menu_owned)
     return {};
   // Resolve the real source through the normal install/overlay logic. The
   // nested redirect must not enter this function again.
@@ -430,13 +440,15 @@ std::string DisplayMenuRedirect(const std::string& guest_path, const std::string
   const bool shake = CameraShake().menu_owned && InsertDisplayRows(xml, kCameraShake, "MENU_DISPLAY_ON_OFF");
   const bool action_camera = ActionCamera().menu_owned &&
                              InsertDisplayRows(xml, kActionCamera, "MENU_DISPLAY_ON_OFF");
+  const bool stunt_jump = StuntJumpCamera().menu_owned &&
+                           InsertDisplayRows(xml, kStuntJumpCamera, "MENU_DISPLAY_ON_OFF");
   const bool fov = MenuOwns(kFieldOfView) && InsertDisplayRows(xml, kFieldOfView, "MENU_DISPLAY_SLIDERBAR");
   auto frame_labels = kFrameChoices;
   frame_labels[0] = "MO_OFF";
   const bool fps = FrameLimit().menu_owned &&
                    InsertChoiceRows(xml, kFrameLimit, "SCR_ADVANCED", "SCR_TGRAPHICS", frame_labels);
   if (!bloom && !filter && !taxi && !wardrobe && !car && !foot && !run && !ladders &&
-      !scoped && !sniper && !shake && !action_camera && !fov && !fps) return {};
+      !scoped && !sniper && !shake && !action_camera && !stunt_jump && !fov && !fps) return {};
 
   if (files.directory.empty()) {
     const auto drive = fs::path(DataDir()) / "drive_c";
@@ -479,7 +491,7 @@ void f_0049BD90(Ctx& c) {
     for (auto* setting : {&Bloom(), &ScreenFilter(), &InstantStopTaxi(), &DisableWardrobeTransition(),
                           &FrameLimit(), &CarCamera(), &FootCamera(), &FieldOfView(), &AlwaysRun(),
                           &AutoClimbLadders(), &ScopedMovement(), &ExtendedSniper(), &CameraShake(),
-                          &ActionCamera()}) {
+                          &ActionCamera(), &StuntJumpCamera()}) {
       if (setting->menu_owned && strcasecmp(key, setting->spec.key) == 0) {
         c.eax = setting->spec.id;
         c.esp += 4;
