@@ -872,6 +872,7 @@ hook 007BC38E 007BC393   # the speaker setting the game mixes by: a surround pla
 # The optional Display preferences (src/display_menu.cpp). Custom values live
 # outside the game's stock preference and scaler arrays.
 replace 0049BD90 BloomPreferenceName
+replace 00B1B350 TaxiScriptPreference  # the optional FusionFix taxi script queries its setting
 hook 0048DB56 0048DB5D
 hook 0048E4B7 0048E4BE
 hook 0049BD38 0049BD3F

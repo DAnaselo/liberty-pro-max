@@ -163,6 +163,20 @@ inline void ApplyScreenFilter(NSUserDefaults* d) {
   else unsetenv("GTAIV_FF_SCREEN_FILTER_OWNER");
 }
 
+NSString* const kInstantStopTaxiKey = @"InstantStopTaxi";
+NSString* const kInstantStopTaxiInGameKey = @"InstantStopTaxiInGame";
+
+inline NSInteger InstantStopTaxiSelection(NSUserDefaults* d) {
+  if ([d boolForKey:kInstantStopTaxiInGameKey]) return 2;
+  return [d boolForKey:kInstantStopTaxiKey] ? 1 : 0;
+}
+
+inline void ApplyInstantStopTaxi(NSUserDefaults* d) {
+  setenv("GTAIV_FF_INSTANT_TAXI_STOP", [d boolForKey:kInstantStopTaxiKey] ? "1" : "0", 1);
+  if ([d boolForKey:kInstantStopTaxiInGameKey]) setenv("GTAIV_FF_INSTANT_TAXI_STOP_OWNER", "menu", 1);
+  else unsetenv("GTAIV_FF_INSTANT_TAXI_STOP_OWNER");
+}
+
 // Advanced, the community's fixes (community_fixes.cpp, widescreen.cpp):
 // each a checkbox, on unless the player turns it off. Extras, the port's
 // own additions: a tab (Mac) and a section (iPad, iPhone) of their own,

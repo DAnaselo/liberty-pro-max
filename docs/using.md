@@ -153,6 +153,17 @@ and pause Display menus. The game remembers your menu choice and uses your
 last launcher preset the first time you delegate control. The palettes are
 built into the app.
 
+## Instant Stop Taxi on Mac
+
+**Instant Stop Taxi (FusionFix)** in the launcher's **Advanced** tab stops
+the taxi immediately after you skip the ride. It starts **Off**. **Use
+in-game setting (Controls)** adds **Stop Taxi** to the title and pause
+Controls menus. The game remembers that choice. This uses the taxi script in the
+episode's FusionFix IMG archive. Keep the archive from your FusionFix
+release under the game's `update/GTAIV.EFLC.FusionFix/` folder, in its
+original **IV**, **TLAD**, or **TBOGT** subfolder. Each game uses its own
+archive.
+
 ## If something goes wrong
 
 The game's log is `~/Library/Logs/gtaiv.log` on the Mac (written anew at every

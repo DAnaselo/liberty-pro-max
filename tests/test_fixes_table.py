@@ -98,6 +98,8 @@ class FallbackTests(unittest.TestCase):
         'GTAIV_MODS': "the General tab's Load mods (kModsKey), on, not a kFixes row",
         'GTAIV_SYSTEM_LANGUAGE': "the General tab's Language (kSystemLanguageKey), on, not a kFixes row",
         'GTAIV_LAUNCHER_LANGUAGE': "the launcher's explicit language choice (kGameLanguageKey), not a kFixes row",
+        'GTAIV_FF_INSTANT_TAXI_STOP': 'the Mac Advanced tab selector with an in-game owner choice',
+        'GTAIV_LOAD_LOG': 'the loading and script diagnostics for development',
         'GTAIV_RT_BOUNCE': "ray tracing: the sun's light bounced once, a development switch",
         'GTAIV_RT_OCCLUSION': 'ray tracing: ambient occlusion of its own, a development switch',
         'GTAIV_RT_FORWARD_LIGHTS': "ray tracing: the forward shaders' lamps shadowed, a development switch",
