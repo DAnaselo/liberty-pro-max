@@ -163,6 +163,23 @@ inline void ApplyWardrobeTransition(NSUserDefaults* d) {
   else unsetenv("GTAIV_FF_NO_WARDROBE_FADE_OWNER");
 }
 
+NSString* const kCenteredCarCameraKey = @"CenteredCarCamera";
+NSString* const kCenteredFootCameraKey = @"CenteredFootCamera";
+NSString* const kCenteredCarCameraInGameKey = @"CenteredCarCameraInGame";
+NSString* const kCenteredFootCameraInGameKey = @"CenteredFootCameraInGame";
+
+inline NSInteger CenteredCameraSelection(NSUserDefaults* d, NSString* key, NSString* in_game_key) {
+  if ([d boolForKey:in_game_key]) return 2;
+  return [d boolForKey:key] ? 1 : 0;
+}
+
+inline void ApplyCenteredCameraOwners(NSUserDefaults* d) {
+  if ([d boolForKey:kCenteredCarCameraInGameKey]) setenv("GTAIV_CENTERED_CAR_CAMERA_OWNER", "menu", 1);
+  else unsetenv("GTAIV_CENTERED_CAR_CAMERA_OWNER");
+  if ([d boolForKey:kCenteredFootCameraInGameKey]) setenv("GTAIV_CENTERED_FOOT_CAMERA_OWNER", "menu", 1);
+  else unsetenv("GTAIV_CENTERED_FOOT_CAMERA_OWNER");
+}
+
 // Advanced, the community's fixes (community_fixes.cpp, widescreen.cpp):
 // each a checkbox, on unless the player turns it off. Extras, the port's
 // own additions: a tab (Mac) and a section (iPad, iPhone) of their own,

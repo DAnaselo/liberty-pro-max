@@ -171,6 +171,14 @@ remembers the menu choice. It uses the wardrobe and shop scripts from
 the corresponding local FusionFix IMG archive, in the same update
 folder described above.
 
+## Centered cameras on Mac
+
+The launcher's **Advanced** tab has separate switches for the vehicle and
+on-foot cameras. **On** removes the vehicle's side offset or the player's
+shoulder offset. Each switch starts **Off**. Choose **Use in-game setting
+(Controls)** to add **Center Car Cam** or **Center Foot Cam** to the title
+and pause menus. The game remembers each menu choice separately.
+
 ## If something goes wrong
 
 The game's log is `~/Library/Logs/gtaiv.log` on the Mac (written anew at every

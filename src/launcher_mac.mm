@@ -89,6 +89,7 @@ void Launch(NSString* folder, NSUserDefaults* d, const Args& args) {
   ApplyScreenFilter(d);
   ApplyInstantStopTaxi(d);
   ApplyWardrobeTransition(d);
+  ApplyCenteredCameraOwners(d);
   // The newest saves from the player's iPad and Apple TV first.
   GtaivSyncSaves("before the game");
 
@@ -444,6 +445,8 @@ static NSString* AchievementGameTitle(gtaiv::achievements::Game game) {
 @property(strong) NSPopUpButton* screenFilter;
 @property(strong) NSPopUpButton* instantStopTaxi;
 @property(strong) NSPopUpButton* wardrobeTransition;
+@property(strong) NSPopUpButton* centeredCarCamera;
+@property(strong) NSPopUpButton* centeredFootCamera;
 @property(strong) NSButton* fastLoading;
 @property(strong) NSButton* stunPunch;
 @property(strong) NSButton* executions;
@@ -660,6 +663,16 @@ constexpr CGFloat kWindowWidth = 760, kNoteWidth = 520;
     NSButton* b = [NSButton checkboxWithTitle:f.title target:nil action:nil];
     b.state = [d boolForKey:f.key] ? NSControlStateValueOn : NSControlStateValueOff;
     [self.fixes addObject:b];
+    if ([f.key isEqual:kCenteredCarCameraKey] || [f.key isEqual:kCenteredFootCameraKey]) {
+      const bool car = [f.key isEqual:kCenteredCarCameraKey];
+      NSString* control = car ? kCenteredCarCameraInGameKey : kCenteredFootCameraInGameKey;
+      NSPopUpButton* camera = [self popup:@[@"Off", @"On", @"Use in-game setting (Controls)"]
+                                selected:CenteredCameraSelection(d, f.key, control)];
+      if (car) self.centeredCarCamera = camera;
+      else self.centeredFootCamera = camera;
+      [rows addObject:@[[self label:car ? @"Centered vehicle camera:" : @"Centered on-foot camera:"], camera]];
+      continue;
+    }
     if ([f.key isEqual:kBloomKey]) {
       self.bloom = [self popup:@[@"Off", @"On", @"Use in-game setting (Display)"] selected:BloomSelection(d)];
       [rows addObject:@[[self label:@"Bloom:"], self.bloom]];
@@ -889,8 +902,16 @@ constexpr CGFloat kWindowWidth = 760, kNoteWidth = 520;
   Store(d, kStunPunchKey, @(self.stunPunch.state == NSControlStateValueOn));
   Store(d, kExecutionsKey, @(self.executions.state == NSControlStateValueOn));
   for (NSUInteger i = 0; i < self.fixes.count; i++)
-    if (![kFixes[i].key isEqual:kBloomKey])
+    if (![kFixes[i].key isEqual:kBloomKey] && ![kFixes[i].key isEqual:kCenteredCarCameraKey] &&
+        ![kFixes[i].key isEqual:kCenteredFootCameraKey])
       Store(d, kFixes[i].key, @(self.fixes[i].state == NSControlStateValueOn));
+  const auto storeCamera = [d](NSPopUpButton* camera, NSString* key, NSString* in_game_key) {
+    const NSInteger selection = camera.indexOfSelectedItem;
+    Store(d, in_game_key, @(selection == 2));
+    if (selection >= 0 && selection < 2) Store(d, key, @(selection == 1));
+  };
+  storeCamera(self.centeredCarCamera, kCenteredCarCameraKey, kCenteredCarCameraInGameKey);
+  storeCamera(self.centeredFootCamera, kCenteredFootCameraKey, kCenteredFootCameraInGameKey);
   const NSInteger bloom = self.bloom.indexOfSelectedItem;
   Store(d, kBloomInGameKey, @(bloom == 2));
   if (bloom < 2) Store(d, kBloomKey, @(bloom == 1));

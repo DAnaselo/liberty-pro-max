@@ -307,6 +307,30 @@ void TestInstantStopTaxiOwnership() {
   [d removeVolatileDomainForName:NSArgumentDomain];
 }
 
+void TestCenteredCameraOwnership() {
+  NSUserDefaults* d = [[NSUserDefaults alloc] initWithSuiteName:@"launcher_options_test.centered_cameras"];
+  [d setVolatileDomain:@{kCenteredCarCameraKey:@YES, kCenteredFootCameraKey:@NO,
+                        kCenteredFootCameraInGameKey:@YES} forName:NSArgumentDomain];
+  EXPECT(CenteredCameraSelection(d, kCenteredCarCameraKey, kCenteredCarCameraInGameKey) == 1);
+  EXPECT(CenteredCameraSelection(d, kCenteredFootCameraKey, kCenteredFootCameraInGameKey) == 2);
+  ApplyOptions(d);
+  ApplyCenteredCameraOwners(d);
+  EXPECT(std::string(std::getenv("GTAIV_CENTERED_CAR_CAMERA") ?: "") == "1");
+  EXPECT(std::string(std::getenv("GTAIV_CENTERED_FOOT_CAMERA") ?: "") == "0");
+  EXPECT(std::getenv("GTAIV_CENTERED_CAR_CAMERA_OWNER") == nullptr);
+  EXPECT(std::string(std::getenv("GTAIV_CENTERED_FOOT_CAMERA_OWNER") ?: "") == "menu");
+  [d setVolatileDomain:@{kCenteredCarCameraKey:@NO, kCenteredCarCameraInGameKey:@YES,
+                        kCenteredFootCameraKey:@YES} forName:NSArgumentDomain];
+  EXPECT(CenteredCameraSelection(d, kCenteredCarCameraKey, kCenteredCarCameraInGameKey) == 2);
+  EXPECT(CenteredCameraSelection(d, kCenteredFootCameraKey, kCenteredFootCameraInGameKey) == 1);
+  ApplyOptions(d);
+  ApplyCenteredCameraOwners(d);
+  EXPECT(std::string(std::getenv("GTAIV_CENTERED_CAR_CAMERA_OWNER") ?: "") == "menu");
+  EXPECT(std::getenv("GTAIV_CENTERED_FOOT_CAMERA_OWNER") == nullptr);
+  unsetenv("GTAIV_CENTERED_CAR_CAMERA_OWNER");
+  [d removeVolatileDomainForName:NSArgumentDomain];
+}
+
 void TestFrameLimitOwnership() {
   NSUserDefaults* d = [[NSUserDefaults alloc] initWithSuiteName:@"launcher_options_test.frame_limit"];
   [d setVolatileDomain:@{kFrameLimitKey:@2, kFrameLimitInGameKey:@YES} forName:NSArgumentDomain];
@@ -370,6 +394,7 @@ int main() {
     TestInstantStopTaxiOwnership();
     TestWardrobeTransitionOwnership();
     TestFrameLimitOwnership();
+    TestCenteredCameraOwnership();
     TestEpisodesNote();
     TestTvDefaults();
     TestRayTracing();
