@@ -227,6 +227,10 @@ NSString* const kAlwaysRunKey = @"AlwaysRun";
 NSString* const kAlwaysRunInGameKey = @"AlwaysRunInGame";
 NSString* const kAutoClimbLaddersKey = @"AutoLadders";
 NSString* const kAutoClimbLaddersInGameKey = @"AutoLaddersInGame";
+NSString* const kScopedMovementKey = @"SniperMovement";
+NSString* const kScopedMovementInGameKey = @"SniperMovementInGame";
+NSString* const kExtendedSniperKey = @"ExtendedSniper";
+NSString* const kExtendedSniperInGameKey = @"ExtendedSniperInGame";
 
 inline NSInteger ControlsToggleSelection(NSUserDefaults* d, NSString* key, NSString* in_game_key) {
   if ([d boolForKey:in_game_key]) return 2;
@@ -241,6 +245,13 @@ inline void ApplyAlwaysRunOwner(NSUserDefaults* d) {
 inline void ApplyAutoClimbLaddersOwner(NSUserDefaults* d) {
   if ([d boolForKey:kAutoClimbLaddersInGameKey]) setenv("GTAIV_AUTO_LADDERS_OWNER", "menu", 1);
   else unsetenv("GTAIV_AUTO_LADDERS_OWNER");
+}
+
+inline void ApplySniperOwners(NSUserDefaults* d) {
+  if ([d boolForKey:kScopedMovementInGameKey]) setenv("GTAIV_SNIPER_MOVEMENT_OWNER", "menu", 1);
+  else unsetenv("GTAIV_SNIPER_MOVEMENT_OWNER");
+  if ([d boolForKey:kExtendedSniperInGameKey]) setenv("GTAIV_EXTENDED_SNIPER_OWNER", "menu", 1);
+  else unsetenv("GTAIV_EXTENDED_SNIPER_OWNER");
 }
 
 inline void ApplyCenteredCameraOwners(NSUserDefaults* d) {
