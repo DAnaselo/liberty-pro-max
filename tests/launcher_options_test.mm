@@ -60,7 +60,7 @@ void TestListsApart() {
     ipad += IpadFixShown(f);
   }
   EXPECT(ShownFixCount() == ipad);
-  EXPECT(ipad == advanced - 1);  // the Mac's RunInBackground
+  EXPECT(ipad == advanced - 2);  // the Mac's RunInBackground and BundledFusionFix
   for (NSInteger i = 0; i < ShownFixCount(); i++) EXPECT(!ShownFix(i).extra);
   // Each key once.
   NSMutableSet* keys = [NSMutableSet set];
@@ -164,7 +164,77 @@ void TestConsoleGamma() {
   [d removePersistentDomainForName:@"launcher_options_test.gamma"];
 }
 
+// The colour filter: unset by default (the game's, or natural with ray
+// tracing, the game decides), natural and cool when chosen.
+void TestColourFilter() {
+  NSUserDefaults* d = [[NSUserDefaults alloc] initWithSuiteName:@"launcher_options_test.colour"];
+  [d removePersistentDomainForName:@"launcher_options_test.colour"];
+  RegisterDefaults(d);
+  EXPECT([kColourFilterKey isEqualToString:@"ColourFilter"]);
+  EXPECT([d integerForKey:kColourFilterKey] == 0);
+  const char* want[] = {nullptr, "natural", "cool"};
+  for (NSInteger mode = 0; mode < 3; mode++) {
+    [d setInteger:mode forKey:kColourFilterKey];
+    setenv("GTAIV_COLOUR_FILTER", "stale", 1);
+    ApplyOptions(d);
+    const char* got = std::getenv("GTAIV_COLOUR_FILTER");
+    EXPECT(want[mode] ? got && std::strcmp(got, want[mode]) == 0 : got == nullptr);
+  }
+  [d setInteger:9 forKey:kColourFilterKey];
+  ApplyOptions(d);
+  EXPECT(std::getenv("GTAIV_COLOUR_FILTER") && std::strcmp(std::getenv("GTAIV_COLOUR_FILTER"), "cool") == 0);
+  [d removePersistentDomainForName:@"launcher_options_test.colour"];
+}
+
 bool Has(NSArray* a, NSString* k) { return [a containsObject:k]; }
+
+void TestLauncherLanguage() {
+  NSString* suite = [@"launcher_options_test.language." stringByAppendingString:NSUUID.UUID.UUIDString];
+  NSUserDefaults* d = [[NSUserDefaults alloc] initWithSuiteName:suite];
+  RegisterDefaults(d);
+  EXPECT(LauncherLanguageIndex(d) == 0);
+  [d setBool:NO forKey:kSystemLanguageKey];
+  EXPECT(LauncherLanguageIndex(d) == 1);  // migrate the old English-only preference
+  [d setObject:@"system" forKey:kGameLanguageKey];
+  EXPECT(LauncherLanguageIndex(d) == 0);  // a new choice supersedes the legacy boolean
+
+  auto envIs = [](const char* key, const char* value) {
+    const char* got = std::getenv(key);
+    return got && std::strcmp(got, value) == 0;
+  };
+  const char* ids[] = {"", "0x0409", "0x040C", "0x0407", "0x0410", "0x0C0A", "0x0419"};
+  NSArray<NSString*>* titles = @[
+    @"Same as the system", @"English", @"French", @"German", @"Italian", @"Spanish", @"Russian"
+  ];
+  EXPECT([LauncherLanguageTitles() isEqualToArray:titles]);
+  for (NSInteger i = 1; i < 7; ++i) {
+    [d setObject:LauncherLanguageCode(i) forKey:kGameLanguageKey];
+    ApplyOptions(d);
+    ApplyLauncherLanguage(d);
+    EXPECT(LauncherLanguageIndex(d) == i);
+    EXPECT(envIs("GTAIV_LANG_ID", ids[i]));
+    EXPECT(envIs("GTAIV_SYSTEM_LANGUAGE", "0"));
+    EXPECT(envIs("GTAIV_LAUNCHER_LANGUAGE", "1"));
+  }
+  EXPECT([LauncherLanguageCode(6) isEqualToString:@"ru"]);
+  // Returning from a manual choice must not leave Russian forced in the
+  // environment passed to the next game process.
+  [d setObject:@"system" forKey:kGameLanguageKey];
+  ApplyLauncherLanguage(d);
+  EXPECT(std::getenv("GTAIV_LANG_ID") == nullptr);
+  EXPECT(std::getenv("GTAIV_LAUNCHER_LANGUAGE") == nullptr);
+  EXPECT(envIs("GTAIV_SYSTEM_LANGUAGE", "1"));
+  // An external diagnostic override remains supported in automatic mode.
+  setenv("GTAIV_LANG_ID", "0x040C", 1);
+  ApplyLauncherLanguage(d);
+  EXPECT(envIs("GTAIV_LANG_ID", "0x040C"));
+  for (id invalid in @[ @"unknown", @42 ]) {
+    [d setObject:invalid forKey:kGameLanguageKey];
+    EXPECT(LauncherLanguageIndex(d) == 0);
+  }
+  unsetenv("GTAIV_LANG_ID");
+  [d removePersistentDomainForName:suite];
+}
 
 // Ray tracing: off unless the launcher's choice says otherwise, whatever a
 // shell's GTAIV_RT says; a stored value that is no choice is off.
@@ -366,12 +436,14 @@ int main() {
     TestSharpening();
     TestConsoleGamma();
     TestBloomOwnership();
+    TestColourFilter();
     TestScreenFilterOwnership();
     TestInstantStopTaxiOwnership();
     TestWardrobeTransitionOwnership();
     TestFrameLimitOwnership();
     TestEpisodesNote();
     TestTvDefaults();
+    TestLauncherLanguage();
     TestRayTracing();
   }
   if (g_failures) return 1;

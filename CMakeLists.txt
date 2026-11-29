@@ -45,6 +45,7 @@ if(TARGET gtaiv_lifted)
     src/siren_lights.cpp
     src/community_fixes.cpp
     src/display_menu.cpp
+    src/cjk_font.cpp
     src/high_fps_fixes.cpp
     src/update_folder.cpp
     src/ff_shaders.cpp
@@ -171,6 +172,9 @@ if(GTAIV_TESTS AND NOT RECOMP_IOS)
   add_executable(gtaiv_language_test tests/language_test.cpp)
   target_include_directories(gtaiv_language_test PRIVATE src)
   add_test(NAME language COMMAND gtaiv_language_test)
+  add_executable(gtaiv_title_artwork_test tests/title_artwork_test.cpp)
+  target_include_directories(gtaiv_title_artwork_test PRIVATE src)
+  add_test(NAME title_artwork COMMAND gtaiv_title_artwork_test)
   add_executable(gtaiv_water_surface_test tests/water_surface_test.cpp)
   target_include_directories(gtaiv_water_surface_test PRIVATE src)
   add_test(NAME water_surface COMMAND gtaiv_water_surface_test)
