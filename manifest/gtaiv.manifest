@@ -869,7 +869,7 @@ hook 0088798D 0088798E   # the game's button textures loaded (push ebp): the oth
 replace 00887E80 MenuManager_ReleaseButtonTextures   # the other pad sets released, the game's own given back
 hook 007BC38E 007BC393   # the speaker setting the game mixes by: a surround placement for headphones or stereo while its output is 5.1 (GTAIV_SPATIAL_AUDIO)
 
-# The optional Bloom preference (src/bloom_menu.cpp). Custom values live
+# The optional Display preferences (src/display_menu.cpp). Custom values live
 # outside the game's stock preference and scaler arrays.
 replace 0049BD90 BloomPreferenceName
 hook 0048DB56 0048DB5D

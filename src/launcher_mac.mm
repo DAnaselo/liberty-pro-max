@@ -86,6 +86,7 @@ void Launch(NSString* folder, NSUserDefaults* d, const Args& args) {
   ApplyOptions(d);
   ApplyLauncherLanguage(d);
   ApplyBloomOwner(d);
+  ApplyScreenFilter(d);
   // The newest saves from the player's iPad and Apple TV first.
   GtaivSyncSaves("before the game");
 
@@ -439,6 +440,7 @@ static NSString* AchievementGameTitle(gtaiv::achievements::Game game) {
 @property BOOL denoiser;
 @property(strong) NSPopUpButton* fov;
 @property(strong) NSPopUpButton* bloom;
+@property(strong) NSPopUpButton* screenFilter;
 @property(strong) NSButton* fastLoading;
 @property(strong) NSButton* stunPunch;
 @property(strong) NSButton* executions;
@@ -655,6 +657,9 @@ constexpr CGFloat kWindowWidth = 760, kNoteWidth = 520;
     if ([f.key isEqual:kBloomKey]) {
       self.bloom = [self popup:@[@"Off", @"On", @"Use in-game setting (Display)"] selected:BloomSelection(d)];
       [rows addObject:@[[self label:@"Bloom:"], self.bloom]];
+      self.screenFilter = [self popup:@[@"Default", @"Off", @"GTA IV", @"TLAD", @"TBoGT",
+                                        @"Use in-game setting (Display)"] selected:ScreenFilterSelection(d)];
+      [rows addObject:@[[self label:@"Screen Filter:"], self.screenFilter]];
       continue;
     }
     if (f.extra) {
@@ -882,6 +887,9 @@ constexpr CGFloat kWindowWidth = 760, kNoteWidth = 520;
   const NSInteger bloom = self.bloom.indexOfSelectedItem;
   Store(d, kBloomInGameKey, @(bloom == 2));
   if (bloom < 2) Store(d, kBloomKey, @(bloom == 1));
+  const NSInteger filter = self.screenFilter.indexOfSelectedItem;
+  Store(d, kScreenFilterInGameKey, @(filter == kScreenFilterInGame));
+  if (filter >= 0 && filter < kScreenFilterInGame) Store(d, kScreenFilterKey, @(filter));
   if (self.achievementsTab.style)
     Store(d, kAchievementStyleKey, AchievementStyleKeys()[self.achievementsTab.style.indexOfSelectedItem]);
   if (self.achievementsTab.place)

@@ -85,6 +85,7 @@
 #include <string_view>
 
 #include "colour_filter.h"
+#include "screen_filter_palettes.h"
 #include "runtime/gfx/device.h"
 #include "hook_util.h"
 #include "option.h"
@@ -607,18 +608,17 @@ void hook_00A89930(Ctx& c) {
 // format, then a pointer per column). Its bloom intensity (column 38) and
 // near and far depth of field blur (123, 124) zeroed after it when the
 // options turn them off.
-// And its colour filter with ray tracing (GTAIV_COLOUR_FILTER=natural, the
-// default while rays are traced; game: as the game has it, the default
-// without them; cool: neutral leaning cool, never the default):
-// colour_filter.h, the colour correction only.
-bool GtaivBloomEnabled();  // bloom_menu.cpp
+// Screen Filter presets and the ray tracing colour filter both use the
+// three colour correction channels. Default preserves the existing filter.
+bool GtaivBloomEnabled();  // display_menu.cpp
+uint32_t GtaivScreenFilter();
 void hook_00A3B995(Ctx& c) {
   static const bool dof = OptionOn("GTAIV_DEPTH_OF_FIELD", true);
   // (Natural only with ray tracing, whose picture it was made for; without
   // it the game's own, as before. GTAIV_COLOUR_FILTER=natural|cool|game
   // says which whatever the rays.)
   enum Filter { kGame, kNatural, kCool };
-  static const Filter filter = [] {
+  static const Filter colour_filter = [] {
     if (const char* e = std::getenv("GTAIV_COLOUR_FILTER"); e && *e)
       return std::strcmp(e, "natural") == 0 ? kNatural : std::strcmp(e, "cool") == 0 ? kCool : kGame;
     const char* rt = std::getenv("GTAIV_RT");
@@ -626,13 +626,30 @@ void hook_00A3B995(Ctx& c) {
   }();
   c.eax = uint32_t(CallGuest(c, 0x00CF874F, {}));  // the arguments are already pushed
   auto column = [&](uint32_t k) { return Rd32(c.esp + 8 + 4 * k); };
-  if (filter != kGame && c.eax >= gtaiv_colour_filter::kColumns) {
-    namespace cf = gtaiv_colour_filter;
-    cf::Line l{};
-    for (uint32_t k = 0; k < 3; k++) l.cc[k] = int32_t(Rd32(column(cf::kColourCorrect + k)));
-    if (filter == kCool) cf::Cool(&l);
-    else cf::Natural(&l);
-    for (uint32_t k = 0; k < 3; k++) Wr32(column(cf::kColourCorrect + k), uint32_t(l.cc[k]));
+  namespace cf = gtaiv_colour_filter;
+  if (c.eax >= cf::kColumns) {
+    const uint32_t filter = GtaivScreenFilter();
+    if (filter) {
+      // The guest stores timecycle keyframes by hour, then weather. FusionFix's
+      // palette tables group the same three channels by weather, then hour.
+      constexpr uint32_t kFirstKeyframe = 0x013F1238, kKeyframeStride = 0x210;
+      const uint32_t slot = (c.esi - kFirstKeyframe) / kKeyframeStride;
+      const uint32_t hour = slot / cf::kWeatherCount;
+      const uint32_t weather = slot % cf::kWeatherCount;
+      const uint32_t episode = Rd32(0x0112D788);
+      if (episode < std::size(cf::kScreenFilters) && hour < cf::kHourCount) {
+        if (const auto* palette = cf::kScreenFilters[episode][filter]) {
+          for (uint32_t k = 0; k < 3; ++k)
+            Wr32(column(cf::kColourCorrect + k), (*palette)[k][weather * cf::kHourCount + hour]);
+        }
+      }
+    } else if (colour_filter != kGame) {
+      cf::Line line{};
+      for (uint32_t k = 0; k < 3; ++k) line.cc[k] = int32_t(Rd32(column(cf::kColourCorrect + k)));
+      if (colour_filter == kCool) cf::Cool(&line);
+      else cf::Natural(&line);
+      for (uint32_t k = 0; k < 3; ++k) Wr32(column(cf::kColourCorrect + k), uint32_t(line.cc[k]));
+    }
   }
   if (!GtaivBloomEnabled()) WrF32(column(38), 0.0f);
   if (!dof) {

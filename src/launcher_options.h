@@ -144,6 +144,25 @@ inline void ApplyBloomOwner(NSUserDefaults* d) {
   else unsetenv("GTAIV_BLOOM_OWNER");
 }
 
+NSString* const kScreenFilterKey = @"ScreenFilter";
+NSString* const kScreenFilterInGameKey = @"ScreenFilterInGame";
+constexpr NSInteger kScreenFilterInGame = 5;
+
+inline NSInteger ScreenFilterPreset(NSUserDefaults* d) {
+  const NSInteger preset = [d integerForKey:kScreenFilterKey];
+  return preset >= 0 && preset < kScreenFilterInGame ? preset : 0;
+}
+
+inline NSInteger ScreenFilterSelection(NSUserDefaults* d) {
+  return [d boolForKey:kScreenFilterInGameKey] ? kScreenFilterInGame : ScreenFilterPreset(d);
+}
+
+inline void ApplyScreenFilter(NSUserDefaults* d) {
+  setenv("GTAIV_FF_SCREEN_FILTER", std::to_string(ScreenFilterPreset(d)).c_str(), 1);
+  if ([d boolForKey:kScreenFilterInGameKey]) setenv("GTAIV_FF_SCREEN_FILTER_OWNER", "menu", 1);
+  else unsetenv("GTAIV_FF_SCREEN_FILTER_OWNER");
+}
+
 // Advanced, the community's fixes (community_fixes.cpp, widescreen.cpp):
 // each a checkbox, on unless the player turns it off. Extras, the port's
 // own additions: a tab (Mac) and a section (iPad, iPhone) of their own,

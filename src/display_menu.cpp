@@ -1,0 +1,301 @@
+// Display preferences that the launcher can hand over to the game.
+#include <array>
+#include <atomic>
+#include <charconv>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <map>
+#include <mutex>
+#include <span>
+#include <string>
+#include <string_view>
+#include <strings.h>
+#include <unistd.h>
+
+#if defined(__APPLE__)
+#include <TargetConditionals.h>
+#endif
+
+#include "hook_util.h"
+#include "option.h"
+#include "runtime/hle/kernel32_state.h"
+#include "runtime/log.h"
+
+namespace recomp::gen {
+namespace {
+namespace fs = std::filesystem;
+
+bool LogTimecycle() {
+  const char* log = std::getenv("GTAIV_LOAD_LOG");
+  return log && *log && *log != '0';
+}
+
+struct DisplaySpec {
+  uint32_t id;
+  const char* key;
+  const char* label;
+  const char* filename;
+  const char* owner_env;
+  std::span<const char* const> choices;
+};
+
+constexpr std::array kBloomChoices{"off", "on"};
+constexpr std::array kFilterChoices{"Default", "Off", "GTA IV", "TLAD", "TBoGT"};
+constexpr DisplaySpec kBloom{0xA5, "PREF_BLOOM", "Bloom", "bloom",
+                             "GTAIV_BLOOM_OWNER", kBloomChoices};
+constexpr DisplaySpec kFilter{0xA6, "PREF_TIMECYC", "Screen Filter", "screen-filter",
+                              "GTAIV_FF_SCREEN_FILTER_OWNER", kFilterChoices};
+
+bool MenuOwns(const DisplaySpec& spec) {
+#if TARGET_OS_OSX
+  const char* owner = std::getenv(spec.owner_env);
+  return owner && std::strcmp(owner, "menu") == 0;
+#else
+  return false;
+#endif
+}
+
+uint32_t ParseChoice(std::string_view text, uint32_t count, uint32_t fallback) {
+  uint32_t value;
+  const auto end = text.data() + text.size();
+  const auto result = std::from_chars(text.data(), end, value);
+  return result.ec == std::errc{} && result.ptr == end && value < count ? value : fallback;
+}
+
+struct DisplaySetting {
+  const DisplaySpec& spec;
+  const bool menu_owned;
+  fs::path path;
+  std::atomic<uint32_t> value;
+  std::atomic<bool> reload{false};
+
+  DisplaySetting(const DisplaySpec& spec, uint32_t initial)
+      : spec(spec), menu_owned(MenuOwns(spec)), value(initial) {
+    if (menu_owned) {
+      path = fs::path(DataDir()) / "menu-settings" / spec.filename;
+      std::ifstream input(path);
+      std::string saved, extra;
+      if (input >> saved && !(input >> extra))
+        value.store(ParseChoice(saved, spec.choices.size(), initial), std::memory_order_relaxed);
+    }
+    if (LogTimecycle())
+      WarnF("gtaiv: %s %s from %s\n", spec.label, spec.choices[Value()],
+            menu_owned ? "Display menu" : "launcher");
+  }
+
+  uint32_t Value() const { return value.load(std::memory_order_relaxed); }
+
+  bool Save(uint32_t choice) const {
+    std::error_code ec;
+    fs::create_directories(path.parent_path(), ec);
+    if (ec) return false;
+    std::string temporary = path.string() + ".XXXXXX";
+    const int fd = mkstemp(temporary.data());
+    if (fd < 0) return false;
+    const std::string contents = std::to_string(choice) + "\n";
+    const bool wrote = write(fd, contents.data(), contents.size()) == ssize_t(contents.size());
+    const bool closed = close(fd) == 0;
+    if (wrote && closed && std::rename(temporary.c_str(), path.c_str()) == 0) return true;
+    std::remove(temporary.c_str());
+    return false;
+  }
+
+  void Set(uint32_t choice) {
+    if (!menu_owned || choice >= spec.choices.size() || Value() == choice) return;
+    if (!Save(choice)) {
+      WarnF("gtaiv: could not save the Display menu's %s setting\n", spec.label);
+      return;
+    }
+    value.store(choice, std::memory_order_relaxed);
+    reload.store(true, std::memory_order_release);
+  }
+};
+
+DisplaySetting& Bloom() {
+  static DisplaySetting setting{kBloom, OptionOn("GTAIV_BLOOM", true)};
+  return setting;
+}
+
+DisplaySetting& ScreenFilter() {
+  static DisplaySetting setting{kFilter, [] {
+    const char* selected = std::getenv("GTAIV_FF_SCREEN_FILTER");
+    return selected ? ParseChoice(selected, kFilterChoices.size(), 0) : 0;
+  }()};
+  return setting;
+}
+
+DisplaySetting* CustomSetting(uint32_t id) {
+  if (id == kBloom.id) return &Bloom();
+  if (id == kFilter.id) return &ScreenFilter();
+  return nullptr;
+}
+
+constexpr uint32_t kPreferences = 0x010FC0B8;
+constexpr uint32_t kScalers = 0x010FC3A8;
+
+uint32_t ReadPreference(uint32_t id) {
+  if (const auto* setting = CustomSetting(id)) return setting->Value();
+  return Rd32(kPreferences + id * 4);
+}
+void WritePreference(uint32_t id, uint32_t value) {
+  if (auto* setting = CustomSetting(id)) setting->Set(id == kBloom.id ? value != 0 : value);
+  else Wr32(kPreferences + id * 4, value);
+}
+void WriteScaler(uint32_t id, uint32_t value) {
+  if (!CustomSetting(id)) Wr32(kScalers + id * 4, value);
+}
+
+struct FrontendFiles {
+  std::map<std::string, std::string> paths;
+  fs::path directory;
+  ~FrontendFiles() {
+    if (directory.empty()) return;
+    std::error_code ec;
+    fs::remove_all(directory, ec);
+  }
+};
+
+// Keep each game's own layout. Only insert before the end marker of the two
+// Display pages. A custom layout that already supplies the row stays intact.
+bool InsertDisplayRow(std::string& xml, std::string_view page, const DisplaySpec& spec,
+                      std::string_view display) {
+  const std::string selector = "enum=\"" + std::string(page) + "\"";
+  const size_t start = xml.find(selector);
+  if (start == std::string::npos) return false;
+  const size_t next = xml.find("</menu", start);
+  const size_t end = xml.find("action=\"END_OF_MENU_OPTIONS\"", start);
+  if (next == std::string::npos || end >= next) return false;
+  const size_t row = xml.find("value=\"" + std::string(spec.key) + "\"", start);
+  if (row < next) return false;
+  xml.insert(xml.rfind('<', end),
+             "<optionspc action=\"MENUOPT_ADJUST\" label=\"" + std::string(spec.label) +
+                 "\" value=\"" + spec.key + "\" scaler=\"" + std::to_string(spec.choices.size()) +
+                 "\" displayValue=\"" + std::string(display) + "\"/>\n");
+  return true;
+}
+
+bool InsertDisplayRows(std::string& xml, const DisplaySpec& spec, std::string_view display) {
+  const bool pause = InsertDisplayRow(xml, "SCR_DISPLAY", spec, display);
+  const bool title = InsertDisplayRow(xml, "SCR_TDISPLAY", spec, display);
+  return pause || title;
+}
+
+bool InsertScreenFilter(std::string& xml) {
+  if (xml.find("</sMenuDisplayValue>") == std::string::npos) return false;
+  // Patch 8 reserves eleven additional display tables. Leave modded tables alone.
+  for (int i = 0; i < 11; ++i) {
+    const std::string slot = "MENU_DISPLAY_EXTRA_" + std::to_string(i);
+    if (xml.find(slot + '"') != std::string::npos || xml.find(slot + '\'') != std::string::npos)
+      continue;
+    if (!InsertDisplayRows(xml, kFilter, slot)) return false;
+    xml.insert(xml.find("</sMenuDisplayValue>"),
+               "<menupc enum=\"" + slot + "\">\n"
+               "<options text=\"MO_DEF\" action=\"ACTION_NONE\" value=\"0\"/>\n"
+               "<options text=\"MO_OFF\" action=\"ACTION_NONE\" value=\"1\"/>\n"
+               "<options text=\"GTA IV\" action=\"ACTION_NONE\" value=\"2\"/>\n"
+               "<options text=\"TLAD\" action=\"ACTION_NONE\" value=\"3\"/>\n"
+               "<options text=\"TBoGT\" action=\"ACTION_NONE\" value=\"4\"/>\n"
+               "</menupc>\n");
+    return true;
+  }
+  return false;
+}
+}  // namespace
+
+bool GtaivBloomEnabled() { return Bloom().Value() != 0; }
+uint32_t GtaivScreenFilter() { return ScreenFilter().Value(); }
+
+std::string DisplayMenuRedirect(const std::string& guest_path, const std::string& redirected) {
+  static thread_local bool resolving = false;
+  if (resolving) return {};
+  constexpr std::string_view suffix = "\\common\\data\\frontend_menus.xml";
+  if (guest_path.size() < suffix.size() ||
+      strcasecmp(guest_path.c_str() + guest_path.size() - suffix.size(), suffix.data()) != 0)
+    return {};
+  if (!Bloom().menu_owned && !ScreenFilter().menu_owned) return {};
+  // Resolve the real source through the normal install/overlay logic. The
+  // nested redirect must not enter this function again.
+  resolving = true;
+  const auto source = HostPath(redirected.empty() ? guest_path : redirected);
+  resolving = false;
+  static std::mutex mutex;
+  const std::lock_guard lock(mutex);
+  static FrontendFiles files;
+  auto [it, added] = files.paths.try_emplace(source);
+  if (!added) return it->second;
+
+  std::ifstream in(source, std::ios::binary);
+  if (!in) return {};
+  std::string xml((std::istreambuf_iterator<char>(in)), {});
+  const bool bloom = Bloom().menu_owned && InsertDisplayRows(xml, kBloom, "MENU_DISPLAY_ON_OFF");
+  const bool filter = ScreenFilter().menu_owned && InsertScreenFilter(xml);
+  if (!bloom && !filter) return {};
+
+  if (files.directory.empty()) {
+    const auto drive = fs::path(DataDir()) / "drive_c";
+    std::error_code ec;
+    fs::create_directories(drive, ec);
+    if (ec) return {};
+    std::string directory = (drive / ".liberty-display-XXXXXX").string();
+    if (!mkdtemp(directory.data())) return {};
+    files.directory = directory;
+  }
+  const std::string name = std::to_string(files.paths.size()) + ".xml";
+  std::ofstream out(files.directory / name, std::ios::binary);
+  out << xml;
+  out.close();
+  if (!out) return {};
+  it->second = "C:\\" + files.directory.filename().string() + "\\" + name;
+  return it->second;
+}
+
+void GtaivDisplaySettingsFrame(Ctx& c) {
+  auto& bloom = Bloom();
+  auto& filter = ScreenFilter();
+  if ((!bloom.reload.load(std::memory_order_acquire) && !filter.reload.load(std::memory_order_acquire)) ||
+      !Rd32(0x00F488EC) || Rd8(0x018CB06C)) return;
+  const bool bloom_changed = bloom.reload.exchange(false, std::memory_order_acq_rel);
+  const bool filter_changed = filter.reload.exchange(false, std::memory_order_acq_rel);
+  hook::KeepRegs keep(c);
+  CallGuest(c, 0x00A3B450, {});  // reload the active episode's timecycle
+  if (LogTimecycle()) {
+    if (bloom_changed) WarnF("gtaiv: Bloom %s; reloaded timecycle\n", kBloomChoices[bloom.Value()]);
+    if (filter_changed)
+      WarnF("gtaiv: Screen Filter %s; reloaded timecycle\n", kFilterChoices[filter.Value()]);
+  }
+}
+
+void f_0049BD90_lifted(Ctx& c);
+void f_0049BD90(Ctx& c) {
+  if (c.edi) {
+    const auto* key = reinterpret_cast<const char*>(GPtr(c.edi));
+    for (auto* setting : {&Bloom(), &ScreenFilter()}) {
+      if (setting->menu_owned && strcasecmp(key, setting->spec.key) == 0) {
+        c.eax = setting->spec.id;
+        c.esp += 4;
+        return;
+      }
+    }
+  }
+  f_0049BD90_lifted(c);
+}
+
+void hook_0048DB56(Ctx& c) { WriteScaler(c.ecx, c.edx); }
+void hook_0048E4B7(Ctx& c) { WriteScaler(c.ebp, c.edi); }
+void hook_0049BD38(Ctx& c) { WriteScaler(c.ecx, c.eax); }
+void hook_007BEF34(Ctx& c) {
+  const auto* setting = CustomSetting(c.eax);
+  c.eax = setting ? setting->spec.choices.size() : Rd32(kScalers + c.eax * 4);
+}
+void hook_007C3F0F(Ctx& c) { c.ecx = ReadPreference(c.ecx); }
+void hook_007C4785(Ctx& c) { hook::SetLane0(c.xmm[1], float(int32_t(ReadPreference(c.eax)))); }
+void hook_007C9CE4(Ctx& c) { c.ebx = ReadPreference(c.ecx); }
+void hook_007C9DDB(Ctx& c) { hook::CmpFlags<4>(c, ReadPreference(c.edx), 0); }
+void hook_007C9E47(Ctx& c) { WritePreference(c.ecx, c.ebx); }
+void hook_007CA193(Ctx& c) { hook::CmpFlags<4>(c, c.edx, ReadPreference(c.edi)); }
+void hook_007CA1A0(Ctx& c) { WritePreference(c.edi, c.edx); }
+}  // namespace recomp::gen
