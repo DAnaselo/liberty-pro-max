@@ -15,6 +15,7 @@
 //     as 200.
 
 #include <algorithm>
+#include <atomic>
 #include <cctype>
 #include <cstdint>
 #include <cstring>
@@ -36,6 +37,7 @@ void f_0084D2B0_lifted(Ctx& c);
 void f_008B3A30_lifted(Ctx& c);
 void f_00B1B350_lifted(Ctx& c);
 bool GtaivInstantStopTaxi();  // display_menu.cpp
+bool GtaivDisableWardrobeTransition();
 
 using namespace hook;
 
@@ -113,20 +115,36 @@ enum : uint32_t {
 
 }  // namespace
 
-// FusionFix's taxi scripts use GET_NUMBER_OF_INSTANCES_OF_STREAMED_SCRIPT
-// to ask for this preference. The stock handler still owns actual counts.
+// FusionFix's scripts use GET_NUMBER_OF_INSTANCES_OF_STREAMED_SCRIPT to
+// query preferences. Keep the stock result for real script instance counts.
 void f_00B1B350(Ctx& c) {
-  constexpr std::string_view kPreference = "PREF_STOPTAXI";
+  constexpr std::string_view kWardrobePreference = "PREF_NOWARDROBEFADING";
   const gaddr native = Rd32(c.esp + 4);
   const gaddr name = Rd32(Rd32(native + 8));
   const gaddr result = Rd32(native);
   f_00B1B350_lifted(c);
   if (!name || !result || Rd32(result) || Rd8(name) != 'P') return;
-  if (guest_string::Read(name, kPreference.size() + 1, Rd8) != kPreference) return;
-  const bool enabled = GtaivInstantStopTaxi();
+  const auto preference = guest_string::Read(name, kWardrobePreference.size() + 1, Rd8);
+  static std::atomic<int> last_taxi_value{-1};
+  static std::atomic<int> last_wardrobe_value{-1};
+  std::atomic<int>* last_value;
+  bool enabled;
+  const char* label;
+  if (preference == "PREF_STOPTAXI") {
+    last_value = &last_taxi_value;
+    enabled = GtaivInstantStopTaxi();
+    label = "Instant Stop Taxi";
+  } else if (preference == kWardrobePreference) {
+    last_value = &last_wardrobe_value;
+    enabled = GtaivDisableWardrobeTransition();
+    label = "Disable Wardrobe Transition";
+  } else {
+    return;
+  }
   Wr32(result, enabled);
   static const bool log = OptionOn("GTAIV_LOAD_LOG", false);
-  if (log) WarnF("gtaiv: taxi script read Instant Stop Taxi %s\n", enabled ? "on" : "off");
+  if (log && last_value->exchange(enabled, std::memory_order_relaxed) != enabled)
+    WarnF("gtaiv: script read %s %s\n", label, enabled ? "on" : "off");
 }
 
 // --- The climb onto the helicopter in the last mission (Out of

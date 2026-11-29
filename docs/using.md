@@ -90,26 +90,40 @@ them from loading.
 
 The game speaks the language your Mac, iPad, iPhone or Apple TV is set to
 (the first of your preferred languages): English, French, German, Italian,
-Spanish or Russian. Any other language gives the game in English, as before.
-To keep the game in English on a system in another language, choose
-**Language: English** on the launcher's General tab (on the iPad and iPhone,
-turn off "Game in the device's language"). On Apple TV, the same switch
-is in the Game tab. The game's own Language option, in its
-menus, is kept in its settings (`SETTINGS.CFG`): a language chosen there wins
-over the system's and the launcher's from then on, until you choose the
-system's language there again (or the game starts with the system set to the
-language you chose, which then counts as the system's again). Russian is in that menu only while the system
-(and the launcher) select it. In German the game hides a few statistics
-entries, as it does in German on Windows; nothing else changes.
+Spanish, Russian or Simplified Chinese (with converted files, below). Any other language gives the game in
+English, as before.
+Choose **Language** in the Mac launcher's General tab or the iPad and iPhone
+launchers' Game section. The choices are **Same as the system**, **English**,
+**French**, **German**, **Italian**, **Spanish**, and **Russian**. An explicit
+choice applies at startup, even when the game settings or profile store a
+different language. With **Same as the system**, a language previously chosen
+in the game's own menu can still take precedence. On Apple TV, the Game tab
+offers the **Game in the device's language** switch for the system language or
+English. Russian appears in the game's own language menu when the system or
+launcher selects it. In German, the game hides a few statistics entries, as
+it does on Windows.
 
 Russian needs the Russian files in your game folder: `common/text/russian.gxt`,
 `common/data/fonts_r.dat`, and in `pc/textures` `fonts_r.wtd`,
-`fonts_r_streamed_1.wtd` and `title_offline_ru.wtd` (with the episodes on,
-also their `common/text/russian.gxt` and `title_offline_e1_ru.wtd`,
-`title_offline_e2_ru.wtd`). Steam's install has them. Without them the game
-stays in English. The Russian text is older than the English: the few lines it
-lacks (some radio song names, messages about downloadable content, one
-mission's subtitles) show in English. Saves are the same in every language.
+`fonts_r_streamed_1.wtd` (with the episodes on, also their
+`common/text/russian.gxt`). If a localized title image is missing, the game can
+use its English artwork while keeping the selected text language. If the
+required Russian files are missing, the game stays in English. The Russian
+text is older than the English: the few lines it lacks (some radio song names,
+messages about downloadable content, one mission's subtitles) show in English.
+Saves are the same in every language.
+
+Simplified Chinese needs converted files in your game folder:
+`common/text/schinese.gxt` and `pc/textures/fonts_sc.wtd` (with the episodes
+on, also `TLAD/common/text/schinese.gxt` and `TBoGT/common/text/schinese.gxt`).
+No release of the game has them. The text uses the Japanese text's form
+(glyph cells, not Unicode) and the atlas is the Japanese font's, grown to
+4096×4096 so that the 3,215 characters the translation needs fit
+(`src/cjk_font.cpp`). The game then runs its own Japanese text path, with its
+reads of `fonts_j.wtd` and `title_offline_ja.wtd` pointed at `fonts_sc.wtd`
+and the English title screen. The stock Japanese files are not touched, and
+without the Chinese files the game stays in English. The larger atlas is only
+used in Chinese, so the Japanese text draws as before.
 
 ## Your own music
 
@@ -132,8 +146,8 @@ that menu choice for the next time you delegate control. The first time,
 it starts from your last launcher On or Off choice.
 
 **Screen Filter** in the same tab offers FusionFix's **Off**, **GTA IV**,
-**TLAD**, and **TBoGT** presets. **Default** keeps the current game's colour
-correction, including the port's Natural filter when ray tracing uses it.
+**TLAD**, and **TBoGT** presets. **Default** follows the launcher's
+**Colour** setting.
 Choose **Use in-game setting (Display)** to add Screen Filter to the title
 and pause Display menus. The game remembers your menu choice and uses your
 last launcher preset the first time you delegate control. The palettes are
@@ -149,6 +163,16 @@ episode's FusionFix IMG archive. Keep the archive from your FusionFix
 release under the game's `update/GTAIV.EFLC.FusionFix/` folder, in its
 original **IV**, **TLAD**, or **TBOGT** subfolder. Each game uses its own
 archive.
+
+## Disable Wardrobe Transition on Mac
+
+**Disable Wardrobe Transition (FusionFix)** in **Advanced** skips the
+screen fade when changing clothes or buying an outfit. It starts **Off**.
+**Use in-game setting (Controls)** adds **No Outfit Fade** to the title and
+pause Controls menus for GTA IV and The Ballad of Gay Tony. The game
+remembers the menu choice. It uses the wardrobe and shop scripts from
+the corresponding local FusionFix IMG archive, in the same update
+folder described above.
 
 ## If something goes wrong
 
