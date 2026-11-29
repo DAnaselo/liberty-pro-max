@@ -191,9 +191,10 @@ value. The game remembers later changes to the slider.
 
 In the launcher's **Advanced** tab, choose **Use in-game setting (Controls)**
 for **Always Run** to add the switch to the title and pause Controls menus.
-It starts **Off** and remembers the in-game choice. With the keyboard's
-**Sprint** setting on **Hold**, normal movement runs by default, tapping
-Sprint switches between running and jogging, and holding it sprints.
+It starts **Off** and remembers the in-game choice. With **Always Sprint**
+set to **Hold** in **Keyboard/Mouse Options**, normal movement runs by
+default. Tap the sprint key to switch between running and jogging, or
+hold it to sprint.
 **Always Run** also allows sprinting indoors.
 
 ## If something goes wrong
