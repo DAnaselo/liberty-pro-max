@@ -243,6 +243,15 @@ with the last launcher choice, On by default, and saves changes made in
 the game. Off skips the cinematic camera and its slow motion. The jump
 can still count toward your progress.
 
+## Turn Indicators on Mac
+
+In the launcher's **Extras** tab, choose **Use in-game setting (Controls)**
+to add **Turn Indicators** to title and pause Controls. It starts with
+the last launcher choice, Off by default, and saves changes made in the
+game. The manual and GPS route options are also in Extras. With manual
+indicators enabled, tap `[` or `]` or a controller bumper to signal. Tap
+both together to toggle the hazards.
+
 ## Sniper controls on Mac
 
 In the launcher's **Advanced** tab, choose **Use in-game setting (Controls)**

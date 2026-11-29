@@ -98,6 +98,7 @@ void Launch(NSString* folder, NSUserDefaults* d, const Args& args) {
   ApplyCameraShakeOwner(d);
   ApplyActionCameraOwner(d);
   ApplyStuntJumpCameraOwner(d);
+  ApplyTurnIndicatorsOwner(d);
   // The newest saves from the player's iPad and Apple TV first.
   GtaivSyncSaves("before the game");
 
@@ -463,6 +464,7 @@ static NSString* AchievementGameTitle(gtaiv::achievements::Game game) {
 @property(strong) NSPopUpButton* cameraShake;
 @property(strong) NSPopUpButton* actionCamera;
 @property(strong) NSPopUpButton* stuntJumpCamera;
+@property(strong) NSPopUpButton* turnIndicators;
 @property(strong) NSButton* fastLoading;
 @property(strong) NSButton* stunPunch;
 @property(strong) NSButton* executions;
@@ -741,6 +743,13 @@ constexpr CGFloat kWindowWidth = 760, kNoteWidth = 520;
       [rows addObject:@[[self label:@"Screen Filter:"], self.screenFilter]];
       continue;
     }
+    if ([f.key isEqual:kTurnIndicatorsKey]) {
+      self.turnIndicators = [self popup:@[@"Off", @"On", @"Use in-game setting (Controls)"]
+                                 selected:ControlsToggleSelection(d, kTurnIndicatorsKey, kTurnIndicatorsInGameKey)];
+      NSStackView* row = [NSStackView stackViewWithViews:@[[self label:@"Turn indicators:"], self.turnIndicators]];
+      [extraRows addObject:@[row]];
+      continue;
+    }
     if (f.extra) {
       // The tab's width: longer titles wrap rather than end in "...".
       b.lineBreakMode = NSLineBreakByWordWrapping;
@@ -969,7 +978,8 @@ constexpr CGFloat kWindowWidth = 760, kNoteWidth = 520;
         ![kFixes[i].key isEqual:kCenteredFootCameraKey] && ![kFixes[i].key isEqual:kAlwaysRunKey] &&
         ![kFixes[i].key isEqual:kAutoClimbLaddersKey] && ![kFixes[i].key isEqual:kScopedMovementKey] &&
         ![kFixes[i].key isEqual:kExtendedSniperKey] && ![kFixes[i].key isEqual:kCameraShakeKey] &&
-        ![kFixes[i].key isEqual:kActionCameraKey] && ![kFixes[i].key isEqual:kStuntJumpCameraKey])
+        ![kFixes[i].key isEqual:kActionCameraKey] && ![kFixes[i].key isEqual:kStuntJumpCameraKey] &&
+        ![kFixes[i].key isEqual:kTurnIndicatorsKey])
       Store(d, kFixes[i].key, @(self.fixes[i].state == NSControlStateValueOn));
   const auto storeToggle = [d](NSPopUpButton* toggle, NSString* key, NSString* in_game_key) {
     const NSInteger selection = toggle.indexOfSelectedItem;
@@ -985,6 +995,7 @@ constexpr CGFloat kWindowWidth = 760, kNoteWidth = 520;
   storeToggle(self.cameraShake, kCameraShakeKey, kCameraShakeInGameKey);
   storeToggle(self.actionCamera, kActionCameraKey, kActionCameraInGameKey);
   storeToggle(self.stuntJumpCamera, kStuntJumpCameraKey, kStuntJumpCameraInGameKey);
+  storeToggle(self.turnIndicators, kTurnIndicatorsKey, kTurnIndicatorsInGameKey);
   const NSInteger bloom = self.bloom.indexOfSelectedItem;
   Store(d, kBloomInGameKey, @(bloom == 2));
   if (bloom < 2) Store(d, kBloomKey, @(bloom == 1));

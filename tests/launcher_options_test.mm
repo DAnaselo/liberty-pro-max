@@ -494,6 +494,28 @@ void TestStuntJumpCameraOwnership() {
   [d removeVolatileDomainForName:NSArgumentDomain];
 }
 
+void TestTurnIndicatorsOwnership() {
+  NSUserDefaults* d = [[NSUserDefaults alloc] initWithSuiteName:@"launcher_options_test.turn_indicators"];
+  EXPECT(ControlsToggleSelection(d, kTurnIndicatorsKey, kTurnIndicatorsInGameKey) == 0);
+  [d setVolatileDomain:@{kTurnIndicatorsKey:@YES, kTurnIndicatorsInGameKey:@YES,
+                        @"TurnIndicatorsManual":@YES, @"RouteIndicators":@NO} forName:NSArgumentDomain];
+  EXPECT(ControlsToggleSelection(d, kTurnIndicatorsKey, kTurnIndicatorsInGameKey) == 2);
+  ApplyOptions(d);
+  ApplyTurnIndicatorsOwner(d);
+  EXPECT(std::string(std::getenv("GTAIV_TURN_INDICATORS") ?: "") == "1");
+  EXPECT(std::string(std::getenv("GTAIV_TURN_INDICATORS_OWNER") ?: "") == "menu");
+  EXPECT(std::string(std::getenv("GTAIV_TURN_INDICATORS_MANUAL") ?: "") == "1");
+  EXPECT(std::string(std::getenv("GTAIV_TURN_INDICATORS_ROUTE") ?: "") == "0");
+  [d setVolatileDomain:@{kTurnIndicatorsKey:@NO, @"RouteIndicators":@YES} forName:NSArgumentDomain];
+  EXPECT(ControlsToggleSelection(d, kTurnIndicatorsKey, kTurnIndicatorsInGameKey) == 0);
+  ApplyOptions(d);
+  ApplyTurnIndicatorsOwner(d);
+  EXPECT(std::string(std::getenv("GTAIV_TURN_INDICATORS") ?: "") == "0");
+  EXPECT(std::getenv("GTAIV_TURN_INDICATORS_OWNER") == nullptr);
+  EXPECT(std::string(std::getenv("GTAIV_TURN_INDICATORS_ROUTE") ?: "") == "1");
+  [d removeVolatileDomainForName:NSArgumentDomain];
+}
+
 void TestSniperOwnership() {
   NSUserDefaults* d = [[NSUserDefaults alloc] initWithSuiteName:@"launcher_options_test.sniper"];
   RegisterDefaults(d);
@@ -602,6 +624,7 @@ int main() {
     TestAlwaysRunOwnership();
     TestAutoClimbLaddersOwnership();
     TestSniperOwnership();
+    TestTurnIndicatorsOwnership();
     TestCameraShakeOwnership();
     TestActionCameraOwnership();
     TestStuntJumpCameraOwnership();

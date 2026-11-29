@@ -28,6 +28,9 @@
 #include "runtime/log.h"
 
 namespace recomp::gen {
+
+void GtaivClearTurnIndicators();  // vehicles_misc.cpp
+
 namespace {
 namespace fs = std::filesystem;
 
@@ -89,6 +92,9 @@ constexpr DisplaySpec kActionCamera{0xB2, "PREF_ACTIONCAM", "Action Camera", "ac
 
 constexpr DisplaySpec kStuntJumpCamera{0xB3, "PREF_STUNTJUMPCAM", "Stunt Jump Camera", "stunt-jump-camera",
                                        "GTAIV_STUNT_JUMP_CAMERA_OWNER", kToggleChoices, false};
+
+constexpr DisplaySpec kTurnIndicators{0xB4, "PREF_TURNINDICATORS", "Turn Indicators", "turn-indicators",
+                                      "GTAIV_TURN_INDICATORS_OWNER", kToggleChoices, false, "Controls menu"};
 
 double g_custom_frame_rate = 0;
 
@@ -153,6 +159,7 @@ struct DisplaySetting {
       return;
     }
     value.store(choice, std::memory_order_relaxed);
+    if (spec.id == kTurnIndicators.id && !choice) GtaivClearTurnIndicators();
     if (spec.reload_timecycle) reload.store(true, std::memory_order_release);
     if (spec.id == kFrameLimit.id && LogTimecycle())
       WarnF("gtaiv: FPS Limiter changed to %s\n", spec.choices[choice]);
@@ -237,6 +244,11 @@ DisplaySetting& StuntJumpCamera() {
   return setting;
 }
 
+DisplaySetting& TurnIndicators() {
+  static DisplaySetting setting{kTurnIndicators, OptionOn("GTAIV_TURN_INDICATORS", false)};
+  return setting;
+}
+
 float LauncherFov() {
   static const float degrees = [] {
     const char* text = std::getenv("GTAIV_FOV");
@@ -271,6 +283,7 @@ DisplaySetting* CustomSetting(uint32_t id) {
   if (id == kCameraShake.id) return &CameraShake();
   if (id == kActionCamera.id) return &ActionCamera();
   if (id == kStuntJumpCamera.id) return &StuntJumpCamera();
+  if (id == kTurnIndicators.id) return &TurnIndicators();
   return nullptr;
 }
 
@@ -367,6 +380,7 @@ bool GtaivExtendedSniper() { return ExtendedSniper().Value() != 0; }
 bool GtaivCameraShake() { return CameraShake().Value() != 0; }
 bool GtaivActionCamera() { return ActionCamera().Value() != 0; }
 bool GtaivStuntJumpCamera() { return StuntJumpCamera().Value() != 0; }
+bool GtaivTurnIndicators() { return TurnIndicators().Value() != 0; }
 float GtaivExtraFieldOfView() {
   static const bool menu_owned = MenuOwns(kFieldOfView);
   return menu_owned ? FieldOfView().Value() * kFovStep : LauncherFov();
@@ -410,7 +424,7 @@ std::string DisplayMenuRedirect(const std::string& guest_path, const std::string
       !wardrobe_owned && !FrameLimit().menu_owned && !CarCamera().menu_owned && !FootCamera().menu_owned &&
       !MenuOwns(kFieldOfView) && !AlwaysRun().menu_owned && !AutoClimbLadders().menu_owned &&
       !ScopedMovement().menu_owned && !ExtendedSniper().menu_owned && !CameraShake().menu_owned &&
-      !ActionCamera().menu_owned && !StuntJumpCamera().menu_owned)
+      !ActionCamera().menu_owned && !StuntJumpCamera().menu_owned && !TurnIndicators().menu_owned)
     return {};
   // Resolve the real source through the normal install/overlay logic. The
   // nested redirect must not enter this function again.
@@ -437,6 +451,7 @@ std::string DisplayMenuRedirect(const std::string& guest_path, const std::string
   const bool ladders = AutoClimbLadders().menu_owned && InsertControlsToggle(xml, kAutoClimbLadders);
   const bool scoped = ScopedMovement().menu_owned && InsertControlsToggle(xml, kScopedMovement);
   const bool sniper = ExtendedSniper().menu_owned && InsertControlsToggle(xml, kExtendedSniper);
+  const bool indicators = TurnIndicators().menu_owned && InsertControlsToggle(xml, kTurnIndicators);
   const bool shake = CameraShake().menu_owned && InsertDisplayRows(xml, kCameraShake, "MENU_DISPLAY_ON_OFF");
   const bool action_camera = ActionCamera().menu_owned &&
                              InsertDisplayRows(xml, kActionCamera, "MENU_DISPLAY_ON_OFF");
@@ -448,7 +463,7 @@ std::string DisplayMenuRedirect(const std::string& guest_path, const std::string
   const bool fps = FrameLimit().menu_owned &&
                    InsertChoiceRows(xml, kFrameLimit, "SCR_ADVANCED", "SCR_TGRAPHICS", frame_labels);
   if (!bloom && !filter && !taxi && !wardrobe && !car && !foot && !run && !ladders &&
-      !scoped && !sniper && !shake && !action_camera && !stunt_jump && !fov && !fps) return {};
+      !scoped && !sniper && !indicators && !shake && !action_camera && !stunt_jump && !fov && !fps) return {};
 
   if (files.directory.empty()) {
     const auto drive = fs::path(DataDir()) / "drive_c";
@@ -491,7 +506,7 @@ void f_0049BD90(Ctx& c) {
     for (auto* setting : {&Bloom(), &ScreenFilter(), &InstantStopTaxi(), &DisableWardrobeTransition(),
                           &FrameLimit(), &CarCamera(), &FootCamera(), &FieldOfView(), &AlwaysRun(),
                           &AutoClimbLadders(), &ScopedMovement(), &ExtendedSniper(), &CameraShake(),
-                          &ActionCamera(), &StuntJumpCamera()}) {
+                          &ActionCamera(), &StuntJumpCamera(), &TurnIndicators()}) {
       if (setting->menu_owned && strcasecmp(key, setting->spec.key) == 0) {
         c.eax = setting->spec.id;
         c.esp += 4;
