@@ -354,19 +354,15 @@ void hook_0086648D(Ctx& c) {  // add esp, 1C (then test al, al: "back")
 
 // The cinematic action camera's triggers (thiscall, returning whether to
 // cut to it): CIntermezzoEventVaultWall and ...PlayerJackVehicle.
-namespace {
-bool ActionCamera() {
-  static const bool on = OptionOn("GTAIV_ACTION_CAMERA", true);
-  return on;
-}
-}  // namespace
+bool GtaivActionCamera();  // display_menu.cpp
+
 void f_00A8DCF0(Ctx& c) {
-  if (ActionCamera()) return f_00A8DCF0_lifted(c);
+  if (GtaivActionCamera()) return f_00A8DCF0_lifted(c);
   c.eax = 0;
   c.esp += 4;  // ret
 }
 void f_00A8C920(Ctx& c) {
-  if (ActionCamera()) return f_00A8C920_lifted(c);
+  if (GtaivActionCamera()) return f_00A8C920_lifted(c);
   c.eax = 0;
   c.esp += 4;  // ret
 }

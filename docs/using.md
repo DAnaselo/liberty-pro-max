@@ -227,6 +227,14 @@ with the last launcher choice, On by default, then remembers changes made
 in the game. Turning it off takes effect immediately for the player camera.
 Helicopter searchlights keep their shake.
 
+## Action Camera on Mac
+
+In the launcher's **Advanced** tab, choose **Use in-game setting (Display)**
+to add **Action Camera** to the title and pause Display menus. It starts
+with the last launcher choice, On by default, then remembers changes made
+in the game. Turn it off to keep the normal camera while vaulting fences
+and taking occupied vehicles.
+
 ## Sniper controls on Mac
 
 In the launcher's **Advanced** tab, choose **Use in-game setting (Controls)**
