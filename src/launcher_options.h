@@ -183,10 +183,17 @@ NSString* const kCenteredCarCameraKey = @"CenteredCarCamera";
 NSString* const kCenteredFootCameraKey = @"CenteredFootCamera";
 NSString* const kCenteredCarCameraInGameKey = @"CenteredCarCameraInGame";
 NSString* const kCenteredFootCameraInGameKey = @"CenteredFootCameraInGame";
+NSString* const kAlwaysRunKey = @"AlwaysRun";
+NSString* const kAlwaysRunInGameKey = @"AlwaysRunInGame";
 
-inline NSInteger CenteredCameraSelection(NSUserDefaults* d, NSString* key, NSString* in_game_key) {
+inline NSInteger ControlsToggleSelection(NSUserDefaults* d, NSString* key, NSString* in_game_key) {
   if ([d boolForKey:in_game_key]) return 2;
   return [d boolForKey:key] ? 1 : 0;
+}
+
+inline void ApplyAlwaysRunOwner(NSUserDefaults* d) {
+  if ([d boolForKey:kAlwaysRunInGameKey]) setenv("GTAIV_ALWAYS_RUN_OWNER", "menu", 1);
+  else unsetenv("GTAIV_ALWAYS_RUN_OWNER");
 }
 
 inline void ApplyCenteredCameraOwners(NSUserDefaults* d) {

@@ -91,6 +91,7 @@ void Launch(NSString* folder, NSUserDefaults* d, const Args& args) {
   ApplyWardrobeTransition(d);
   ApplyCenteredCameraOwners(d);
   ApplyFovOwner(d);
+  ApplyAlwaysRunOwner(d);
   // The newest saves from the player's iPad and Apple TV first.
   GtaivSyncSaves("before the game");
 
@@ -448,6 +449,7 @@ static NSString* AchievementGameTitle(gtaiv::achievements::Game game) {
 @property(strong) NSPopUpButton* wardrobeTransition;
 @property(strong) NSPopUpButton* centeredCarCamera;
 @property(strong) NSPopUpButton* centeredFootCamera;
+@property(strong) NSPopUpButton* alwaysRun;
 @property(strong) NSButton* fastLoading;
 @property(strong) NSButton* stunPunch;
 @property(strong) NSButton* executions;
@@ -669,10 +671,16 @@ constexpr CGFloat kWindowWidth = 760, kNoteWidth = 520;
       const bool car = [f.key isEqual:kCenteredCarCameraKey];
       NSString* control = car ? kCenteredCarCameraInGameKey : kCenteredFootCameraInGameKey;
       NSPopUpButton* camera = [self popup:@[@"Off", @"On", @"Use in-game setting (Controls)"]
-                                selected:CenteredCameraSelection(d, f.key, control)];
+                                selected:ControlsToggleSelection(d, f.key, control)];
       if (car) self.centeredCarCamera = camera;
       else self.centeredFootCamera = camera;
       [rows addObject:@[[self label:car ? @"Centered vehicle camera:" : @"Centered on-foot camera:"], camera]];
+      continue;
+    }
+    if ([f.key isEqual:kAlwaysRunKey]) {
+      self.alwaysRun = [self popup:@[@"Off", @"On", @"Use in-game setting (Controls)"]
+                          selected:ControlsToggleSelection(d, kAlwaysRunKey, kAlwaysRunInGameKey)];
+      [rows addObject:@[[self label:@"Always Run:"], self.alwaysRun]];
       continue;
     }
     if ([f.key isEqual:kBloomKey]) {
@@ -907,15 +915,16 @@ constexpr CGFloat kWindowWidth = 760, kNoteWidth = 520;
   Store(d, kExecutionsKey, @(self.executions.state == NSControlStateValueOn));
   for (NSUInteger i = 0; i < self.fixes.count; i++)
     if (![kFixes[i].key isEqual:kBloomKey] && ![kFixes[i].key isEqual:kCenteredCarCameraKey] &&
-        ![kFixes[i].key isEqual:kCenteredFootCameraKey])
+        ![kFixes[i].key isEqual:kCenteredFootCameraKey] && ![kFixes[i].key isEqual:kAlwaysRunKey])
       Store(d, kFixes[i].key, @(self.fixes[i].state == NSControlStateValueOn));
-  const auto storeCamera = [d](NSPopUpButton* camera, NSString* key, NSString* in_game_key) {
-    const NSInteger selection = camera.indexOfSelectedItem;
+  const auto storeControlsToggle = [d](NSPopUpButton* toggle, NSString* key, NSString* in_game_key) {
+    const NSInteger selection = toggle.indexOfSelectedItem;
     Store(d, in_game_key, @(selection == 2));
     if (selection >= 0 && selection < 2) Store(d, key, @(selection == 1));
   };
-  storeCamera(self.centeredCarCamera, kCenteredCarCameraKey, kCenteredCarCameraInGameKey);
-  storeCamera(self.centeredFootCamera, kCenteredFootCameraKey, kCenteredFootCameraInGameKey);
+  storeControlsToggle(self.centeredCarCamera, kCenteredCarCameraKey, kCenteredCarCameraInGameKey);
+  storeControlsToggle(self.centeredFootCamera, kCenteredFootCameraKey, kCenteredFootCameraInGameKey);
+  storeControlsToggle(self.alwaysRun, kAlwaysRunKey, kAlwaysRunInGameKey);
   const NSInteger bloom = self.bloom.indexOfSelectedItem;
   Store(d, kBloomInGameKey, @(bloom == 2));
   if (bloom < 2) Store(d, kBloomKey, @(bloom == 1));

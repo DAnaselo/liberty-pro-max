@@ -311,8 +311,8 @@ void TestCenteredCameraOwnership() {
   NSUserDefaults* d = [[NSUserDefaults alloc] initWithSuiteName:@"launcher_options_test.centered_cameras"];
   [d setVolatileDomain:@{kCenteredCarCameraKey:@YES, kCenteredFootCameraKey:@NO,
                         kCenteredFootCameraInGameKey:@YES} forName:NSArgumentDomain];
-  EXPECT(CenteredCameraSelection(d, kCenteredCarCameraKey, kCenteredCarCameraInGameKey) == 1);
-  EXPECT(CenteredCameraSelection(d, kCenteredFootCameraKey, kCenteredFootCameraInGameKey) == 2);
+  EXPECT(ControlsToggleSelection(d, kCenteredCarCameraKey, kCenteredCarCameraInGameKey) == 1);
+  EXPECT(ControlsToggleSelection(d, kCenteredFootCameraKey, kCenteredFootCameraInGameKey) == 2);
   ApplyOptions(d);
   ApplyCenteredCameraOwners(d);
   EXPECT(std::string(std::getenv("GTAIV_CENTERED_CAR_CAMERA") ?: "") == "1");
@@ -321,13 +321,31 @@ void TestCenteredCameraOwnership() {
   EXPECT(std::string(std::getenv("GTAIV_CENTERED_FOOT_CAMERA_OWNER") ?: "") == "menu");
   [d setVolatileDomain:@{kCenteredCarCameraKey:@NO, kCenteredCarCameraInGameKey:@YES,
                         kCenteredFootCameraKey:@YES} forName:NSArgumentDomain];
-  EXPECT(CenteredCameraSelection(d, kCenteredCarCameraKey, kCenteredCarCameraInGameKey) == 2);
-  EXPECT(CenteredCameraSelection(d, kCenteredFootCameraKey, kCenteredFootCameraInGameKey) == 1);
+  EXPECT(ControlsToggleSelection(d, kCenteredCarCameraKey, kCenteredCarCameraInGameKey) == 2);
+  EXPECT(ControlsToggleSelection(d, kCenteredFootCameraKey, kCenteredFootCameraInGameKey) == 1);
   ApplyOptions(d);
   ApplyCenteredCameraOwners(d);
   EXPECT(std::string(std::getenv("GTAIV_CENTERED_CAR_CAMERA_OWNER") ?: "") == "menu");
   EXPECT(std::getenv("GTAIV_CENTERED_FOOT_CAMERA_OWNER") == nullptr);
   unsetenv("GTAIV_CENTERED_CAR_CAMERA_OWNER");
+  [d removeVolatileDomainForName:NSArgumentDomain];
+}
+
+void TestAlwaysRunOwnership() {
+  NSUserDefaults* d = [[NSUserDefaults alloc] initWithSuiteName:@"launcher_options_test.always_run"];
+  EXPECT(ControlsToggleSelection(d, kAlwaysRunKey, kAlwaysRunInGameKey) == 0);
+  [d setVolatileDomain:@{kAlwaysRunKey:@YES, kAlwaysRunInGameKey:@YES} forName:NSArgumentDomain];
+  EXPECT(ControlsToggleSelection(d, kAlwaysRunKey, kAlwaysRunInGameKey) == 2);
+  ApplyOptions(d);
+  ApplyAlwaysRunOwner(d);
+  EXPECT(std::string(std::getenv("GTAIV_ALWAYS_RUN") ?: "") == "1");
+  EXPECT(std::string(std::getenv("GTAIV_ALWAYS_RUN_OWNER") ?: "") == "menu");
+  [d setVolatileDomain:@{kAlwaysRunKey:@NO} forName:NSArgumentDomain];
+  EXPECT(ControlsToggleSelection(d, kAlwaysRunKey, kAlwaysRunInGameKey) == 0);
+  ApplyOptions(d);
+  ApplyAlwaysRunOwner(d);
+  EXPECT(std::string(std::getenv("GTAIV_ALWAYS_RUN") ?: "") == "0");
+  EXPECT(std::getenv("GTAIV_ALWAYS_RUN_OWNER") == nullptr);
   [d removeVolatileDomainForName:NSArgumentDomain];
 }
 
@@ -413,6 +431,7 @@ int main() {
     TestWardrobeTransitionOwnership();
     TestFrameLimitOwnership();
     TestCenteredCameraOwnership();
+    TestAlwaysRunOwnership();
     TestFovOwnership();
     TestEpisodesNote();
     TestTvDefaults();

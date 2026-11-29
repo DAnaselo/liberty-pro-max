@@ -103,15 +103,12 @@ void hook_00A777CC(Ctx& c) {
 // +4 xor +7 down the frame before); mPrefs[PREF_SPRINT] ([010FC0B8] +
 // 9D * 4, the index from the game's PREF_ name table) at 0 makes the
 // keyboard's key a toggle (pad +328E), else it is held.
+bool GtaivAlwaysRun();  // display_menu.cpp
 namespace {
 
 constexpr uint32_t kPrefSprint = 0x010FC32C;
 constexpr uint32_t kTapMs = 200;
 
-bool AlwaysRun() {
-  static const bool on = OptionOn("GTAIV_ALWAYS_RUN", false);
-  return on;
-}
 bool SprintHeld() { return Rd32(kPrefSprint) != 0; }
 
 struct Run {
@@ -126,7 +123,7 @@ struct Run {
 // Sprint as taps (the default model): a press adds to the sprint energy
 // only on the frame it starts (cmp al, 7F on the frame before; ja). With
 // the option each frame it is held does, so holding the key sprints.
-void hook_009989A7(Ctx& c) { CmpFlags<1>(c, AlwaysRun() ? 0 : uint8_t(c.eax), 0x7F); }
+void hook_009989A7(Ctx& c) { CmpFlags<1>(c, GtaivAlwaysRun() ? 0 : uint8_t(c.eax), 0x7F); }
 
 // Energy over its threshold (comiss xmm0, 1.0; above: sprint). With the
 // option and the held setting, a press shorter than the tap time does
@@ -134,7 +131,7 @@ void hook_009989A7(Ctx& c) { CmpFlags<1>(c, AlwaysRun() ? 0 : uint8_t(c.eax), 0x
 // the function runs for more than one task).
 void hook_00998BB5(Ctx& c) {
   float ratio = Lane0(c.xmm[0]);
-  if (AlwaysRun() && SprintHeld()) {
+  if (GtaivAlwaysRun() && SprintHeld()) {
     const uint32_t io = c.ebp + 0x26A8;  // ebp: the ped's pad
     const uint8_t base = Rd8(io + 4);
     const bool down = uint8_t(Rd8(io + 6) ^ base) > 0x7F;
@@ -162,7 +159,7 @@ void hook_00998BB5(Ctx& c) {
 // at 1). With the option and the held setting, up, the result is 1: run.
 void hook_00998C73(Ctx& c) {
   const uint8_t v = uint8_t(c.ecx);
-  if (v <= 0x7F && AlwaysRun() && SprintHeld() && g_run.running) WrF32(c.esp + 0x1C, 1.0f);
+  if (v <= 0x7F && GtaivAlwaysRun() && SprintHeld() && g_run.running) WrF32(c.esp + 0x1C, 1.0f);
   CmpFlags<1>(c, v, 0x7F);
 }
 
@@ -170,7 +167,7 @@ void hook_00998C73(Ctx& c) {
 // read): cmp byte [00F4AE72], 0 in the sprint and in two network-game
 // paths; 0 with the option.
 namespace {
-uint8_t NoSprintIndoors() { return AlwaysRun() ? 0 : Rd8(0x00F4AE72); }
+uint8_t NoSprintIndoors() { return GtaivAlwaysRun() ? 0 : Rd8(0x00F4AE72); }
 }  // namespace
 void hook_00998938(Ctx& c) { CmpFlags<1>(c, NoSprintIndoors(), 0); }
 void hook_00A5C14B(Ctx& c) { CmpFlags<1>(c, NoSprintIndoors(), 0); }

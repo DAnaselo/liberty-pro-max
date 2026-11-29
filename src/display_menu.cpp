@@ -72,6 +72,8 @@ constexpr DisplaySpec kFootCamera{0xAB, "PREF_CENTEREDCAMERAFOOT", "Center Foot 
                                   "GTAIV_CENTERED_FOOT_CAMERA_OWNER", kToggleChoices, false, "Controls menu"};
 constexpr DisplaySpec kFieldOfView{0xAC, "PREF_CUSTOMFOV", "Field of View", "field-of-view",
                                    "GTAIV_FOV_OWNER", kFovChoices, false};
+constexpr DisplaySpec kAlwaysRun{0xAD, "PREF_ALWAYSRUN", "Always Run", "always-run",
+                                 "GTAIV_ALWAYS_RUN_OWNER", kToggleChoices, false, "Controls menu"};
 
 double g_custom_frame_rate = 0;
 
@@ -185,6 +187,11 @@ DisplaySetting& FootCamera() {
   return setting;
 }
 
+DisplaySetting& AlwaysRun() {
+  static DisplaySetting setting{kAlwaysRun, OptionOn("GTAIV_ALWAYS_RUN", false)};
+  return setting;
+}
+
 float LauncherFov() {
   static const float degrees = [] {
     const char* text = std::getenv("GTAIV_FOV");
@@ -212,6 +219,7 @@ DisplaySetting* CustomSetting(uint32_t id) {
   if (id == kCarCamera.id) return &CarCamera();
   if (id == kFootCamera.id) return &FootCamera();
   if (id == kFieldOfView.id) return &FieldOfView();
+  if (id == kAlwaysRun.id) return &AlwaysRun();
   return nullptr;
 }
 
@@ -301,6 +309,7 @@ bool GtaivInstantStopTaxi() { return InstantStopTaxi().Value() != 0; }
 bool GtaivDisableWardrobeTransition() { return DisableWardrobeTransition().Value() != 0; }
 bool GtaivCenteredCarCamera() { return CarCamera().Value() != 0; }
 bool GtaivCenteredFootCamera() { return FootCamera().Value() != 0; }
+bool GtaivAlwaysRun() { return AlwaysRun().Value() != 0; }
 float GtaivExtraFieldOfView() {
   static const bool menu_owned = MenuOwns(kFieldOfView);
   return menu_owned ? FieldOfView().Value() * kFovStep : LauncherFov();
@@ -342,7 +351,7 @@ std::string DisplayMenuRedirect(const std::string& guest_path, const std::string
   const bool wardrobe_owned = DisableWardrobeTransition().menu_owned && Rd32(kStartingEpisode) != 1;
   if (!Bloom().menu_owned && !ScreenFilter().menu_owned && !InstantStopTaxi().menu_owned &&
       !wardrobe_owned && !FrameLimit().menu_owned && !CarCamera().menu_owned && !FootCamera().menu_owned &&
-      !MenuOwns(kFieldOfView))
+      !MenuOwns(kFieldOfView) && !AlwaysRun().menu_owned)
     return {};
   // Resolve the real source through the normal install/overlay logic. The
   // nested redirect must not enter this function again.
@@ -365,12 +374,13 @@ std::string DisplayMenuRedirect(const std::string& guest_path, const std::string
   const bool wardrobe = wardrobe_owned && InsertControlsToggle(xml, kWardrobe);
   const bool car = CarCamera().menu_owned && InsertControlsToggle(xml, kCarCamera);
   const bool foot = FootCamera().menu_owned && InsertControlsToggle(xml, kFootCamera);
+  const bool run = AlwaysRun().menu_owned && InsertControlsToggle(xml, kAlwaysRun);
   const bool fov = MenuOwns(kFieldOfView) && InsertDisplayRows(xml, kFieldOfView, "MENU_DISPLAY_SLIDERBAR");
   auto frame_labels = kFrameChoices;
   frame_labels[0] = "MO_OFF";
   const bool fps = FrameLimit().menu_owned &&
                    InsertChoiceRows(xml, kFrameLimit, "SCR_ADVANCED", "SCR_TGRAPHICS", frame_labels);
-  if (!bloom && !filter && !taxi && !wardrobe && !car && !foot && !fov && !fps) return {};
+  if (!bloom && !filter && !taxi && !wardrobe && !car && !foot && !run && !fov && !fps) return {};
 
   if (files.directory.empty()) {
     const auto drive = fs::path(DataDir()) / "drive_c";
@@ -411,7 +421,7 @@ void f_0049BD90(Ctx& c) {
   if (c.edi) {
     const auto* key = reinterpret_cast<const char*>(GPtr(c.edi));
     for (auto* setting : {&Bloom(), &ScreenFilter(), &InstantStopTaxi(), &DisableWardrobeTransition(),
-                          &FrameLimit(), &CarCamera(), &FootCamera(), &FieldOfView()}) {
+                          &FrameLimit(), &CarCamera(), &FootCamera(), &FieldOfView(), &AlwaysRun()}) {
       if (setting->menu_owned && strcasecmp(key, setting->spec.key) == 0) {
         c.eax = setting->spec.id;
         c.esp += 4;
