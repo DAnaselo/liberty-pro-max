@@ -197,6 +197,14 @@ default. Tap the sprint key to switch between running and jogging, or
 hold it to sprint.
 **Always Run** also allows sprinting indoors.
 
+## Auto Climb Ladders on Mac
+
+Use the **Auto Climb Ladders** selector in the launcher's **Advanced** tab.
+Choose **Use in-game setting (Controls)** to expose **Auto Ladders** in the
+title and pause menus. It starts **Off** and remembers the in-game choice. With it
+on, approach a ladder on foot or in water to grab it without pressing the
+climb button. The normal climb button still works.
+
 ## If something goes wrong
 
 The game's log is `~/Library/Logs/gtaiv.log` on the Mac (written anew at every

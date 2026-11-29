@@ -349,6 +349,24 @@ void TestAlwaysRunOwnership() {
   [d removeVolatileDomainForName:NSArgumentDomain];
 }
 
+void TestAutoClimbLaddersOwnership() {
+  NSUserDefaults* d = [[NSUserDefaults alloc] initWithSuiteName:@"launcher_options_test.auto_climb_ladders"];
+  EXPECT(ControlsToggleSelection(d, kAutoClimbLaddersKey, kAutoClimbLaddersInGameKey) == 0);
+  [d setVolatileDomain:@{kAutoClimbLaddersKey:@YES, kAutoClimbLaddersInGameKey:@YES} forName:NSArgumentDomain];
+  EXPECT(ControlsToggleSelection(d, kAutoClimbLaddersKey, kAutoClimbLaddersInGameKey) == 2);
+  ApplyOptions(d);
+  ApplyAutoClimbLaddersOwner(d);
+  EXPECT(std::string(std::getenv("GTAIV_AUTO_LADDERS") ?: "") == "1");
+  EXPECT(std::string(std::getenv("GTAIV_AUTO_LADDERS_OWNER") ?: "") == "menu");
+  [d setVolatileDomain:@{kAutoClimbLaddersKey:@NO} forName:NSArgumentDomain];
+  EXPECT(ControlsToggleSelection(d, kAutoClimbLaddersKey, kAutoClimbLaddersInGameKey) == 0);
+  ApplyOptions(d);
+  ApplyAutoClimbLaddersOwner(d);
+  EXPECT(std::string(std::getenv("GTAIV_AUTO_LADDERS") ?: "") == "0");
+  EXPECT(std::getenv("GTAIV_AUTO_LADDERS_OWNER") == nullptr);
+  [d removeVolatileDomainForName:NSArgumentDomain];
+}
+
 void TestFovOwnership() {
   NSUserDefaults* d = [[NSUserDefaults alloc] initWithSuiteName:@"launcher_options_test.fov"];
   EXPECT(FovSelection(d) == 0);
@@ -432,6 +450,7 @@ int main() {
     TestFrameLimitOwnership();
     TestCenteredCameraOwnership();
     TestAlwaysRunOwnership();
+    TestAutoClimbLaddersOwnership();
     TestFovOwnership();
     TestEpisodesNote();
     TestTvDefaults();

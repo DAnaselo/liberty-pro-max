@@ -92,6 +92,7 @@ void Launch(NSString* folder, NSUserDefaults* d, const Args& args) {
   ApplyCenteredCameraOwners(d);
   ApplyFovOwner(d);
   ApplyAlwaysRunOwner(d);
+  ApplyAutoClimbLaddersOwner(d);
   // The newest saves from the player's iPad and Apple TV first.
   GtaivSyncSaves("before the game");
 
@@ -450,6 +451,7 @@ static NSString* AchievementGameTitle(gtaiv::achievements::Game game) {
 @property(strong) NSPopUpButton* centeredCarCamera;
 @property(strong) NSPopUpButton* centeredFootCamera;
 @property(strong) NSPopUpButton* alwaysRun;
+@property(strong) NSPopUpButton* autoClimbLadders;
 @property(strong) NSButton* fastLoading;
 @property(strong) NSButton* stunPunch;
 @property(strong) NSButton* executions;
@@ -681,6 +683,12 @@ constexpr CGFloat kWindowWidth = 760, kNoteWidth = 520;
       self.alwaysRun = [self popup:@[@"Off", @"On", @"Use in-game setting (Controls)"]
                           selected:ControlsToggleSelection(d, kAlwaysRunKey, kAlwaysRunInGameKey)];
       [rows addObject:@[[self label:@"Always Run:"], self.alwaysRun]];
+      continue;
+    }
+    if ([f.key isEqual:kAutoClimbLaddersKey]) {
+      self.autoClimbLadders = [self popup:@[@"Off", @"On", @"Use in-game setting (Controls)"]
+                                selected:ControlsToggleSelection(d, kAutoClimbLaddersKey, kAutoClimbLaddersInGameKey)];
+      [rows addObject:@[[self label:@"Auto Climb Ladders:"], self.autoClimbLadders]];
       continue;
     }
     if ([f.key isEqual:kBloomKey]) {
@@ -915,7 +923,8 @@ constexpr CGFloat kWindowWidth = 760, kNoteWidth = 520;
   Store(d, kExecutionsKey, @(self.executions.state == NSControlStateValueOn));
   for (NSUInteger i = 0; i < self.fixes.count; i++)
     if (![kFixes[i].key isEqual:kBloomKey] && ![kFixes[i].key isEqual:kCenteredCarCameraKey] &&
-        ![kFixes[i].key isEqual:kCenteredFootCameraKey] && ![kFixes[i].key isEqual:kAlwaysRunKey])
+        ![kFixes[i].key isEqual:kCenteredFootCameraKey] && ![kFixes[i].key isEqual:kAlwaysRunKey] &&
+        ![kFixes[i].key isEqual:kAutoClimbLaddersKey])
       Store(d, kFixes[i].key, @(self.fixes[i].state == NSControlStateValueOn));
   const auto storeControlsToggle = [d](NSPopUpButton* toggle, NSString* key, NSString* in_game_key) {
     const NSInteger selection = toggle.indexOfSelectedItem;
@@ -925,6 +934,7 @@ constexpr CGFloat kWindowWidth = 760, kNoteWidth = 520;
   storeControlsToggle(self.centeredCarCamera, kCenteredCarCameraKey, kCenteredCarCameraInGameKey);
   storeControlsToggle(self.centeredFootCamera, kCenteredFootCameraKey, kCenteredFootCameraInGameKey);
   storeControlsToggle(self.alwaysRun, kAlwaysRunKey, kAlwaysRunInGameKey);
+  storeControlsToggle(self.autoClimbLadders, kAutoClimbLaddersKey, kAutoClimbLaddersInGameKey);
   const NSInteger bloom = self.bloom.indexOfSelectedItem;
   Store(d, kBloomInGameKey, @(bloom == 2));
   if (bloom < 2) Store(d, kBloomKey, @(bloom == 1));
