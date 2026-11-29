@@ -3,6 +3,9 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
+// Select the property wrapper on SDKs that also export the State macro.
+private typealias BuilderState<Value> = State<Value>
+
 @main
 enum Main {
   static func main() {
@@ -70,7 +73,7 @@ struct BuilderApp: App {
 
 struct ContentView: View {
   @EnvironmentObject var engine: Engine
-  @State private var showLog = false
+  @BuilderState private var showLog = false
 
   var body: some View {
     VStack(alignment: .leading, spacing: 18) {
@@ -268,7 +271,7 @@ struct DropZone: View {
   let symbol: String
   var allowsDirectories = true
   let onURL: (URL) -> Void
-  @State private var targeted = false
+  @BuilderState private var targeted = false
 
   var body: some View {
     HStack(spacing: 10) {
