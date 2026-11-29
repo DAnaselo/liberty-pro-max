@@ -90,6 +90,40 @@ puts **Liberty Pro Max** in `/Applications`, with an icon made from the logo
 in your game files (the Builder's app has the standard icon for now). The first run takes about 15
 minutes on an M-series Mac. Run it again after `git pull` to update.
 
+### Offline builds and optional FusionFix data
+
+With Apple’s Command Line Tools installed and the Builder app and game files
+already on disk, the Builder can build and install the Mac game offline.
+Complete Edition also needs a local Patch 8 installer. Radio Restoration
+and FusionFix are optional local inputs.
+
+In the Builder, leave **FusionFix data** empty for a stock build or choose the
+official FusionFix 5.1.2 release ZIP. The Builder checks its SHA-256 and uses its
+bundled 7-Zip to import only the update data. To use those files, turn on
+**Use FusionFix data imported by the Builder** under **Advanced** in the game
+launcher. This is off by default. Existing update folders still work through
+the launcher’s separate mission and model fixes setting.
+
+Run the same offline build from Terminal using the Builder app on disk:
+
+```bash
+./install.sh --offline "/path/to/Liberty Pro Max Builder.app" "/path/to/GTA IV"
+```
+
+The offline command accepts local inputs with `--patch FILE`,
+`--radio FILE` and `--fusionfix ZIP`. Use a Builder release that includes
+FusionFix import to use the last option.
+
+To package the Builder itself offline, first put the pinned x86recomp checkout
+and macOS build prerequisites on disk. Prepare the macOS libraries with
+`PLATFORMS=macos tools/apple_deps.sh` in advance, and put the exact SoftFloat
+CORE-MATH and Zydis revisions from the pinned x86recomp CMake files under
+`out/apple/src/softfloat`, `out/apple/src/coremath` and `out/apple/src/zydis`. Include
+the Zycore submodule in the Zydis checkout. Then run
+`builder/make_builder.sh` with `BUILDER_OFFLINE=1` and point
+`BUILDER_7ZZ_ARCHIVE` at the local official 7-Zip macOS archive. Offline
+packaging uses ad hoc signing.
+
 Saves and settings are kept in `~/Library/Application Support/gtaiv`; the
 game's log is `~/Library/Logs/gtaiv.log`. Every graphics setting, high
 texture quality too, can be chosen without a `commandline.txt`: the

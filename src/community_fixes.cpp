@@ -610,12 +610,14 @@ uint32_t GtaivScreenFilter();
 void hook_00A3B995(Ctx& c) {
   static const bool dof = OptionOn("GTAIV_DEPTH_OF_FIELD", true);
   // (Natural only with ray tracing, whose picture it was made for; without
-  // it the game's own, as before. GTAIV_COLOUR_FILTER=natural|game says
-  // which whatever the rays.)
-  static const bool natural = [] {
-    if (const char* e = std::getenv("GTAIV_COLOUR_FILTER"); e && *e) return std::strcmp(e, "natural") == 0;
+  // it the game's own, as before. GTAIV_COLOUR_FILTER=natural|cool|game
+  // says which whatever the rays.)
+  enum Filter { kGame, kNatural, kCool };
+  static const Filter colour_filter = [] {
+    if (const char* e = std::getenv("GTAIV_COLOUR_FILTER"); e && *e)
+      return std::strcmp(e, "natural") == 0 ? kNatural : std::strcmp(e, "cool") == 0 ? kCool : kGame;
     const char* rt = std::getenv("GTAIV_RT");
-    return recomp::gfx::RayTracedShadows() || (rt && *rt && std::strcmp(rt, "off") != 0);
+    return recomp::gfx::RayTracedShadows() || (rt && *rt && std::strcmp(rt, "off") != 0) ? kNatural : kGame;
   }();
   c.eax = uint32_t(CallGuest(c, 0x00CF874F, {}));  // the arguments are already pushed
   auto column = [&](uint32_t k) { return Rd32(c.esp + 8 + 4 * k); };
@@ -636,10 +638,11 @@ void hook_00A3B995(Ctx& c) {
             Wr32(column(cf::kColourCorrect + k), (*palette)[k][weather * cf::kHourCount + hour]);
         }
       }
-    } else if (natural) {
+    } else if (colour_filter != kGame) {
       cf::Line line{};
       for (uint32_t k = 0; k < 3; ++k) line.cc[k] = int32_t(Rd32(column(cf::kColourCorrect + k)));
-      cf::Natural(&line);
+      if (colour_filter == kCool) cf::Cool(&line);
+      else cf::Natural(&line);
       for (uint32_t k = 0; k < 3; ++k) Wr32(column(cf::kColourCorrect + k), uint32_t(line.cc[k]));
     }
   }
