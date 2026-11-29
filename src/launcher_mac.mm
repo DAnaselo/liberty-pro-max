@@ -90,6 +90,7 @@ void Launch(NSString* folder, NSUserDefaults* d, const Args& args) {
   ApplyInstantStopTaxi(d);
   ApplyWardrobeTransition(d);
   ApplyCenteredCameraOwners(d);
+  ApplyFovOwner(d);
   // The newest saves from the player's iPad and Apple TV first.
   GtaivSyncSaves("before the game");
 
@@ -608,8 +609,9 @@ constexpr CGFloat kWindowWidth = 760, kNoteWidth = 520;
                               @"reflections: also reflections on wet streets, windows and car glass. "
                               @"Experimental and heavy: off by default, shown on Macs whose GPU traces rays "
                               @"(M3 and newer); best with TAA."];
-  self.fov = [self popup:@[ @"As in the game", @"+5°", @"+10°", @"+15°", @"+20°" ]
-                selected:std::clamp<NSInteger>([d integerForKey:kFovKey], 0, 4)];
+  self.fov = [self popup:@[ @"As in the game", @"+5°", @"+10°", @"+15°", @"+20°",
+                           @"Use in-game setting (Display)" ]
+                selected:FovSelection(d)];
   NSTextField* fovNote = [NSTextField labelWithString:@"A wider view for wide and ultrawide screens."];
   self.fastLoading = [NSButton checkboxWithTitle:@"Fast loading" target:nil action:nil];
   self.fastLoading.state = [d boolForKey:kFastLoadingKey] ? NSControlStateValueOn : NSControlStateValueOff;
@@ -897,7 +899,9 @@ constexpr CGFloat kWindowWidth = 760, kNoteWidth = 520;
   Store(d, kShadowsKey, @(self.shadows.indexOfSelectedItem));
   Store(d, kReflectionsKey, @(self.reflections.indexOfSelectedItem));
   Store(d, kRayTracingKey, @(self.rayTracing.indexOfSelectedItem));
-  Store(d, kFovKey, @(self.fov.indexOfSelectedItem));
+  const NSInteger fov = self.fov.indexOfSelectedItem;
+  Store(d, kFovInGameKey, @(fov == kFovInGame));
+  if (fov >= 0 && fov < kFovInGame) Store(d, kFovKey, @(fov));
   Store(d, kFastLoadingKey, @(self.fastLoading.state == NSControlStateValueOn));
   Store(d, kStunPunchKey, @(self.stunPunch.state == NSControlStateValueOn));
   Store(d, kExecutionsKey, @(self.executions.state == NSControlStateValueOn));

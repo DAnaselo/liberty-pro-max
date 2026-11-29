@@ -179,6 +179,14 @@ shoulder offset. Each switch starts **Off**. Choose **Use in-game setting
 (Controls)** to add **Center Car Cam** or **Center Foot Cam** to the title
 and pause menus. The game remembers each menu choice separately.
 
+## Field of view on Mac
+
+In the launcher's **Advanced** tab, set **Field of view** to **Use in-game
+setting (Display)** to add the FusionFix **Field of View** slider to the
+title and pause Display menus. It adds up to 45 degrees to the gameplay
+camera in steps of five. The first time, it starts at your last launcher
+value. The game remembers later changes to the slider.
+
 ## If something goes wrong
 
 The game's log is `~/Library/Logs/gtaiv.log` on the Mac (written anew at every

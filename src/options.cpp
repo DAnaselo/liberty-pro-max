@@ -383,15 +383,13 @@ void hook_004A346B(Ctx& c) {
 }
 
 // CCamGame::PostProcessHeightBasedFOV (thiscall): the game camera's field
-// of view, at this+60, as the game sets it; GTAIV_FOV degrees are added
-// (FusionFix's custom FOV, by its idea).
+// of view, at this+60, as the game sets it, plus the launcher or Display
+// menu's extra degrees.
+float GtaivExtraFieldOfView();  // display_menu.cpp
 void f_00A777C0(Ctx& c) {
-  static const float extra = [] {
-    const char* e = std::getenv("GTAIV_FOV");
-    return e ? float(std::atof(e)) : 0.0f;
-  }();
   const uint32_t self = c.ecx;
   f_00A777C0_lifted(c);
+  const float extra = GtaivExtraFieldOfView();
   if (extra != 0.0f) {
     uint32_t bits = Rd32(self + 0x60);
     float fov;
