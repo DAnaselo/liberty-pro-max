@@ -164,6 +164,17 @@ release under the game's `update/GTAIV.EFLC.FusionFix/` folder, in its
 original **IV**, **TLAD**, or **TBOGT** subfolder. Each game uses its own
 archive.
 
+## FPS Limiter on Mac
+
+In the launcher's **Frame limit** selector, **Use in-game setting
+(Graphics)** adds **FPS Limiter** to the title and pause Graphics menus.
+It starts from your last launcher cap and then remembers the in-game
+choice. The menu offers **Off**, **Custom**, and FusionFix's presets
+from 30 through 240 FPS. **Custom** uses the launcher's rate or a rate
+supplied through `GTAIV_FPS_LIMIT`. With neither set, it uses the game's
+reported refresh rate minus two FPS, or 58 FPS when the refresh rate is
+unknown. Minigames with a lower cap keep it.
+
 ## Disable Wardrobe Transition on Mac
 
 **Disable Wardrobe Transition (FusionFix)** in **Advanced** skips the

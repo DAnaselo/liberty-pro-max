@@ -46,6 +46,8 @@
 
 namespace recomp::gen {
 
+double GtaivGraphicsFrameLimit();  // display_menu.cpp
+
 void f_008CEF80_lifted(Ctx& c);
 void f_00AD1710_lifted(Ctx& c);
 void f_007F16B0_lifted(Ctx& c);
@@ -324,7 +326,18 @@ void hook_00B4F179(Ctx& c) {
 void hook_00855651(Ctx& c) {  // mov eax, [0112EAC0]
   using clock = std::chrono::steady_clock;
   static clock::time_point last;
-  if (g_minigame_capped && Rd32(0x0120A680)) {
+  static double previous_limit = 0;
+  const bool minigame = g_minigame_capped && Rd32(0x0120A680);
+  const double requested = GtaivGraphicsFrameLimit();
+  const double limit = minigame ? std::min(30.0, requested) : requested;
+  if (limit > 0) {
+    const auto now = clock::now();
+    if (limit != previous_limit) last = now;
+    const auto period = std::chrono::duration_cast<clock::duration>(std::chrono::duration<double>(1.0 / limit));
+    const auto next = last + period;
+    if (now < next) std::this_thread::sleep_until(next);
+    last = std::max(next, now);
+  } else if (minigame) {
     const auto next = last + std::chrono::microseconds(33333);
     const auto now = clock::now();
     if (now < next) std::this_thread::sleep_until(next);
@@ -332,6 +345,7 @@ void hook_00855651(Ctx& c) {  // mov eax, [0112EAC0]
   } else {
     last = clock::now();
   }
+  previous_limit = limit;
   c.eax = Rd32(0x0112EAC0);
 }
 
