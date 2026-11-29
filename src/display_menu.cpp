@@ -63,6 +63,10 @@ constexpr DisplaySpec kWardrobe{0xA8, "PREF_NOWARDROBEFADING", "No Outfit Fade",
                                "GTAIV_FF_NO_WARDROBE_FADE_OWNER", kToggleChoices, false, "Controls menu"};
 constexpr DisplaySpec kFrameLimit{0xA9, "PREF_FPS_LIMIT_PRESET", "FPS Limiter", "frame-limit",
                                   "GTAIV_FPS_LIMIT_OWNER", kFrameChoices, false, "Graphics menu"};
+constexpr DisplaySpec kCarCamera{0xAA, "PREF_CENTEREDCAMERA", "Center Car Cam", "centered-car-camera",
+                                 "GTAIV_CENTERED_CAR_CAMERA_OWNER", kToggleChoices, false, "Controls menu"};
+constexpr DisplaySpec kFootCamera{0xAB, "PREF_CENTEREDCAMERAFOOT", "Center Foot Cam", "centered-foot-camera",
+                                  "GTAIV_CENTERED_FOOT_CAMERA_OWNER", kToggleChoices, false, "Controls menu"};
 
 double g_custom_frame_rate = 0;
 
@@ -166,12 +170,24 @@ DisplaySetting& FrameLimit() {
   return setting;
 }
 
+DisplaySetting& CarCamera() {
+  static DisplaySetting setting{kCarCamera, OptionOn("GTAIV_CENTERED_CAR_CAMERA", false)};
+  return setting;
+}
+
+DisplaySetting& FootCamera() {
+  static DisplaySetting setting{kFootCamera, OptionOn("GTAIV_CENTERED_FOOT_CAMERA", false)};
+  return setting;
+}
+
 DisplaySetting* CustomSetting(uint32_t id) {
   if (id == kBloom.id) return &Bloom();
   if (id == kFilter.id) return &ScreenFilter();
   if (id == kTaxi.id) return &InstantStopTaxi();
   if (id == kWardrobe.id) return &DisableWardrobeTransition();
   if (id == kFrameLimit.id) return &FrameLimit();
+  if (id == kCarCamera.id) return &CarCamera();
+  if (id == kFootCamera.id) return &FootCamera();
   return nullptr;
 }
 
@@ -259,6 +275,8 @@ bool GtaivBloomEnabled() { return Bloom().Value() != 0; }
 uint32_t GtaivScreenFilter() { return ScreenFilter().Value(); }
 bool GtaivInstantStopTaxi() { return InstantStopTaxi().Value() != 0; }
 bool GtaivDisableWardrobeTransition() { return DisableWardrobeTransition().Value() != 0; }
+bool GtaivCenteredCarCamera() { return CarCamera().Value() != 0; }
+bool GtaivCenteredFootCamera() { return FootCamera().Value() != 0; }
 
 void GtaivPrepareFrameLimit() {
   if (!MenuOwns(kFrameLimit)) return;
@@ -295,7 +313,7 @@ std::string DisplayMenuRedirect(const std::string& guest_path, const std::string
   constexpr gaddr kStartingEpisode = 0x0112D788;
   const bool wardrobe_owned = DisableWardrobeTransition().menu_owned && Rd32(kStartingEpisode) != 1;
   if (!Bloom().menu_owned && !ScreenFilter().menu_owned && !InstantStopTaxi().menu_owned &&
-      !wardrobe_owned && !FrameLimit().menu_owned)
+      !wardrobe_owned && !FrameLimit().menu_owned && !CarCamera().menu_owned && !FootCamera().menu_owned)
     return {};
   // Resolve the real source through the normal install/overlay logic. The
   // nested redirect must not enter this function again.
@@ -316,11 +334,13 @@ std::string DisplayMenuRedirect(const std::string& guest_path, const std::string
                       InsertChoiceRows(xml, kFilter, "SCR_DISPLAY", "SCR_TDISPLAY", kFilterLabels);
   const bool taxi = InstantStopTaxi().menu_owned && InsertControlsToggle(xml, kTaxi);
   const bool wardrobe = wardrobe_owned && InsertControlsToggle(xml, kWardrobe);
+  const bool car = CarCamera().menu_owned && InsertControlsToggle(xml, kCarCamera);
+  const bool foot = FootCamera().menu_owned && InsertControlsToggle(xml, kFootCamera);
   auto frame_labels = kFrameChoices;
   frame_labels[0] = "MO_OFF";
   const bool fps = FrameLimit().menu_owned &&
                    InsertChoiceRows(xml, kFrameLimit, "SCR_ADVANCED", "SCR_TGRAPHICS", frame_labels);
-  if (!bloom && !filter && !taxi && !wardrobe && !fps) return {};
+  if (!bloom && !filter && !taxi && !wardrobe && !car && !foot && !fps) return {};
 
   if (files.directory.empty()) {
     const auto drive = fs::path(DataDir()) / "drive_c";
@@ -361,7 +381,7 @@ void f_0049BD90(Ctx& c) {
   if (c.edi) {
     const auto* key = reinterpret_cast<const char*>(GPtr(c.edi));
     for (auto* setting : {&Bloom(), &ScreenFilter(), &InstantStopTaxi(), &DisableWardrobeTransition(),
-                          &FrameLimit()}) {
+                          &FrameLimit(), &CarCamera(), &FootCamera()}) {
       if (setting->menu_owned && strcasecmp(key, setting->spec.key) == 0) {
         c.eax = setting->spec.id;
         c.esp += 4;
