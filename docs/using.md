@@ -205,6 +205,14 @@ title and pause menus. It starts **Off** and remembers the in-game choice. With 
 on, approach a ladder on foot or in water to grab it without pressing the
 climb button. The normal climb button still works.
 
+## Camera Shake on Mac
+
+In the launcher's **Advanced** tab, choose **Use in-game setting (Display)**
+to add **Camera Shake** to the title and pause Display menus. It starts
+with the last launcher choice, On by default, then remembers changes made
+in the game. Turning it off takes effect immediately for the player camera.
+Helicopter searchlights keep their shake.
+
 ## Sniper controls on Mac
 
 In the launcher's **Advanced** tab, choose **Use in-game setting (Controls)**
