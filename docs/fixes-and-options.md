@@ -67,6 +67,15 @@ made for TAA (the traced light is sampled sparsely and TAA averages it).
 With it off the game runs as before. It is new: expect rough edges, and
 tell us what you see.
 
+**Colour filter** (`GTAIV_COLOUR_FILTER`; on the Mac, **Colour** on the
+launcher's General tab): the timecycle's colour correction, which tints the whole picture
+(the yellow days and evenings, the blue-green nights). `game` keeps the
+game's own, the default without ray tracing. `natural` makes it neutral, the
+default with ray tracing. `cool` takes the tint out and leans the picture a
+little cool (red 0.90, blue 1.12), which balances the warm sunlight that
+`natural` leaves yellow. Nothing else changes: desaturation, gamma and the
+light's own colours stay the game's.
+
 **Spatial Audio** (the Mac, on by default): the game's own 5.1 sound,
 placed around your head. The game is told it has 5.1 speakers and mixes
 its sound into six channels, as it does on a PC with a surround system: a
@@ -91,7 +100,7 @@ Audio in Control Center) and have no switch for it.
 <summary>All fixes and options</summary>
 
 <!-- fixes:begin -->
-108 switches in the launcher (Advanced and Extras tabs; the iPad and iPhone have them on their settings screen, and Apple TV has Fixes and Extras tabs). Each one is also an environment variable, `GTAIV_` and the name in capitals in `src/launcher_options.h`. The shader choices there, motion blur among them, are not listed: no launcher shows them, as the extended shaders they belong to are not finished. The launcher sets them to their defaults too; another value takes effect only in a game started without it (see If something goes wrong).
+109 switches in the launcher (Advanced and Extras tabs; the iPad and iPhone have them on their settings screen, and Apple TV has Fixes and Extras tabs). Each one is also an environment variable, `GTAIV_` and the name in capitals in `src/launcher_options.h`. The shader choices there, motion blur among them, are not listed: no launcher shows them, as the extended shaders they belong to are not finished. The launcher sets them to their defaults too; another value takes effect only in a game started without it (see If something goes wrong).
 
 #### High frame rates
 
@@ -159,6 +168,7 @@ Its mission and model fixes need its update folder in the game folder. Its shade
 | Option | Default |
 |---|---|
 | Use FusionFix's mission and model fixes if installed (update folder) | on |
+| Use FusionFix data imported by the Builder | off |
 
 #### Lights, shadows and effects
 

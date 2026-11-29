@@ -28,6 +28,7 @@ final class Engine: ObservableObject {
   @Published private(set) var radioInput: RadioInput?
   @Published private(set) var radioCheck: Check = .none
   @Published private(set) var radioInstalled = false
+  @Published var fusionFixArchive: URL?
   // The Command Line Tools (clang, the macOS SDK, objdump, python3).
   @Published var tools: Check = .none
   @Published var toolsOutdated = false  // installed but too old: the installer cannot help
@@ -72,9 +73,11 @@ final class Engine: ObservableObject {
   private var echo = false
 
   /// The build without the window: checks, builds, prints the log.
-  static func headless(game: URL, patch: URL?, radio: URL?, options: RadioOptions) async -> Int32 {
+  static func headless(game: URL, patch: URL?, radio: URL?, options: RadioOptions,
+                       fusionFix: URL? = nil) async -> Int32 {
     let e = Engine(loadSavedGame: false)
     e.echo = true
+    e.fusionFixArchive = fusionFix
     await e.setGame(game)
     if let patch { e.setPatch(patch) }
     if let radio {
@@ -201,6 +204,7 @@ final class Engine: ObservableObject {
   func build() {
     guard canBuild, let input = gameInput else { return }
     let installer = patch
+    let fusionFix = fusionFixArchive
     let request = restoreRadio ? radioInput.map { RadioRequest(input: $0, options: radioOptions) } : nil
     building = true
     failure = nil
@@ -209,7 +213,7 @@ final class Engine: ObservableObject {
     log.removeAll()
     buildTask = Task {
       do {
-        let app = try await runBuild(input: input, patch: installer, radio: request)
+        let app = try await runBuild(input: input, patch: installer, radio: request, fusionFix: fusionFix)
         built = app
         step = "Done"
         progress = 1
@@ -225,7 +229,7 @@ final class Engine: ObservableObject {
 
   func again() { built = nil }
 
-  private func runBuild(input: GameInput, patch: URL?, radio: RadioRequest?) async throws -> URL {
+  private func runBuild(input: GameInput, patch: URL?, radio: RadioRequest?, fusionFix: URL?) async throws -> URL {
     let work = Engine.work
     let gen = work.appendingPathComponent("generated")
     try FileManager.default.createDirectory(at: gen.appendingPathComponent("native"), withIntermediateDirectories: true)
@@ -244,13 +248,24 @@ final class Engine: ObservableObject {
 
     let fm = FileManager.default
     let staging = work.appendingPathComponent(UUID().uuidString, isDirectory: true)
-    if input.needsPatch {
-      step = "Extracting GTAIV.exe from Patch 8"
-      progress = -1
+    if input.needsPatch || fusionFix != nil {
       try fm.createDirectory(at: staging, withIntermediateDirectories: false,
                              attributes: [.posixPermissions: 0o700])
     }
-    defer { if input.needsPatch { try? fm.removeItem(at: staging) } }
+    defer { try? fm.removeItem(at: staging) }
+    let fusionData: URL?
+    if let fusionFix {
+      step = "Checking FusionFix archive"
+      progress = -1
+      fusionData = try await FusionFixArchive.extract(fusionFix, in: staging)
+      say("== verified local FusionFix \(FusionFixArchive.version) archive")
+    } else {
+      fusionData = nil
+    }
+    if input.needsPatch {
+      step = "Extracting GTAIV.exe from Patch 8"
+      progress = -1
+    }
     let executable = try await input.executable(patch: patch, staging: staging)
     try Task.checkCancellation()
     let game = input.folder
@@ -313,6 +328,11 @@ final class Engine: ObservableObject {
       let exe = staged.appendingPathComponent("Contents/MacOS/gtaiv")
       try? fm.removeItem(at: exe)
       try fm.copyItem(at: work.appendingPathComponent("gtaiv"), to: exe)
+      if let fusionData {
+        let resources = staged.appendingPathComponent("Contents/Resources", isDirectory: true)
+        try fm.createDirectory(at: resources, withIntermediateDirectories: true)
+        try fm.moveItem(at: fusionData, to: resources.appendingPathComponent("fusionfix", isDirectory: true))
+      }
     }.value
     // AppleDouble "._" files (a Builder zip opened with an unzipper other than
     // Archive Utility, or an older release) are unsealed contents to codesign,
