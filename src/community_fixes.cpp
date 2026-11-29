@@ -507,15 +507,10 @@ void hook_00BCB925(Ctx& c) { CmpFlags<4>(c, BikeFeet() ? c.eax : Rd32(0x0112D754
 // pad's zoom axis (call 8A5150 with the stick's input, a float in st0)
 // comes from the d-pad instead (the pad at ebx, its d-pad down / up
 // bytes at +27EE / +27FE), with the stick's dead zone of a quarter.
-namespace {
-bool SniperMovement() {
-  static const bool on = OptionOn("GTAIV_SNIPER_MOVEMENT", true);
-  return on;
-}
-}  // namespace
-void hook_00A612D4(Ctx& c) { CmpFlags<4>(c, SniperMovement() ? 0 : Rd32(c.eax + 4), 6); }
+bool GtaivScopedMovement();  // display_menu.cpp
+void hook_00A612D4(Ctx& c) { CmpFlags<4>(c, GtaivScopedMovement() ? 0 : Rd32(c.eax + 4), 6); }
 void hook_00A81E06(Ctx& c) {
-  if (!SniperMovement()) {
+  if (!GtaivScopedMovement()) {
     CallGuest(c, 0x008A5150, {Rd32(c.esp)});
     return;
   }

@@ -181,14 +181,10 @@ void hook_00C0E758(Ctx& c) { CmpFlags<1>(c, NoSprintIndoors(), 0); }
 // The game reads that bit to pick the scope camera (00A77180, 00A77286)
 // and its reticle (004A8DCA); with the option it is taken away there
 // unless the player asked for the scope.
+bool GtaivExtendedSniper();  // display_menu.cpp
 namespace {
 
 constexpr uint32_t kTaskAimGun = 0x411; // CTaskSimpleAimGun (1041)
-
-bool ExtendedSniper() {
-  static const bool on = OptionOn("GTAIV_EXTENDED_SNIPER", false);
-  return on;
-}
 
 struct Sniper {
   bool want_scope = false;
@@ -238,7 +234,7 @@ bool JumpJustPressed(Ctx& c) {
 }
 
 uint32_t SniperFlags(uint32_t flags) {
-  if (ExtendedSniper() && (flags & 8) && (!g_sniper.want_scope || g_sniper.cancel_started)) {
+  if (GtaivExtendedSniper() && (flags & 8) && (!g_sniper.want_scope || g_sniper.cancel_started)) {
     flags &= ~8u;
     if (!g_sniper.want_scope) g_sniper.cancel_started = false;
   }
@@ -250,7 +246,7 @@ uint32_t SniperFlags(uint32_t flags) {
 // takes it down; taken down, aiming stops till the scope camera is gone.
 void WantsToAim(Ctx& c) {
   bool block = false;
-  if (ExtendedSniper()) {
+  if (GtaivExtendedSniper()) {
     const bool in_scope = InScope(c);
     if (JumpJustPressed(c)) {
       const uint32_t ped = PlayerPed();
@@ -268,6 +264,8 @@ void WantsToAim(Ctx& c) {
       block = true;
     else if (!in_scope)
       g_sniper.cancel = false;
+  } else {
+    g_sniper = {};
   }
   if (block)
     c.eax = 0;

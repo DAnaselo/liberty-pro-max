@@ -93,6 +93,7 @@ void Launch(NSString* folder, NSUserDefaults* d, const Args& args) {
   ApplyFovOwner(d);
   ApplyAlwaysRunOwner(d);
   ApplyAutoClimbLaddersOwner(d);
+  ApplySniperOwners(d);
   // The newest saves from the player's iPad and Apple TV first.
   GtaivSyncSaves("before the game");
 
@@ -452,6 +453,8 @@ static NSString* AchievementGameTitle(gtaiv::achievements::Game game) {
 @property(strong) NSPopUpButton* centeredFootCamera;
 @property(strong) NSPopUpButton* alwaysRun;
 @property(strong) NSPopUpButton* autoClimbLadders;
+@property(strong) NSPopUpButton* scopedMovement;
+@property(strong) NSPopUpButton* extendedSniper;
 @property(strong) NSButton* fastLoading;
 @property(strong) NSButton* stunPunch;
 @property(strong) NSButton* executions;
@@ -691,6 +694,16 @@ constexpr CGFloat kWindowWidth = 760, kNoteWidth = 520;
       [rows addObject:@[[self label:@"Auto Climb Ladders:"], self.autoClimbLadders]];
       continue;
     }
+    if ([f.key isEqual:kScopedMovementKey] || [f.key isEqual:kExtendedSniperKey]) {
+      const bool movement = [f.key isEqual:kScopedMovementKey];
+      NSString* owner = movement ? kScopedMovementInGameKey : kExtendedSniperInGameKey;
+      NSPopUpButton* sniper = [self popup:@[@"Off", @"On", @"Use in-game setting (Controls)"]
+                                selected:ControlsToggleSelection(d, f.key, owner)];
+      if (movement) self.scopedMovement = sniper;
+      else self.extendedSniper = sniper;
+      [rows addObject:@[[self label:movement ? @"Allow Movement When Zoomed:" : @"Extended Sniper Controls:"], sniper]];
+      continue;
+    }
     if ([f.key isEqual:kBloomKey]) {
       self.bloom = [self popup:@[@"Off", @"On", @"Use in-game setting (Display)"] selected:BloomSelection(d)];
       [rows addObject:@[[self label:@"Bloom:"], self.bloom]];
@@ -924,7 +937,8 @@ constexpr CGFloat kWindowWidth = 760, kNoteWidth = 520;
   for (NSUInteger i = 0; i < self.fixes.count; i++)
     if (![kFixes[i].key isEqual:kBloomKey] && ![kFixes[i].key isEqual:kCenteredCarCameraKey] &&
         ![kFixes[i].key isEqual:kCenteredFootCameraKey] && ![kFixes[i].key isEqual:kAlwaysRunKey] &&
-        ![kFixes[i].key isEqual:kAutoClimbLaddersKey])
+        ![kFixes[i].key isEqual:kAutoClimbLaddersKey] && ![kFixes[i].key isEqual:kScopedMovementKey] &&
+        ![kFixes[i].key isEqual:kExtendedSniperKey])
       Store(d, kFixes[i].key, @(self.fixes[i].state == NSControlStateValueOn));
   const auto storeControlsToggle = [d](NSPopUpButton* toggle, NSString* key, NSString* in_game_key) {
     const NSInteger selection = toggle.indexOfSelectedItem;
@@ -935,6 +949,8 @@ constexpr CGFloat kWindowWidth = 760, kNoteWidth = 520;
   storeControlsToggle(self.centeredFootCamera, kCenteredFootCameraKey, kCenteredFootCameraInGameKey);
   storeControlsToggle(self.alwaysRun, kAlwaysRunKey, kAlwaysRunInGameKey);
   storeControlsToggle(self.autoClimbLadders, kAutoClimbLaddersKey, kAutoClimbLaddersInGameKey);
+  storeControlsToggle(self.scopedMovement, kScopedMovementKey, kScopedMovementInGameKey);
+  storeControlsToggle(self.extendedSniper, kExtendedSniperKey, kExtendedSniperInGameKey);
   const NSInteger bloom = self.bloom.indexOfSelectedItem;
   Store(d, kBloomInGameKey, @(bloom == 2));
   if (bloom < 2) Store(d, kBloomKey, @(bloom == 1));

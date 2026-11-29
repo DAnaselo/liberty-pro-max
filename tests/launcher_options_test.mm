@@ -367,6 +367,28 @@ void TestAutoClimbLaddersOwnership() {
   [d removeVolatileDomainForName:NSArgumentDomain];
 }
 
+void TestSniperOwnership() {
+  NSUserDefaults* d = [[NSUserDefaults alloc] initWithSuiteName:@"launcher_options_test.sniper"];
+  RegisterDefaults(d);
+  EXPECT(ControlsToggleSelection(d, kScopedMovementKey, kScopedMovementInGameKey) == 1);
+  EXPECT(ControlsToggleSelection(d, kExtendedSniperKey, kExtendedSniperInGameKey) == 0);
+  [d setVolatileDomain:@{kScopedMovementKey:@NO, kScopedMovementInGameKey:@YES,
+                        kExtendedSniperKey:@YES} forName:NSArgumentDomain];
+  ApplyOptions(d);
+  ApplySniperOwners(d);
+  EXPECT(std::string(std::getenv("GTAIV_SNIPER_MOVEMENT") ?: "") == "0");
+  EXPECT(std::string(std::getenv("GTAIV_SNIPER_MOVEMENT_OWNER") ?: "") == "menu");
+  EXPECT(std::string(std::getenv("GTAIV_EXTENDED_SNIPER") ?: "") == "1");
+  EXPECT(std::getenv("GTAIV_EXTENDED_SNIPER_OWNER") == nullptr);
+  [d setVolatileDomain:@{kExtendedSniperInGameKey:@YES} forName:NSArgumentDomain];
+  ApplyOptions(d);
+  ApplySniperOwners(d);
+  EXPECT(std::getenv("GTAIV_SNIPER_MOVEMENT_OWNER") == nullptr);
+  EXPECT(std::string(std::getenv("GTAIV_EXTENDED_SNIPER_OWNER") ?: "") == "menu");
+  unsetenv("GTAIV_EXTENDED_SNIPER_OWNER");
+  [d removeVolatileDomainForName:NSArgumentDomain];
+}
+
 void TestFovOwnership() {
   NSUserDefaults* d = [[NSUserDefaults alloc] initWithSuiteName:@"launcher_options_test.fov"];
   EXPECT(FovSelection(d) == 0);
@@ -451,6 +473,7 @@ int main() {
     TestCenteredCameraOwnership();
     TestAlwaysRunOwnership();
     TestAutoClimbLaddersOwnership();
+    TestSniperOwnership();
     TestFovOwnership();
     TestEpisodesNote();
     TestTvDefaults();

@@ -205,6 +205,17 @@ title and pause menus. It starts **Off** and remembers the in-game choice. With 
 on, approach a ladder on foot or in water to grab it without pressing the
 climb button. The normal climb button still works.
 
+## Sniper controls on Mac
+
+In the launcher's **Advanced** tab, choose **Use in-game setting (Controls)**
+for **Allow Movement When Zoomed** or **Extended Sniper Controls**. The
+title and pause Controls menus show **Scoped Movement** or **Extended Scope**.
+Scoped Movement starts **On**, allowing movement while scoped and moving
+controller zoom to the D-pad. Extended Scope starts **Off**. Turn it on to
+aim over the shoulder by default and press Jump while aiming to switch
+between the shoulder camera and the scope. The game saves each choice
+independently.
+
 ## If something goes wrong
 
 The game's log is `~/Library/Logs/gtaiv.log` on the Mac (written anew at every
