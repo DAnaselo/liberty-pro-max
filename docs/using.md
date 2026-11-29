@@ -201,6 +201,16 @@ title and pause Display menus. It adds up to 45 degrees to the gameplay
 camera in steps of five. The first time, it starts at your last launcher
 value. The game remembers later changes to the slider.
 
+## Always Run on Mac
+
+In the launcher's **Advanced** tab, choose **Use in-game setting (Controls)**
+for **Always Run** to add the switch to the title and pause Controls menus.
+It starts **Off** and remembers the in-game choice. With **Always Sprint**
+set to **Hold** in **Keyboard/Mouse Options**, normal movement runs by
+default. Tap the sprint key to switch between running and jogging, or
+hold it to sprint.
+**Always Run** also allows sprinting indoors.
+
 ## If something goes wrong
 
 The game's log is `~/Library/Logs/gtaiv.log` on the Mac (written anew at every
