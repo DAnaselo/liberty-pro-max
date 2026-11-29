@@ -156,11 +156,8 @@ void hook_00A80538(Ctx& c) {
 // scan nothing asked for finds ladders within 1.5 m, not 4 (the
 // callback's distance check, movss xmm4, [4.0]), and none for 2.5 s after
 // the player got off one (CTaskSimpleClimbLadder's clean-up, C78090).
+bool GtaivAutoClimbLadders();  // display_menu.cpp
 namespace {
-bool AutoLadders() {
-  static const bool on = OptionOn("GTAIV_AUTO_LADDERS", false);
-  return on;
-}
 constexpr float kAutoLadderRange = 1.5f;
 constexpr uint32_t kLadderRegrabMs = 2500;
 bool g_ladder_down;    // on foot: the button down this frame
@@ -184,11 +181,12 @@ uint32_t LadderScan(Ctx& c, bool automatic) {  // the arguments are pushed
 void hook_00A60CC6(Ctx& c) {  // cmp cl, 7F; jbe: not down
   const uint8_t v = uint8_t(c.ecx);
   g_ladder_down = v > 0x7F;
-  CmpFlags<1>(c, AutoLadders() ? 0x80 : v, 0x7F);
+  CmpFlags<1>(c, GtaivAutoClimbLadders() ? 0x80 : v, 0x7F);
 }
 void hook_00A60CD3(Ctx& c) {  // cmp dl, 7F; jbe: just pressed, scan
   const uint8_t v = uint8_t(c.edx);
-  if (!AutoLadders()) {
+  if (!GtaivAutoClimbLadders()) {
+    g_ladder_auto = false;
     CmpFlags<1>(c, v, 0x7F);
     return;
   }
@@ -202,7 +200,7 @@ void hook_00A60D28(Ctx& c) {  // call ScanForLadderToClimb
 }
 void hook_00B686B6(Ctx& c) {  // cmp al, 7F; jbe: not down
   const uint8_t v = uint8_t(c.eax);
-  g_water_auto = AutoLadders() && v <= 0x7F;
+  g_water_auto = GtaivAutoClimbLadders() && v <= 0x7F;
   CmpFlags<1>(c, g_water_auto ? 0x80 : v, 0x7F);
 }
 void hook_00B686DF(Ctx& c) {  // call ScanForLadderToClimb
@@ -214,7 +212,7 @@ void hook_00C76B75(Ctx& c) {  // movss xmm4, [4.0]
 }
 void hook_00C78091(Ctx& c) {  // mov esi, [esp+8]: the ped
   c.esi = Rd32(c.esp + 8);
-  if (!AutoLadders()) return;
+  if (!GtaivAutoClimbLadders()) return;
   const uint32_t ped = c.esi;
   bool player;
   {

@@ -225,6 +225,8 @@ NSString* const kCenteredCarCameraInGameKey = @"CenteredCarCameraInGame";
 NSString* const kCenteredFootCameraInGameKey = @"CenteredFootCameraInGame";
 NSString* const kAlwaysRunKey = @"AlwaysRun";
 NSString* const kAlwaysRunInGameKey = @"AlwaysRunInGame";
+NSString* const kAutoClimbLaddersKey = @"AutoLadders";
+NSString* const kAutoClimbLaddersInGameKey = @"AutoLaddersInGame";
 
 inline NSInteger ControlsToggleSelection(NSUserDefaults* d, NSString* key, NSString* in_game_key) {
   if ([d boolForKey:in_game_key]) return 2;
@@ -234,6 +236,11 @@ inline NSInteger ControlsToggleSelection(NSUserDefaults* d, NSString* key, NSStr
 inline void ApplyAlwaysRunOwner(NSUserDefaults* d) {
   if ([d boolForKey:kAlwaysRunInGameKey]) setenv("GTAIV_ALWAYS_RUN_OWNER", "menu", 1);
   else unsetenv("GTAIV_ALWAYS_RUN_OWNER");
+}
+
+inline void ApplyAutoClimbLaddersOwner(NSUserDefaults* d) {
+  if ([d boolForKey:kAutoClimbLaddersInGameKey]) setenv("GTAIV_AUTO_LADDERS_OWNER", "menu", 1);
+  else unsetenv("GTAIV_AUTO_LADDERS_OWNER");
 }
 
 inline void ApplyCenteredCameraOwners(NSUserDefaults* d) {
