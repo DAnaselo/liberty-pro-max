@@ -115,6 +115,22 @@ NSString* const kReflectionsKey = @"ReflectionResolution";
 NSString* const kRayTracingKey = @"RayTracing";
 NSString* const kFastLoadingKey = @"FastLoading";
 NSString* const kFovKey = @"ExtraFieldOfView";  // 0-4: +0, +5, +10, +15, +20 degrees
+NSString* const kFovInGameKey = @"ExtraFieldOfViewInGame";
+constexpr NSInteger kFovInGame = 5;
+
+inline NSInteger LauncherFovIndex(NSUserDefaults* d) {
+  return std::clamp<NSInteger>([d integerForKey:kFovKey], 0, kFovInGame - 1);
+}
+
+inline NSInteger FovSelection(NSUserDefaults* d) {
+  return [d boolForKey:kFovInGameKey] ? kFovInGame : LauncherFovIndex(d);
+}
+
+inline void ApplyFovOwner(NSUserDefaults* d) {
+  if ([d boolForKey:kFovInGameKey]) setenv("GTAIV_FOV_OWNER", "menu", 1);
+  else unsetenv("GTAIV_FOV_OWNER");
+}
+
 NSString* const kStunPunchKey = @"StunPunchAnywhere";
 NSString* const kExecutionsKey = @"ExecutionsAnywhere";
 // GTAIV_ACHIEVEMENT_STYLE. The titles are the launcher's; the keys are the env.
@@ -568,7 +584,7 @@ void ApplyOptions(NSUserDefaults* d) {
   if ([d integerForKey:kShadowsKey] == 1) boost += "8192x2048:2,2048x2048:2,1024x1024:2,";
   if ([d integerForKey:kReflectionsKey] == 1) boost += "512x512:2,256x256:2,";
   setenv("GTAIV_FAST_LOADING", [d boolForKey:kFastLoadingKey] ? "1" : "0", 1);
-  const NSInteger fov = std::clamp<NSInteger>([d integerForKey:kFovKey], 0, 4);
+  const NSInteger fov = LauncherFovIndex(d);
   if (fov) setenv("GTAIV_FOV", std::to_string(fov * 5).c_str(), 1);
   else unsetenv("GTAIV_FOV");
   if (boost.empty()) unsetenv("RECOMP_RT_BOOST");

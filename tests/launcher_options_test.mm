@@ -401,6 +401,24 @@ void TestCenteredCameraOwnership() {
   [d removeVolatileDomainForName:NSArgumentDomain];
 }
 
+void TestFovOwnership() {
+  NSUserDefaults* d = [[NSUserDefaults alloc] initWithSuiteName:@"launcher_options_test.fov"];
+  EXPECT(FovSelection(d) == 0);
+  [d setVolatileDomain:@{kFovKey:@3, kFovInGameKey:@YES} forName:NSArgumentDomain];
+  EXPECT(FovSelection(d) == kFovInGame);
+  ApplyOptions(d);
+  ApplyFovOwner(d);
+  EXPECT(std::string(std::getenv("GTAIV_FOV") ?: "") == "15");
+  EXPECT(std::string(std::getenv("GTAIV_FOV_OWNER") ?: "") == "menu");
+  [d setVolatileDomain:@{kFovKey:@2} forName:NSArgumentDomain];
+  EXPECT(FovSelection(d) == 2);
+  ApplyOptions(d);
+  ApplyFovOwner(d);
+  EXPECT(std::string(std::getenv("GTAIV_FOV") ?: "") == "10");
+  EXPECT(std::getenv("GTAIV_FOV_OWNER") == nullptr);
+  [d removeVolatileDomainForName:NSArgumentDomain];
+}
+
 void TestFrameLimitOwnership() {
   NSUserDefaults* d = [[NSUserDefaults alloc] initWithSuiteName:@"launcher_options_test.frame_limit"];
   [d setVolatileDomain:@{kFrameLimitKey:@2, kFrameLimitInGameKey:@YES} forName:NSArgumentDomain];
@@ -466,6 +484,7 @@ int main() {
     TestWardrobeTransitionOwnership();
     TestFrameLimitOwnership();
     TestCenteredCameraOwnership();
+    TestFovOwnership();
     TestEpisodesNote();
     TestTvDefaults();
     TestLauncherLanguage();
