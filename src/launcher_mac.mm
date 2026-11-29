@@ -95,6 +95,7 @@ void Launch(NSString* folder, NSUserDefaults* d, const Args& args) {
   ApplyAlwaysRunOwner(d);
   ApplyAutoClimbLaddersOwner(d);
   ApplySniperOwners(d);
+  ApplyCameraShakeOwner(d);
   // The newest saves from the player's iPad and Apple TV first.
   GtaivSyncSaves("before the game");
 
@@ -457,6 +458,7 @@ static NSString* AchievementGameTitle(gtaiv::achievements::Game game) {
 @property(strong) NSPopUpButton* autoClimbLadders;
 @property(strong) NSPopUpButton* scopedMovement;
 @property(strong) NSPopUpButton* extendedSniper;
+@property(strong) NSPopUpButton* cameraShake;
 @property(strong) NSButton* fastLoading;
 @property(strong) NSButton* stunPunch;
 @property(strong) NSButton* executions;
@@ -685,6 +687,12 @@ constexpr CGFloat kWindowWidth = 760, kNoteWidth = 520;
       if (car) self.centeredCarCamera = camera;
       else self.centeredFootCamera = camera;
       [rows addObject:@[[self label:car ? @"Centered vehicle camera:" : @"Centered on-foot camera:"], camera]];
+      continue;
+    }
+    if ([f.key isEqual:kCameraShakeKey]) {
+      self.cameraShake = [self popup:@[@"Off", @"On", @"Use in-game setting (Display)"]
+                              selected:ControlsToggleSelection(d, kCameraShakeKey, kCameraShakeInGameKey)];
+      [rows addObject:@[[self label:@"Camera Shake:"], self.cameraShake]];
       continue;
     }
     if ([f.key isEqual:kAlwaysRunKey]) {
@@ -944,19 +952,20 @@ constexpr CGFloat kWindowWidth = 760, kNoteWidth = 520;
     if (![kFixes[i].key isEqual:kBloomKey] && ![kFixes[i].key isEqual:kCenteredCarCameraKey] &&
         ![kFixes[i].key isEqual:kCenteredFootCameraKey] && ![kFixes[i].key isEqual:kAlwaysRunKey] &&
         ![kFixes[i].key isEqual:kAutoClimbLaddersKey] && ![kFixes[i].key isEqual:kScopedMovementKey] &&
-        ![kFixes[i].key isEqual:kExtendedSniperKey])
+        ![kFixes[i].key isEqual:kExtendedSniperKey] && ![kFixes[i].key isEqual:kCameraShakeKey])
       Store(d, kFixes[i].key, @(self.fixes[i].state == NSControlStateValueOn));
-  const auto storeControlsToggle = [d](NSPopUpButton* toggle, NSString* key, NSString* in_game_key) {
+  const auto storeToggle = [d](NSPopUpButton* toggle, NSString* key, NSString* in_game_key) {
     const NSInteger selection = toggle.indexOfSelectedItem;
     Store(d, in_game_key, @(selection == 2));
     if (selection >= 0 && selection < 2) Store(d, key, @(selection == 1));
   };
-  storeControlsToggle(self.centeredCarCamera, kCenteredCarCameraKey, kCenteredCarCameraInGameKey);
-  storeControlsToggle(self.centeredFootCamera, kCenteredFootCameraKey, kCenteredFootCameraInGameKey);
-  storeControlsToggle(self.alwaysRun, kAlwaysRunKey, kAlwaysRunInGameKey);
-  storeControlsToggle(self.autoClimbLadders, kAutoClimbLaddersKey, kAutoClimbLaddersInGameKey);
-  storeControlsToggle(self.scopedMovement, kScopedMovementKey, kScopedMovementInGameKey);
-  storeControlsToggle(self.extendedSniper, kExtendedSniperKey, kExtendedSniperInGameKey);
+  storeToggle(self.centeredCarCamera, kCenteredCarCameraKey, kCenteredCarCameraInGameKey);
+  storeToggle(self.centeredFootCamera, kCenteredFootCameraKey, kCenteredFootCameraInGameKey);
+  storeToggle(self.alwaysRun, kAlwaysRunKey, kAlwaysRunInGameKey);
+  storeToggle(self.autoClimbLadders, kAutoClimbLaddersKey, kAutoClimbLaddersInGameKey);
+  storeToggle(self.scopedMovement, kScopedMovementKey, kScopedMovementInGameKey);
+  storeToggle(self.extendedSniper, kExtendedSniperKey, kExtendedSniperInGameKey);
+  storeToggle(self.cameraShake, kCameraShakeKey, kCameraShakeInGameKey);
   const NSInteger bloom = self.bloom.indexOfSelectedItem;
   Store(d, kBloomInGameKey, @(bloom == 2));
   if (bloom < 2) Store(d, kBloomKey, @(bloom == 1));

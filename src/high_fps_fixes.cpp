@@ -112,9 +112,11 @@ struct ShakeTicks {
 
 }  // namespace
 
+bool GtaivCameraShake();  // display_menu.cpp
+
 void f_008CEF80(Ctx& c) {
   static const bool fix = OptionOn("GTAIV_SHAKE_FIX", true);
-  static const bool shake = OptionOn("GTAIV_CAMERA_SHAKE", true);
+  const bool shake = GtaivCameraShake();
   if (!fix) {
     // The game's own shaker; without the shake its matrix is made from
     // angles times 0 (the scale is used for nothing else).
