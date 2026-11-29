@@ -818,6 +818,7 @@ hook 00A77286 00A77289   # aiming camera: the same, second read
 hook 004A8DCA 004A8DCD   # reticle: the same
 hook 00A60463 00A60468   # player wants to aim: Jump toggles the scope; no aiming while a dropped scope is still up
 hook 00A607AC 00A607B1   # the same, second call
+hook 009D1FC2 009D1FC8   # extended sniper: lighter recoil for the local scoped weapon
 # Tree shadows (src/tree_shadows.cpp).
 hook 00AC68D2 00AC68D7   # tree shadows: IDE instance models (trees, bushes) made base models
 # The lights' shadow atlas not drawn while ray-traced shadows replace it (src/shadows_lights.cpp).
