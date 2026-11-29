@@ -29,12 +29,29 @@ outdir=$here/out/builder
 
 say() { printf '\n\033[1m==> %s\033[0m\n' "$*"; }
 
+cmake_offline=(-DFETCHCONTENT_FULLY_DISCONNECTED=OFF
+               -DFETCHCONTENT_SOURCE_DIR_SOFTFLOAT= -DFETCHCONTENT_SOURCE_DIR_COREMATH=
+               -DFETCHCONTENT_SOURCE_DIR_ZYDIS=)
 say "macOS libraries from source"
-[[ -f $deps/lib/libSDL3.0.dylib ]] || PLATFORMS=macos tools/apple_deps.sh
+if [[ ${BUILDER_OFFLINE:-0} == 1 ]]; then
+  [[ -f $deps/lib/libSDL3.0.dylib && -f $deps/lib/pkgconfig/libavcodec.pc && -d $w/src/llvm-demangle ]] ||
+    { echo "Prepare the macOS dependencies before offline packaging." >&2; exit 2; }
+  [[ -f ${BUILDER_7ZZ_ARCHIVE:-} ]] || { echo "Set BUILDER_7ZZ_ARCHIVE to the local 7-Zip archive." >&2; exit 2; }
+  [[ -z ${NOTARY_PROFILE:-} && ${SIGN_ID:--} == - ]] ||
+    { echo "Offline packaging requires ad hoc signing and no notarization." >&2; exit 2; }
+  [[ -d $w/src/softfloat/source && -d $w/src/coremath/src && -f $w/src/zydis/dependencies/zycore/CMakeLists.txt ]] ||
+    { echo "Stage the pinned SoftFloat, CORE-MATH and Zydis sources (including Zycore) under $w/src before offline packaging." >&2; exit 2; }
+  cmake_offline=(-DFETCHCONTENT_FULLY_DISCONNECTED=ON
+                 -DFETCHCONTENT_SOURCE_DIR_SOFTFLOAT=$w/src/softfloat
+                 -DFETCHCONTENT_SOURCE_DIR_COREMATH=$w/src/coremath
+                 -DFETCHCONTENT_SOURCE_DIR_ZYDIS=$w/src/zydis)
+else
+  [[ -f $deps/lib/libSDL3.0.dylib ]] || PLATFORMS=macos tools/apple_deps.sh
+fi
 
 say "Reference build"
 PKG_CONFIG_LIBDIR=$deps/lib/pkgconfig PKG_CONFIG_SYSROOT_DIR= cmake -S . -B $kitbuild -G Ninja \
-  -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_OSX_DEPLOYMENT_TARGET=14.0 \
+  "$cmake_offline[@]" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_OSX_DEPLOYMENT_TARGET=14.0 \
   -DCMAKE_PREFIX_PATH=$deps -DCMAKE_IGNORE_PREFIX_PATH=/opt/homebrew \
   -DRECOMP_GLSLANG=/opt/homebrew/bin/glslangValidator -DRECOMP_SPIRV_CROSS=/opt/homebrew/bin/spirv-cross \
   -DRECOMP_LLVM_ROOT=/opt/homebrew/opt/llvm@22 -DRECOMP_LLVM_DEMANGLE_SRC=$w/src/llvm-demangle \
