@@ -17,6 +17,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <filesystem>
 #include <string>
 #include <vector>
 
@@ -26,6 +27,9 @@
 #include "occlusion_tokens.h"
 #include "option.h"
 #include "rt_cascades.h"
+#include "title_artwork.h"
+#include "runtime/lifted.h"
+#include "runtime/hle/kernel32_state.h"
 #include "runtime/log.h"
 #include "runtime/runtime.h"
 
@@ -76,6 +80,9 @@ void GtaivTouchStart();  // touch_ios.mm
 namespace recomp::gen {
 // update_folder.cpp: FusionFix's files from the game's update folder.
 std::string UpdateFolderRedirect(const std::string& guest_path);
+// language.cpp: with Chinese on, the Japanese font and title screen read
+// from the Chinese files.
+std::string ChineseRedirect(const std::string& guest_path);
 // ff_shaders.cpp: the current viewport's near and far planes.
 bool GtaivDepthPlanes(float* near_plane, float* far_plane);
 // pad_feedback.cpp: a DualSense's triggers freed as the game exits.
@@ -99,10 +106,35 @@ bool GtaivRayLightVolumeConsumer(const std::vector<uint32_t>& tokens, recomp::gf
 bool GtaivRayOcclusionConsumer(const std::vector<uint32_t>& tokens, recomp::gfx::RayOcclusion* out);
 
 namespace {
-std::string ReadRedirect(const std::string& guest_path) {
-  std::string r = GtaivModsRedirect(guest_path);
+std::string ReadOverride(const std::string& guest_path) {
+  std::string r = recomp::gen::ChineseRedirect(guest_path);
+  if (r.empty()) r = GtaivModsRedirect(guest_path);
   if (r.empty()) r = recomp::gen::UpdateFolderRedirect(guest_path);
   if (auto menu = recomp::gen::DisplayMenuRedirect(guest_path, r); !menu.empty()) return menu;
+  return r;
+}
+
+// Probe the install/overlay without re-entering read_redirect. HostDirs
+// resolves parent components with the runtime's case-insensitive rules.
+bool GuestFileExists(const std::string& path) {
+  const size_t slash = path.find_last_of("/\\");
+  if (slash == std::string::npos) return false;
+  const std::string name = language::ArtworkPathKey(path.substr(slash + 1));
+  for (const std::string& dir : recomp::HostDirs(path.substr(0, slash))) {
+    std::error_code ec;
+    for (std::filesystem::directory_iterator it(dir, ec), end; !ec && it != end; it.increment(ec)) {
+      if (language::ArtworkPathKey(it->path().filename().string()) == name && it->is_regular_file(ec))
+        return true;
+    }
+  }
+  return false;
+}
+
+std::string ReadRedirect(const std::string& guest_path) {
+  std::string r = ReadOverride(guest_path);
+  if (!r.empty()) return r;
+  r = language::TitleArtworkRedirect(guest_path, recomp::Game().guest_dir, GuestFileExists, ReadOverride);
+  if (!r.empty()) recomp::WarnF("gtaiv: missing localized title artwork: %s; using %s\n", guest_path.c_str(), r.c_str());
   return r;
 }
 
@@ -292,9 +324,9 @@ int main(int argc, char** argv) {
 #else
   setenv("GTAIV_SPATIAL_AUDIO", "0", 1);
 #endif
-  // The game in the system's language, unless the launcher's choice is
-  // English (GTAIV_SYSTEM_LANGUAGE=0). GTAIV_LANG_ID=0x0419 (the runtime's
-  // switch, for test runs) overrides both.
+  // The game in the system's language unless disabled by the launcher.
+  // GTAIV_LANG_ID (the launcher's explicit choice, or a diagnostic
+  // override such as 0x0419 for Russian) takes priority in the runtime.
   if (OptionOn("GTAIV_SYSTEM_LANGUAGE", true)) {
     std::string code;
     game.user_lang_id = SystemLangId(&code);
