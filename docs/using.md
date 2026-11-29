@@ -212,9 +212,9 @@ for **Allow Movement When Zoomed** or **Extended Sniper Controls**. The
 title and pause Controls menus show **Scoped Movement** or **Extended Scope**.
 Scoped Movement starts **On**, allowing movement while scoped and moving
 controller zoom to the D-pad. Extended Scope starts **Off**. Turn it on to
-aim over the shoulder by default and press Jump while aiming to switch
-between the shoulder camera and the scope. The game saves each choice
-independently.
+aim over the shoulder with lighter recoil by default. Press Jump while
+aiming to switch between the shoulder camera and the scope. The game
+saves each choice independently.
 
 ## If something goes wrong
 

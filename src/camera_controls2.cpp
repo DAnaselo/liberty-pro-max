@@ -10,8 +10,7 @@
 //   GTAIV_EXTENDED_SNIPER (off, as FusionFix): weapons with a scope (the
 //     FIRST_PERSON flag of weaponinfo.xml) aim over the shoulder like the
 //     others; Jump while aiming one puts the scope up, Jump again takes it
-//     down (FusionFix's lighter recoil out of the scope is not part of it,
-//     see wf2_camera2's notes);
+//     down. Scoped weapons use less recoil in shoulder aim;
 //   GTAIV_DRIVEBY_FOV_FIX (on, as ZolikaPatch): the game camera's field of
 //     view is not widened with height (camera above 50 m) while the player
 //     does a drive-by, so the shots land in the middle of the crosshair.
@@ -274,6 +273,18 @@ void WantsToAim(Ctx& c) {
 }
 
 }  // namespace
+
+// CWeapon::DoAccuracy's shoulder-aim recoil: the scale in xmm1's low
+// lane becomes 0.1 for the local player's scoped weapon. The displaced
+// x87 multiply supplies the random direction and still runs.
+void hook_009D1FC2(Ctx& c) {
+  if (GtaivExtendedSniper()) {
+    const uint32_t ped = PlayerPed();
+    if (ped && (Rd32(CurrentWeaponInfo(ped) + 0x20) & 8))
+      SetLane0(c.xmm[1], 0.1f);
+  }
+  x87::ArithF32(c.fpu, x87::Op::Mul, Rd32(0x00EDF5F0));
+}
 
 // The camera factory (009DF770, thiscall: type, ...): mov eax, [esp+0C],
 // the type, nothing else (the scope is asked of the camera manager,
