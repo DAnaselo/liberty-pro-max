@@ -85,6 +85,7 @@ extern "C" void GtaivSyncSaves(const char* when);  // save_sync_mac.mm
 void Launch(NSString* folder, NSUserDefaults* d, const Args& args) {
   ApplyOptions(d);
   ApplyLauncherLanguage(d);
+  ApplySkipIntroOwner(d);
   ApplyFrameLimitOwner(d);
   ApplyBloomOwner(d);
   ApplyScreenFilter(d);
@@ -435,7 +436,7 @@ static NSString* AchievementGameTitle(gtaiv::achievements::Game game) {
 @property(strong) NSPopUpButton* consoleGamma;
 @property(strong) NSPopUpButton* colourFilter;
 @property(strong) NSButton* hud;
-@property(strong) NSButton* skipIntro;
+@property(strong) NSPopUpButton* skipIntro;
 @property(strong) NSButton* continueSave;
 @property(strong) NSButton* overNotch;
 @property(strong) NSButton* mods;
@@ -561,8 +562,8 @@ constexpr CGFloat kWindowWidth = 760, kNoteWidth = 520;
                                   action:nil];
   self.hud.state = [d boolForKey:kHudKey] ? NSControlStateValueOn : NSControlStateValueOff;
 
-  self.skipIntro = [NSButton checkboxWithTitle:@"Skip the logo and legal screens" target:nil action:nil];
-  self.skipIntro.state = [d boolForKey:kSkipIntroKey] ? NSControlStateValueOn : NSControlStateValueOff;
+  self.skipIntro = [self popup:@[ @"Off", @"On", @"Use in-game setting (Game)" ]
+                       selected:ControlsToggleSelection(d, kSkipIntroKey, kSkipIntroInGameKey)];
   // macOS keeps a full screen Space below a display's notch; a borderless
   // window covers it all. (Shown only with a notch, below.)
   self.overNotch = [NSButton checkboxWithTitle:@"Use the whole screen, behind the notch" target:nil action:nil];
@@ -601,7 +602,7 @@ constexpr CGFloat kWindowWidth = 760, kNoteWidth = 520;
     @[ [self label:@"Console gamma:"], self.consoleGamma ],
     @[ [self label:@"Colour:"], self.colourFilter ],
     @[ NSGridCell.emptyContentView, self.hud ],
-    @[ [self label:@"Start:"], self.skipIntro ],
+    @[ [self label:@"Skip Intro:"], self.skipIntro ],
     @[ NSGridCell.emptyContentView, self.continueSave ],
     @[ [self label:@"Language:"], self.language ],
     @[ [self label:@"Mods:"], self.mods ],
@@ -969,7 +970,9 @@ constexpr CGFloat kWindowWidth = 760, kNoteWidth = 520;
   Store(d, kConsoleGammaKey, @(self.consoleGamma.indexOfSelectedItem));
   Store(d, kColourFilterKey, @(self.colourFilter.indexOfSelectedItem));
   Store(d, kHudKey, @(self.hud.state == NSControlStateValueOn));
-  Store(d, kSkipIntroKey, @(self.skipIntro.state == NSControlStateValueOn));
+  const NSInteger skip_intro = self.skipIntro.indexOfSelectedItem;
+  Store(d, kSkipIntroInGameKey, @(skip_intro == 2));
+  if (skip_intro >= 0 && skip_intro < 2) Store(d, kSkipIntroKey, @(skip_intro == 1));
   Store(d, kContinueKey, @(self.continueSave.state == NSControlStateValueOn));
   Store(d, kModsKey, @(self.mods.state == NSControlStateValueOn));
   Store(d, kShadowsKey, @(self.shadows.indexOfSelectedItem));

@@ -69,6 +69,7 @@ inline const char* ColourFilterFor(NSInteger mode) {
 NSString* const kHudKey = @"PerformanceOverlay";
 NSString* const kSkipKey = @"SkipLauncher";
 NSString* const kSkipIntroKey = @"SkipIntro";
+NSString* const kSkipIntroInGameKey = @"SkipIntroInGame";
 NSString* const kContinueKey = @"ContinueLastSave";
 // The game in the system's language (YES) or always in English (NO).
 NSString* const kSystemLanguageKey = @"SystemLanguage";
@@ -246,6 +247,11 @@ NSString* const kBulletTracersInGameKey = @"BulletTracersInGame";
 inline NSInteger ControlsToggleSelection(NSUserDefaults* d, NSString* key, NSString* in_game_key) {
   if ([d boolForKey:in_game_key]) return 2;
   return [d boolForKey:key] ? 1 : 0;
+}
+
+inline void ApplySkipIntroOwner(NSUserDefaults* d) {
+  if ([d boolForKey:kSkipIntroInGameKey]) setenv("GTAIV_SKIP_INTRO_OWNER", "menu", 1);
+  else unsetenv("GTAIV_SKIP_INTRO_OWNER");
 }
 
 inline void ApplyAlwaysRunOwner(NSUserDefaults* d) {

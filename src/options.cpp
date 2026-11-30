@@ -375,8 +375,9 @@ void f_004944E0(Ctx& c) {
 // A start screen's time on screen in ms (edx), after its count (ecx): the
 // short ones (logos, legal text) before the first menu are skipped with
 // GTAIV_SKIP_INTRO.
+bool GtaivSkipIntro();  // display_menu.cpp
 void hook_004A346B(Ctx& c) {
-  static const bool skip = Option("GTAIV_SKIP_INTRO");
+  static const bool skip = GtaivSkipIntro();
   c.ecx = Rd32(0x018CB07C);
   c.edx = Rd32(c.esp + 0x1C);
   if (skip && !g_menu_reached && int32_t(c.edx) < 8000) c.edx = 0;
