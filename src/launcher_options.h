@@ -262,6 +262,14 @@ inline void ApplySkipMenuOwner(NSUserDefaults* d) {
   else unsetenv("GTAIV_CONTINUE_OWNER");
 }
 
+NSString* const kPillarboxKey = @"CutscenePillars";
+NSString* const kPillarboxInGameKey = @"CutscenePillarsInGame";
+
+inline void ApplyPillarboxOwner(NSUserDefaults* d) {
+  if ([d boolForKey:kPillarboxInGameKey]) setenv("GTAIV_CUTSCENE_PILLARS_OWNER", "menu", 1);
+  else unsetenv("GTAIV_CUTSCENE_PILLARS_OWNER");
+}
+
 NSString* const kLetterboxKey = @"CutsceneLetterbox";
 
 inline NSInteger LetterboxSelection(NSUserDefaults* d) {

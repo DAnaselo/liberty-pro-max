@@ -89,6 +89,7 @@ void Launch(NSString* folder, NSUserDefaults* d, const Args& args) {
   ApplySkipMenuOwner(d);
   ApplyFocusPauseOwner(d);
   ApplyLetterbox(d);
+  ApplyPillarboxOwner(d);
   ApplyFrameLimitOwner(d);
   ApplyBloomOwner(d);
   ApplyScreenFilter(d);
@@ -443,6 +444,7 @@ static NSString* AchievementGameTitle(gtaiv::achievements::Game game) {
 @property(strong) NSPopUpButton* continueSave;
 @property(strong) NSPopUpButton* runInBackground;
 @property(strong) NSPopUpButton* letterbox;
+@property(strong) NSPopUpButton* pillarbox;
 @property(strong) NSButton* overNotch;
 @property(strong) NSButton* mods;
 @property(strong) NSTextField* modsNote;
@@ -694,6 +696,12 @@ constexpr CGFloat kWindowWidth = 760, kNoteWidth = 520;
     NSButton* b = [NSButton checkboxWithTitle:f.title target:nil action:nil];
     b.state = [d boolForKey:f.key] ? NSControlStateValueOn : NSControlStateValueOff;
     [self.fixes addObject:b];
+    if ([f.key isEqual:kPillarboxKey]) {
+      self.pillarbox = [self popup:@[@"Off (cutscenes)", @"On (cutscenes)", @"Use in-game setting (Game)"]
+                         selected:ControlsToggleSelection(d, kPillarboxKey, kPillarboxInGameKey)];
+      [rows addObject:@[[self label:@"Pillarbox:"], self.pillarbox]];
+      continue;
+    }
     if ([f.key isEqual:kRunInBackgroundKey]) {
       self.runInBackground = [self popup:@[@"Off", @"On", @"Use in-game setting (Game)"]
                                  selected:ControlsToggleSelection(d, kRunInBackgroundKey, kRunInBackgroundInGameKey)];
@@ -1005,7 +1013,7 @@ constexpr CGFloat kWindowWidth = 760, kNoteWidth = 520;
         ![kFixes[i].key isEqual:kExtendedSniperKey] && ![kFixes[i].key isEqual:kCameraShakeKey] &&
         ![kFixes[i].key isEqual:kActionCameraKey] && ![kFixes[i].key isEqual:kStuntJumpCameraKey] &&
         ![kFixes[i].key isEqual:kTurnIndicatorsKey] && ![kFixes[i].key isEqual:kBulletTracersKey] &&
-        ![kFixes[i].key isEqual:kRunInBackgroundKey])
+        ![kFixes[i].key isEqual:kRunInBackgroundKey] && ![kFixes[i].key isEqual:kPillarboxKey])
       Store(d, kFixes[i].key, @(self.fixes[i].state == NSControlStateValueOn));
   const auto storeToggle = [d](NSPopUpButton* toggle, NSString* key, NSString* in_game_key) {
     const NSInteger selection = toggle.indexOfSelectedItem;
@@ -1025,6 +1033,7 @@ constexpr CGFloat kWindowWidth = 760, kNoteWidth = 520;
   storeToggle(self.bulletTracers, kBulletTracersKey, kBulletTracersInGameKey);
   storeToggle(self.runInBackground, kRunInBackgroundKey, kRunInBackgroundInGameKey);
   Store(d, kLetterboxKey, @(self.letterbox.indexOfSelectedItem));
+  storeToggle(self.pillarbox, kPillarboxKey, kPillarboxInGameKey);
   const NSInteger bloom = self.bloom.indexOfSelectedItem;
   Store(d, kBloomInGameKey, @(bloom == 2));
   if (bloom < 2) Store(d, kBloomKey, @(bloom == 1));
