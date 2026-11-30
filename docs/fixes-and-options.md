@@ -107,7 +107,7 @@ Audio in Control Center) and have no switch for it.
 <summary>All fixes and options</summary>
 
 <!-- fixes:begin -->
-109 switches in the launcher (Advanced and Extras tabs; the iPad and iPhone have them on their settings screen, and Apple TV has Fixes and Extras tabs). Each one is also an environment variable, `GTAIV_` and the name in capitals in `src/launcher_options.h`. The shader choices there, motion blur among them, are not listed: no launcher shows them, as the extended shaders they belong to are not finished. The launcher sets them to their defaults too; another value takes effect only in a game started without it (see If something goes wrong).
+110 switches in the launcher (Advanced and Extras tabs; the iPad and iPhone have them on their settings screen, and Apple TV has Fixes and Extras tabs). Each one is also an environment variable, `GTAIV_` and the name in capitals in `src/launcher_options.h`. The shader choices there, motion blur among them, are not listed: no launcher shows them, as the extended shaders they belong to are not finished. The launcher sets them to their defaults too; another value takes effect only in a game started without it (see If something goes wrong).
 
 #### High frame rates
 
@@ -250,6 +250,7 @@ Its mission and model fixes need its update folder in the game folder. Its shade
 |---|---|
 | Saves synced with your iPad, iPhone and Apple TV at start and quit (Apple TV: needs Xcode) | on |
 | Keep running when the window is not in front | off |
+| Ignore gameplay input when a windowed game loses focus (Mac) | off |
 
 #### Extras
 

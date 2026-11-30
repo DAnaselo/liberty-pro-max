@@ -36,6 +36,8 @@
 //     in The Ballad of Gay Tony, not 350 m;
 //   GTAIV_RUN_IN_BACKGROUND (off by default): the game keeps running when
 //     its window is not in front;
+//   GTAIV_IGNORE_UNFOCUSED_INPUT (off by default): windowed gameplay
+//     input follows Mac focus;
 //   GTAIV_MENU_RIGHT_CLICK: the right mouse button goes back in menus;
 //   GTAIV_ACTION_CAMERA=0: no cinematic camera when vaulting a wall or
 //     jacking a car;
@@ -96,6 +98,7 @@
 #include "option.h"
 #include "runtime/lifted.h"
 #include "runtime/runtime.h"
+#include "runtime/hle/user32_window.h"
 #include "script_natives.h"
 #include "water_surface.h"
 
@@ -367,6 +370,34 @@ void hook_004067C5(Ctx&) {
 // apply the game's user and script pause flags immediately after the hook.
 void hook_004AD0F3(Ctx& c) { c.eax = !g_keep_running_minimized.load(std::memory_order_relaxed); }
 void hook_009E1287(Ctx& c) { c.eax = !g_keep_running_minimized.load(std::memory_order_relaxed); }
+
+// FusionFix's windowed input guard. The original window procedure can leave
+// ms_bFocusLost clear because the Mac activation message has no other HWND.
+// GetActiveWindow is the runtime's translation of the host focus events.
+void hook_0086A5AC(Ctx& c) {
+  uint32_t suppress_input = Rd32(c.esp);
+#if TARGET_OS_OSX
+  constexpr gaddr kWindowed = 0x01745F23;        // grcWindow::ms_bWindowed
+  constexpr gaddr kGameWindow = 0x01752060;      // grcWindow's HWND
+  constexpr gaddr kGetActiveWindow = 0x00D6B3C8;  // user32 import slot
+  static const bool ignore_unfocused_input = OptionOn("GTAIV_IGNORE_UNFOCUSED_INPUT", false);
+  const auto game_window = Rd32(kGameWindow);
+  if (ignore_unfocused_input && game_window && Rd8(kWindowed) && !Background()) {
+    const Ctx saved = c;
+    const auto active = CallGuest(c, Rd32(kGetActiveWindow), {});
+    c = saved;
+    if (active != game_window) {
+      // The nonzero flag neutralizes mouse and pad input but skips the
+      // keyboard poll at 005B6990. Clear its two samples and fallback key
+      // map so a held key cannot leak across focus loss or back on return.
+      constexpr gaddr kKeyboardMaps = 0x01794610;
+      std::memset(GPtr(kKeyboardMaps), 0, 3 * 256);
+      suppress_input = 1;
+    }
+  }
+#endif
+  CallGuest(c, 0x005B6C30, {suppress_input});
+}
 
 // Menus take a click of the left button (test reg, 1) to choose and to go
 // back; the right one (2) goes back too: where the menu checks for "back"
