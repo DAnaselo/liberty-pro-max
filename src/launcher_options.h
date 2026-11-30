@@ -262,6 +262,21 @@ inline void ApplySkipMenuOwner(NSUserDefaults* d) {
   else unsetenv("GTAIV_CONTINUE_OWNER");
 }
 
+NSString* const kLetterboxKey = @"CutsceneLetterbox";
+
+inline NSInteger LetterboxSelection(NSUserDefaults* d) {
+  const NSInteger selection = [d integerForKey:kLetterboxKey];
+  return selection >= 0 && selection <= 3 ? selection : 0;
+}
+
+inline void ApplyLetterbox(NSUserDefaults* d) {
+  const auto selection = LetterboxSelection(d);
+  if (selection == 3) setenv("GTAIV_CUTSCENE_LETTERBOX_OWNER", "menu", 1);
+  else unsetenv("GTAIV_CUTSCENE_LETTERBOX_OWNER");
+  if (selection == 1 || selection == 2) setenv("GTAIV_CUTSCENE_LETTERBOX", selection == 2 ? "1" : "0", 1);
+  else unsetenv("GTAIV_CUTSCENE_LETTERBOX");
+}
+
 inline void ApplyFocusPauseOwner(NSUserDefaults* d) {
   if ([d boolForKey:kRunInBackgroundInGameKey]) setenv("GTAIV_RUN_IN_BACKGROUND_OWNER", "menu", 1);
   else unsetenv("GTAIV_RUN_IN_BACKGROUND_OWNER");

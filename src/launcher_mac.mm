@@ -88,6 +88,7 @@ void Launch(NSString* folder, NSUserDefaults* d, const Args& args) {
   ApplySkipIntroOwner(d);
   ApplySkipMenuOwner(d);
   ApplyFocusPauseOwner(d);
+  ApplyLetterbox(d);
   ApplyFrameLimitOwner(d);
   ApplyBloomOwner(d);
   ApplyScreenFilter(d);
@@ -441,6 +442,7 @@ static NSString* AchievementGameTitle(gtaiv::achievements::Game game) {
 @property(strong) NSPopUpButton* skipIntro;
 @property(strong) NSPopUpButton* continueSave;
 @property(strong) NSPopUpButton* runInBackground;
+@property(strong) NSPopUpButton* letterbox;
 @property(strong) NSButton* overNotch;
 @property(strong) NSButton* mods;
 @property(strong) NSTextField* modsNote;
@@ -669,6 +671,9 @@ constexpr CGFloat kWindowWidth = 760, kNoteWidth = 520;
     @[ NSGridCell.emptyContentView, self.executions ],
     @[ NSGridCell.emptyContentView, meleeNote ],
   ]];
+  self.letterbox = [self popup:@[@"Stock", @"Off", @"On", @"Use in-game setting (Game)"]
+                        selected:LetterboxSelection(d)];
+  [rows addObject:@[[self label:@"Cutscene Letterbox:"], self.letterbox]];
   self.shaderChoices = [NSMutableArray new];
   self.instantStopTaxi = [self popup:@[@"Off", @"On", @"Use in-game setting (Controls)"]
                             selected:InstantStopTaxiSelection(d)];
@@ -1019,6 +1024,7 @@ constexpr CGFloat kWindowWidth = 760, kNoteWidth = 520;
   storeToggle(self.turnIndicators, kTurnIndicatorsKey, kTurnIndicatorsInGameKey);
   storeToggle(self.bulletTracers, kBulletTracersKey, kBulletTracersInGameKey);
   storeToggle(self.runInBackground, kRunInBackgroundKey, kRunInBackgroundInGameKey);
+  Store(d, kLetterboxKey, @(self.letterbox.indexOfSelectedItem));
   const NSInteger bloom = self.bloom.indexOfSelectedItem;
   Store(d, kBloomInGameKey, @(bloom == 2));
   if (bloom < 2) Store(d, kBloomKey, @(bloom == 1));
