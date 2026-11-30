@@ -72,6 +72,8 @@ NSString* const kSkipIntroKey = @"SkipIntro";
 NSString* const kSkipIntroInGameKey = @"SkipIntroInGame";
 NSString* const kContinueKey = @"ContinueLastSave";
 NSString* const kContinueInGameKey = @"ContinueLastSaveInGame";
+NSString* const kRunInBackgroundKey = @"RunInBackground";
+NSString* const kRunInBackgroundInGameKey = @"RunInBackgroundInGame";
 // The game in the system's language (YES) or always in English (NO).
 NSString* const kSystemLanguageKey = @"SystemLanguage";
 // The Mac, iPhone and iPad launchers' explicit choice; absent in older versions.
@@ -258,6 +260,11 @@ inline void ApplySkipIntroOwner(NSUserDefaults* d) {
 inline void ApplySkipMenuOwner(NSUserDefaults* d) {
   if ([d boolForKey:kContinueInGameKey]) setenv("GTAIV_CONTINUE_OWNER", "menu", 1);
   else unsetenv("GTAIV_CONTINUE_OWNER");
+}
+
+inline void ApplyFocusPauseOwner(NSUserDefaults* d) {
+  if ([d boolForKey:kRunInBackgroundInGameKey]) setenv("GTAIV_RUN_IN_BACKGROUND_OWNER", "menu", 1);
+  else unsetenv("GTAIV_RUN_IN_BACKGROUND_OWNER");
 }
 
 inline void ApplyAlwaysRunOwner(NSUserDefaults* d) {
@@ -461,7 +468,7 @@ inline bool AdvancedFixShown(const Fix& f) {
 // Mac's own, keeping running behind other windows (iOS suspends an app
 // that is not in front).
 inline bool IpadFixShown(const Fix& f) {
-  return AdvancedFixShown(f) && ![f.key isEqualToString:@"RunInBackground"] &&
+  return AdvancedFixShown(f) && ![f.key isEqualToString:kRunInBackgroundKey] &&
          ![f.key isEqualToString:@"BundledFusionFix"];
 }
 inline NSInteger ShownFixCount() {

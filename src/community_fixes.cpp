@@ -78,11 +78,16 @@
 //   GTAIV_MOUSE_CAMERA_DELAY: on foot the camera does not swing back behind
 //     Niko for 2 s after the mouse moved it.
 
+#include <atomic>
 #include <cmath>
 #include <cstdlib>
 #include <cstdint>
 #include <cstring>
 #include <string_view>
+
+#if defined(__APPLE__)
+#include <TargetConditionals.h>
+#endif
 
 #include "colour_filter.h"
 #include "screen_filter_palettes.h"
@@ -318,11 +323,50 @@ void hook_008F0071(Ctx& c) {
 // Whether the game blocks while its window is not in front
 // (grcDevice::ms_bNoBlockOnLostFocus, [00FE80D3], set from the settings at
 // the start, just before and ax, 3FF). Kept running with the option.
-void hook_004063D2(Ctx& c) {
-  static const bool on = OptionOn("GTAIV_RUN_IN_BACKGROUND", false);
-  c.eax = (c.eax & 0xFFFF0000u) | (c.eax & 0x3FF);
-  if (on) Wr8(0x00FE80D3, 1);
+bool GtaivApplyMenuFocusPause();  // display_menu.cpp
+
+namespace {
+constexpr gaddr kNoBlockOnLostFocus = 0x00FE80D3;
+std::atomic<bool> g_keep_running_minimized{false};
+}  // namespace
+
+void GtaivSetPauseOnFocusLoss(bool pause) {
+  g_keep_running_minimized.store(!pause, std::memory_order_relaxed);
+  Wr8(kNoBlockOnLostFocus, !pause);
 }
+
+namespace {
+bool ApplyFocusPauseOverride() {
+  if (GtaivApplyMenuFocusPause()) return true;
+  static const bool keep_running = OptionOn("GTAIV_RUN_IN_BACKGROUND", false);
+#if TARGET_OS_OSX
+  static const bool has_launcher_choice = [] {
+    const char* choice = std::getenv("GTAIV_RUN_IN_BACKGROUND");
+    return choice && *choice;
+  }();
+  if (!has_launcher_choice) return false;
+#else
+  if (!keep_running) return false;
+#endif
+  GtaivSetPauseOnFocusLoss(!keep_running);
+  return true;
+}
+}  // namespace
+
+void hook_004063D2(Ctx& c) {
+  c.eax = (c.eax & 0xFFFF0000u) | (c.eax & 0x3FF);
+  ApplyFocusPauseOverride();
+}
+
+// Display initialization can set the same bit again when its first mode flag is off.
+void hook_004067C5(Ctx&) {
+  if (!ApplyFocusPauseOverride()) Wr8(kNoBlockOnLostFocus, 1);
+}
+
+// These paths have already decided to pause for the window state. Both still
+// apply the game's user and script pause flags immediately after the hook.
+void hook_004AD0F3(Ctx& c) { c.eax = !g_keep_running_minimized.load(std::memory_order_relaxed); }
+void hook_009E1287(Ctx& c) { c.eax = !g_keep_running_minimized.load(std::memory_order_relaxed); }
 
 // Menus take a click of the left button (test reg, 1) to choose and to go
 // back; the right one (2) goes back too: where the menu checks for "back"

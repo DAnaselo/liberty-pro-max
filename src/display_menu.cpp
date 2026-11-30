@@ -30,6 +30,7 @@
 namespace recomp::gen {
 
 void GtaivClearTurnIndicators();  // vehicles_misc.cpp
+void GtaivSetPauseOnFocusLoss(bool pause);  // community_fixes.cpp
 
 namespace {
 namespace fs = std::filesystem;
@@ -105,6 +106,9 @@ constexpr DisplaySpec kSkipIntro{0xB6, "PREF_SKIP_INTRO", "Skip Intro", "skip-in
 constexpr DisplaySpec kSkipMenu{0xB7, "PREF_SKIP_MENU", "Skip Menu", "skip-menu",
                                  "GTAIV_CONTINUE_OWNER", kToggleChoices, false, "Game menu"};
 
+constexpr DisplaySpec kFocusPause{0xB8, "PREF_BLOCKONLOSTFOCUS", "Focus Loss", "pause-on-focus-loss",
+                                   "GTAIV_RUN_IN_BACKGROUND_OWNER", kToggleChoices, false, "Game menu"};
+
 double g_custom_frame_rate = 0;
 
 bool MenuOwns(const DisplaySpec& spec) {
@@ -169,6 +173,7 @@ struct DisplaySetting {
     }
     value.store(choice, std::memory_order_relaxed);
     if (spec.id == kTurnIndicators.id && !choice) GtaivClearTurnIndicators();
+    if (spec.id == kFocusPause.id) GtaivSetPauseOnFocusLoss(choice != 0);
     if (spec.reload_timecycle) reload.store(true, std::memory_order_release);
     if (spec.id == kFrameLimit.id && LogTimecycle())
       WarnF("gtaiv: FPS Limiter changed to %s\n", spec.choices[choice]);
@@ -279,6 +284,11 @@ DisplaySetting& SkipMenu() {
   return setting;
 }
 
+DisplaySetting& FocusPause() {
+  static DisplaySetting setting{kFocusPause, !OptionOn("GTAIV_RUN_IN_BACKGROUND", false)};
+  return setting;
+}
+
 float LauncherFov() {
   static const float degrees = [] {
     const char* text = std::getenv("GTAIV_FOV");
@@ -317,6 +327,7 @@ DisplaySetting* CustomSetting(uint32_t id) {
   if (id == kBulletTracers.id) return &BulletTracers();
   if (id == kSkipIntro.id) return &SkipIntro();
   if (id == kSkipMenu.id) return &SkipMenu();
+  if (id == kFocusPause.id) return &FocusPause();
   return nullptr;
 }
 
@@ -423,6 +434,12 @@ bool GtaivTurnIndicators() { return TurnIndicators().Value() != 0; }
 bool GtaivBulletTracers() { return BulletTracers().Value() != 0; }
 bool GtaivSkipIntro() { return SkipIntro().Value() != 0; }
 bool GtaivSkipMenu() { return SkipMenu().Value() != 0; }
+bool GtaivApplyMenuFocusPause() {
+  auto& setting = FocusPause();
+  if (!setting.menu_owned) return false;
+  GtaivSetPauseOnFocusLoss(setting.Value() != 0);
+  return true;
+}
 float GtaivExtraFieldOfView() {
   static const bool menu_owned = MenuOwns(kFieldOfView);
   return menu_owned ? FieldOfView().Value() * kFovStep : LauncherFov();
@@ -467,7 +484,8 @@ std::string DisplayMenuRedirect(const std::string& guest_path, const std::string
       !MenuOwns(kFieldOfView) && !AlwaysRun().menu_owned && !AutoClimbLadders().menu_owned &&
       !ScopedMovement().menu_owned && !ExtendedSniper().menu_owned && !CameraShake().menu_owned &&
       !ActionCamera().menu_owned && !StuntJumpCamera().menu_owned && !TurnIndicators().menu_owned &&
-      !BulletTracers().menu_owned && !SkipIntro().menu_owned && !SkipMenu().menu_owned)
+      !BulletTracers().menu_owned && !SkipIntro().menu_owned && !SkipMenu().menu_owned &&
+      !FocusPause().menu_owned)
     return {};
   // Resolve the real source through the normal install/overlay logic. The
   // nested redirect must not enter this function again.
@@ -498,6 +516,7 @@ std::string DisplayMenuRedirect(const std::string& guest_path, const std::string
   const bool traces = BulletTracers().menu_owned && InsertControlsToggle(xml, kBulletTracers);
   const bool skip_intro = SkipIntro().menu_owned && InsertGameToggle(xml, kSkipIntro);
   const bool skip_menu = SkipMenu().menu_owned && InsertGameToggle(xml, kSkipMenu);
+  const bool focus_pause = FocusPause().menu_owned && InsertGameToggle(xml, kFocusPause);
   const bool shake = CameraShake().menu_owned && InsertDisplayRows(xml, kCameraShake, "MENU_DISPLAY_ON_OFF");
   const bool action_camera = ActionCamera().menu_owned &&
                              InsertDisplayRows(xml, kActionCamera, "MENU_DISPLAY_ON_OFF");
@@ -509,8 +528,8 @@ std::string DisplayMenuRedirect(const std::string& guest_path, const std::string
   const bool fps = FrameLimit().menu_owned &&
                    InsertChoiceRows(xml, kFrameLimit, "SCR_ADVANCED", "SCR_TGRAPHICS", frame_labels);
   if (!bloom && !filter && !taxi && !wardrobe && !car && !foot && !run && !ladders &&
-      !scoped && !sniper && !indicators && !traces && !skip_intro && !skip_menu && !shake && !action_camera &&
-      !stunt_jump && !fov && !fps)
+      !scoped && !sniper && !indicators && !traces && !skip_intro && !skip_menu && !focus_pause &&
+      !shake && !action_camera && !stunt_jump && !fov && !fps)
     return {};
 
   if (files.directory.empty()) {
@@ -555,7 +574,7 @@ void f_0049BD90(Ctx& c) {
                           &FrameLimit(), &CarCamera(), &FootCamera(), &FieldOfView(), &AlwaysRun(),
                           &AutoClimbLadders(), &ScopedMovement(), &ExtendedSniper(), &CameraShake(),
                           &ActionCamera(), &StuntJumpCamera(), &TurnIndicators(), &BulletTracers(),
-                          &SkipIntro(), &SkipMenu()}) {
+                          &SkipIntro(), &SkipMenu(), &FocusPause()}) {
       if (setting->menu_owned && strcasecmp(key, setting->spec.key) == 0) {
         c.eax = setting->spec.id;
         c.esp += 4;
