@@ -115,7 +115,7 @@ constexpr DisplaySpec kLetterbox{0xB9, "PREF_LETTERBOX", "Letterbox", "cutscene-
 constexpr DisplaySpec kPillarbox{0xBA, "PREF_PILLARBOX", "Pillarbox", "pillarbox",
                                   "GTAIV_CUTSCENE_PILLARS_OWNER", kToggleChoices, false, "Game menu"};
 
-constexpr DisplaySpec kTransparentMap{0xBB, "PREF_TRANSPARENTMAPMENU", "Transparent Map Menu", "transparent-map",
+constexpr DisplaySpec kTransparentMap{0xBB, "PREF_TRANSPARENTMAPMENU", "Transparent Map", "transparent-map",
                                        "GTAIV_TRANSPARENT_MAP_OWNER", kToggleChoices, false, "Game menu"};
 
 double g_custom_frame_rate = 0;

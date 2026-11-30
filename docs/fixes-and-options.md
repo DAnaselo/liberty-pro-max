@@ -23,8 +23,9 @@ menus control of **Letterbox**, with a separate saved choice.
 **Pillarbox** in Mac Advanced keeps the existing cutscene switch. **Use
 in-game setting** gives the title and pause **Game** menus control of the
 side borders in both cutscenes and loading screens. Loading art stays centred.
-**Transparent Map Menu** is Off by default. Mac Advanced can give the
-**Game** menu control of whether the paused scene appears blurred behind the map.
+**Transparent Map Menu** is Off by default. Mac Advanced can delegate it to
+**Transparent Map** in the title and pause **Game** menus. On shows the blurred
+paused scene behind the map.
 **Extras**: this port's own additions, the episodes, turn indicators, pad
 icons, the DualSense's triggers and light bar, phone cheats and full damage,
 each off until you turn it on, and the episodes' radio songs kept to their
