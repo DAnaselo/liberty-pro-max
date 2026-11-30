@@ -50,6 +50,7 @@ hook 00D44C99 00D44CA1   # frontend width
 hook 004A1729 004A172E   # loading-screen art: 16:9, centred, pillars
 hook 004A179E 004A17A3
 hook 004A1840 004A1845
+hook 007BED5C 007BED5F   # pause Map: opacity of the black background quad
 hook 004B1248 004B1250   # pause map: the screen's aspect
 hook 008739AC 008739B3   # pause map: tile columns for the width
 hook 00870B0E 00870B14   # pause map: round area blips

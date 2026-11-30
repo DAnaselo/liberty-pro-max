@@ -270,6 +270,14 @@ inline void ApplyPillarboxOwner(NSUserDefaults* d) {
   else unsetenv("GTAIV_CUTSCENE_PILLARS_OWNER");
 }
 
+NSString* const kTransparentMapKey = @"TransparentMap";
+NSString* const kTransparentMapInGameKey = @"TransparentMapInGame";
+
+inline void ApplyTransparentMapOwner(NSUserDefaults* d) {
+  if ([d boolForKey:kTransparentMapInGameKey]) setenv("GTAIV_TRANSPARENT_MAP_OWNER", "menu", 1);
+  else unsetenv("GTAIV_TRANSPARENT_MAP_OWNER");
+}
+
 NSString* const kLetterboxKey = @"CutsceneLetterbox";
 
 inline NSInteger LetterboxSelection(NSUserDefaults* d) {
@@ -362,6 +370,7 @@ const Fix kFixes[] = {
     {@"DrawableLimit", "GTAIV_DRAWABLE_LIMIT", @"No crash in \"In the Crosshairs\" at long draw distance"},
     {@"SaveInVehicle", "GTAIV_SAVE_IN_VEHICLE", @"Saving from the phone works in vehicles"},
     {@"PauseMapAspect", "GTAIV_PAUSE_MAP_ASPECT", @"Pause menu map fits wide screens"},
+    {@"TransparentMap", "GTAIV_TRANSPARENT_MAP", @"Draw the paused scene behind the map", false},
     {@"CutscenePillars", "GTAIV_CUTSCENE_PILLARS", @"Cutscenes framed 16:9 with side bars on wide screens"},
     {@"WebPages", "GTAIV_WEB_PAGES", @"In-game internet and police computer fit wide screens"},
     {@"MouseRecoil", "GTAIV_MOUSE_RECOIL", @"Weapon recoil with the mouse as with a gamepad"},

@@ -643,6 +643,25 @@ void TestPillarboxOwnership() {
   [d removeVolatileDomainForName:NSArgumentDomain];
 }
 
+void TestTransparentMapOwnership() {
+  NSUserDefaults* d = [[NSUserDefaults alloc] initWithSuiteName:@"launcher_options_test.transparent_map"];
+  RegisterDefaults(d);
+  EXPECT(ControlsToggleSelection(d, kTransparentMapKey, kTransparentMapInGameKey) == 0);
+  [d setVolatileDomain:@{kTransparentMapKey:@YES, kTransparentMapInGameKey:@YES} forName:NSArgumentDomain];
+  EXPECT(ControlsToggleSelection(d, kTransparentMapKey, kTransparentMapInGameKey) == 2);
+  ApplyOptions(d);
+  ApplyTransparentMapOwner(d);
+  const char* value = std::getenv("GTAIV_TRANSPARENT_MAP");
+  EXPECT(value && std::strcmp(value, "1") == 0);
+  const char* owner = std::getenv("GTAIV_TRANSPARENT_MAP_OWNER");
+  EXPECT(owner && std::strcmp(owner, "menu") == 0);
+  [d setVolatileDomain:@{kTransparentMapKey:@YES} forName:NSArgumentDomain];
+  EXPECT(ControlsToggleSelection(d, kTransparentMapKey, kTransparentMapInGameKey) == 1);
+  ApplyTransparentMapOwner(d);
+  EXPECT(std::getenv("GTAIV_TRANSPARENT_MAP_OWNER") == nullptr);
+  [d removeVolatileDomainForName:NSArgumentDomain];
+}
+
 void TestSniperOwnership() {
   NSUserDefaults* d = [[NSUserDefaults alloc] initWithSuiteName:@"launcher_options_test.sniper"];
   RegisterDefaults(d);
@@ -758,6 +777,7 @@ int main() {
     TestFocusPauseOwnership();
     TestLetterboxOwnership();
     TestPillarboxOwnership();
+    TestTransparentMapOwnership();
     TestCameraShakeOwnership();
     TestActionCameraOwnership();
     TestStuntJumpCameraOwnership();
