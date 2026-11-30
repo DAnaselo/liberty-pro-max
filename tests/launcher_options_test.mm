@@ -50,17 +50,19 @@ void TestExtras() {
 
 // Extras are on neither the Advanced tab nor the iPad's Fixes list.
 void TestListsApart() {
-  NSInteger advanced = 0, ipad = 0;
+  NSInteger ipad = 0;
+  NSMutableSet* macOnly = [NSMutableSet set];
   for (const Fix& f : kFixes) {
     if (f.extra) {
       EXPECT(!AdvancedFixShown(f));
       EXPECT(!IpadFixShown(f));
     }
-    advanced += AdvancedFixShown(f);
+    if (AdvancedFixShown(f) && !IpadFixShown(f)) [macOnly addObject:f.key];
     ipad += IpadFixShown(f);
   }
   EXPECT(ShownFixCount() == ipad);
-  EXPECT(ipad == advanced - 2);  // the Mac's RunInBackground and BundledFusionFix
+  NSSet* expectedMacOnly = [NSSet setWithArray:@[kRunInBackgroundKey, @"IgnoreUnfocusedInput", @"BundledFusionFix"]];
+  EXPECT([macOnly isEqualToSet:expectedMacOnly]);
   for (NSInteger i = 0; i < ShownFixCount(); i++) EXPECT(!ShownFix(i).extra);
   // Each key once.
   NSMutableSet* keys = [NSMutableSet set];
