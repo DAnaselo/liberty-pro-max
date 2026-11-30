@@ -386,8 +386,14 @@ void hook_0086A5AC(Ctx& c) {
     const Ctx saved = c;
     const auto active = CallGuest(c, Rd32(kGetActiveWindow), {});
     c = saved;
-    // The poll's nonzero flag clears buffered input, including held sticks.
-    if (active != game_window) suppress_input = 1;
+    if (active != game_window) {
+      // The nonzero flag neutralizes mouse and pad input but skips the
+      // keyboard poll at 005B6990. Clear its two samples and fallback key
+      // map so a held key cannot leak across focus loss or back on return.
+      constexpr gaddr kKeyboardMaps = 0x01794610;
+      std::memset(GPtr(kKeyboardMaps), 0, 3 * 256);
+      suppress_input = 1;
+    }
   }
 #endif
   CallGuest(c, 0x005B6C30, {suppress_input});
