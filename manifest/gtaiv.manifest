@@ -609,6 +609,7 @@ hook 004063D2 004063D6   # keep running without focus (option, off)
 hook 004067C5 004067CC   # keep the Game focus setting through display initialization
 hook 004AD0F3 004AD0F8   # ignore window-only clock pause when Keep Running is selected
 hook 009E1287 009E128C   # same for the second window-only pause check
+hook 0086A5AC 0086A5B1   # gameplay input poll while windowed and unfocused
 hook 00865ADE 00865AE1   # menus: right click goes back
 hook 008661B9 008661BC
 hook 00866235 00866238
