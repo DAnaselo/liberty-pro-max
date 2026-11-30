@@ -81,6 +81,7 @@ void TestDefaults() {
   EXPECT([defaults[@"PhoneCheats"] isEqual:@NO]);
   EXPECT([defaults[@"PlayerFullDamage"] isEqual:@NO]);
   EXPECT([defaults[@"EpisodeRadioOwn"] isEqual:@YES]);
+  EXPECT([defaults[@"IgnoreUnfocusedInput"] isEqual:@NO]);
   EXPECT([defaults[kModsKey] isEqual:@YES]);
   EXPECT([defaults[kSystemLanguageKey] isEqual:@YES]);  // the game in the system's language
   for (NSString* k in DefaultsTurnedOff()) {

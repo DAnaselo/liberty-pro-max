@@ -250,7 +250,7 @@ Its mission and model fixes need its update folder in the game folder. Its shade
 |---|---|
 | Saves synced with your iPad, iPhone and Apple TV at start and quit (Apple TV: needs Xcode) | on |
 | Keep running when the window is not in front | off |
-| Ignore gameplay input when a windowed game loses focus (Mac) | on |
+| Ignore gameplay input when a windowed game loses focus (Mac) | off |
 
 #### Extras
 

@@ -372,7 +372,7 @@ const Fix kFixes[] = {
     {@"FusionFixData", "GTAIV_FF_DATA", @"Use FusionFix's mission and model fixes if installed (update folder)"},
     {@"BundledFusionFix", "GTAIV_FF_BUNDLE", @"Use FusionFix data imported by the Builder", false},
     {@"RunInBackground", "GTAIV_RUN_IN_BACKGROUND", @"Keep running when the window is not in front", false},
-    {@"IgnoreUnfocusedInput", "GTAIV_IGNORE_UNFOCUSED_INPUT", @"Ignore gameplay input when a windowed game loses focus (Mac)"},
+    {@"IgnoreUnfocusedInput", "GTAIV_IGNORE_UNFOCUSED_INPUT", @"Ignore gameplay input when a windowed game loses focus (Mac)", false},
     {@"MenuRightClick", "GTAIV_MENU_RIGHT_CLICK", @"Right click goes back in menus and steps an option down"},
     {@"ActionCamera", "GTAIV_ACTION_CAMERA", @"Cinematic camera when vaulting walls and jacking cars"},
     {@"StuntJumpCamera", "GTAIV_STUNT_JUMP_CAMERA", @"Cinematic camera and slow motion on stunt jumps"},

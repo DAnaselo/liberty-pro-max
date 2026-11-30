@@ -36,7 +36,8 @@
 //     in The Ballad of Gay Tony, not 350 m;
 //   GTAIV_RUN_IN_BACKGROUND (off by default): the game keeps running when
 //     its window is not in front;
-//   GTAIV_IGNORE_UNFOCUSED_INPUT: windowed gameplay input follows Mac focus;
+//   GTAIV_IGNORE_UNFOCUSED_INPUT (off by default): windowed gameplay
+//     input follows Mac focus;
 //   GTAIV_MENU_RIGHT_CLICK: the right mouse button goes back in menus;
 //   GTAIV_ACTION_CAMERA=0: no cinematic camera when vaulting a wall or
 //     jacking a car;
@@ -379,7 +380,7 @@ void hook_0086A5AC(Ctx& c) {
   constexpr gaddr kWindowed = 0x01745F23;        // grcWindow::ms_bWindowed
   constexpr gaddr kGameWindow = 0x01752060;      // grcWindow's HWND
   constexpr gaddr kGetActiveWindow = 0x00D6B3C8;  // user32 import slot
-  static const bool ignore_unfocused_input = OptionOn("GTAIV_IGNORE_UNFOCUSED_INPUT", true);
+  static const bool ignore_unfocused_input = OptionOn("GTAIV_IGNORE_UNFOCUSED_INPUT", false);
   const auto game_window = Rd32(kGameWindow);
   if (ignore_unfocused_input && game_window && Rd8(kWindowed) && !Background()) {
     const Ctx saved = c;
