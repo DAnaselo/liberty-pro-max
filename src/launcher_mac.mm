@@ -86,6 +86,7 @@ void Launch(NSString* folder, NSUserDefaults* d, const Args& args) {
   ApplyOptions(d);
   ApplyLauncherLanguage(d);
   ApplySkipIntroOwner(d);
+  ApplySkipMenuOwner(d);
   ApplyFrameLimitOwner(d);
   ApplyBloomOwner(d);
   ApplyScreenFilter(d);
@@ -437,7 +438,7 @@ static NSString* AchievementGameTitle(gtaiv::achievements::Game game) {
 @property(strong) NSPopUpButton* colourFilter;
 @property(strong) NSButton* hud;
 @property(strong) NSPopUpButton* skipIntro;
-@property(strong) NSButton* continueSave;
+@property(strong) NSPopUpButton* continueSave;
 @property(strong) NSButton* overNotch;
 @property(strong) NSButton* mods;
 @property(strong) NSTextField* modsNote;
@@ -568,10 +569,8 @@ constexpr CGFloat kWindowWidth = 760, kNoteWidth = 520;
   // window covers it all. (Shown only with a notch, below.)
   self.overNotch = [NSButton checkboxWithTitle:@"Use the whole screen, behind the notch" target:nil action:nil];
   self.overNotch.state = [d boolForKey:kOverNotchKey] ? NSControlStateValueOn : NSControlStateValueOff;
-  self.continueSave = [NSButton checkboxWithTitle:@"Continue from the last save (no main menu)"
-                                          target:nil
-                                          action:nil];
-  self.continueSave.state = [d boolForKey:kContinueKey] ? NSControlStateValueOn : NSControlStateValueOff;
+  self.continueSave = [self popup:@[ @"Off", @"On", @"Use in-game setting (Game)" ]
+                           selected:ControlsToggleSelection(d, kContinueKey, kContinueInGameKey)];
 
   // The player's mods (mods.cpp).
   self.mods = [NSButton checkboxWithTitle:@"Load mods" target:nil action:nil];
@@ -603,7 +602,7 @@ constexpr CGFloat kWindowWidth = 760, kNoteWidth = 520;
     @[ [self label:@"Colour:"], self.colourFilter ],
     @[ NSGridCell.emptyContentView, self.hud ],
     @[ [self label:@"Skip Intro:"], self.skipIntro ],
-    @[ NSGridCell.emptyContentView, self.continueSave ],
+    @[ [self label:@"Skip Menu:"], self.continueSave ],
     @[ [self label:@"Language:"], self.language ],
     @[ [self label:@"Mods:"], self.mods ],
     @[ NSGridCell.emptyContentView, modsFolder ],
@@ -973,7 +972,9 @@ constexpr CGFloat kWindowWidth = 760, kNoteWidth = 520;
   const NSInteger skip_intro = self.skipIntro.indexOfSelectedItem;
   Store(d, kSkipIntroInGameKey, @(skip_intro == 2));
   if (skip_intro >= 0 && skip_intro < 2) Store(d, kSkipIntroKey, @(skip_intro == 1));
-  Store(d, kContinueKey, @(self.continueSave.state == NSControlStateValueOn));
+  const NSInteger skip_menu = self.continueSave.indexOfSelectedItem;
+  Store(d, kContinueInGameKey, @(skip_menu == 2));
+  if (skip_menu >= 0 && skip_menu < 2) Store(d, kContinueKey, @(skip_menu == 1));
   Store(d, kModsKey, @(self.mods.state == NSControlStateValueOn));
   Store(d, kShadowsKey, @(self.shadows.indexOfSelectedItem));
   Store(d, kReflectionsKey, @(self.reflections.indexOfSelectedItem));

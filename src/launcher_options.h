@@ -71,6 +71,7 @@ NSString* const kSkipKey = @"SkipLauncher";
 NSString* const kSkipIntroKey = @"SkipIntro";
 NSString* const kSkipIntroInGameKey = @"SkipIntroInGame";
 NSString* const kContinueKey = @"ContinueLastSave";
+NSString* const kContinueInGameKey = @"ContinueLastSaveInGame";
 // The game in the system's language (YES) or always in English (NO).
 NSString* const kSystemLanguageKey = @"SystemLanguage";
 // The Mac, iPhone and iPad launchers' explicit choice; absent in older versions.
@@ -252,6 +253,11 @@ inline NSInteger ControlsToggleSelection(NSUserDefaults* d, NSString* key, NSStr
 inline void ApplySkipIntroOwner(NSUserDefaults* d) {
   if ([d boolForKey:kSkipIntroInGameKey]) setenv("GTAIV_SKIP_INTRO_OWNER", "menu", 1);
   else unsetenv("GTAIV_SKIP_INTRO_OWNER");
+}
+
+inline void ApplySkipMenuOwner(NSUserDefaults* d) {
+  if ([d boolForKey:kContinueInGameKey]) setenv("GTAIV_CONTINUE_OWNER", "menu", 1);
+  else unsetenv("GTAIV_CONTINUE_OWNER");
 }
 
 inline void ApplyAlwaysRunOwner(NSUserDefaults* d) {
