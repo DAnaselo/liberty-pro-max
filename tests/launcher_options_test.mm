@@ -609,6 +609,21 @@ void TestFocusPauseOwnership() {
   [d removeVolatileDomainForName:NSArgumentDomain];
 }
 
+void TestLetterboxOwnership() {
+  NSUserDefaults* d = [[NSUserDefaults alloc] initWithSuiteName:@"launcher_options_test.letterbox"];
+  const char* const values[] = {nullptr, "0", "1", nullptr, nullptr};
+  for (NSInteger choice = 0; choice < 5; ++choice) {
+    [d setVolatileDomain:@{kLetterboxKey:@(choice)} forName:NSArgumentDomain];
+    ApplyLetterbox(d);
+    EXPECT(LetterboxSelection(d) == (choice == 4 ? 0 : choice));
+    const char* value = std::getenv("GTAIV_CUTSCENE_LETTERBOX");
+    EXPECT(values[choice] ? value && std::strcmp(value, values[choice]) == 0 : value == nullptr);
+    const char* owner = std::getenv("GTAIV_CUTSCENE_LETTERBOX_OWNER");
+    EXPECT(choice == 3 ? owner && std::strcmp(owner, "menu") == 0 : owner == nullptr);
+  }
+  [d removeVolatileDomainForName:NSArgumentDomain];
+}
+
 void TestSniperOwnership() {
   NSUserDefaults* d = [[NSUserDefaults alloc] initWithSuiteName:@"launcher_options_test.sniper"];
   RegisterDefaults(d);
@@ -722,6 +737,7 @@ int main() {
     TestSkipIntroOwnership();
     TestSkipMenuOwnership();
     TestFocusPauseOwnership();
+    TestLetterboxOwnership();
     TestCameraShakeOwnership();
     TestActionCameraOwnership();
     TestStuntJumpCameraOwnership();

@@ -16,6 +16,10 @@ Hold Shift through startup to keep the menu for that launch. With episodes enabl
 and no save, the episode chooser still opens.
 The Mac Advanced tab can delegate **Focus Loss** to the in-game **Game** menu.
 On pauses the simulation when the game window is minimized.
+**Cutscene Letterbox** in Mac Advanced defaults to **Stock**. **On** frames
+cutscenes at 16:9 on narrower displays, and **Off** removes their top and
+bottom borders. **Use in-game setting** gives the title and pause **Game**
+menus control of **Letterbox**, with a separate saved choice.
 **Extras**: this port's own additions, the episodes, turn indicators, pad
 icons, the DualSense's triggers and light bar, phone cheats and full damage,
 each off until you turn it on, and the episodes' radio songs kept to their

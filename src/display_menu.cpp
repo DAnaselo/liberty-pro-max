@@ -109,6 +109,9 @@ constexpr DisplaySpec kSkipMenu{0xB7, "PREF_SKIP_MENU", "Skip Menu", "skip-menu"
 constexpr DisplaySpec kFocusPause{0xB8, "PREF_BLOCKONLOSTFOCUS", "Focus Loss", "pause-on-focus-loss",
                                    "GTAIV_RUN_IN_BACKGROUND_OWNER", kToggleChoices, false, "Game menu"};
 
+constexpr DisplaySpec kLetterbox{0xB9, "PREF_LETTERBOX", "Letterbox", "cutscene-letterbox",
+                                 "GTAIV_CUTSCENE_LETTERBOX_OWNER", kToggleChoices, false, "Game menu"};
+
 double g_custom_frame_rate = 0;
 
 bool MenuOwns(const DisplaySpec& spec) {
@@ -289,6 +292,14 @@ DisplaySetting& FocusPause() {
   return setting;
 }
 
+DisplaySetting& Letterbox() {
+  static DisplaySetting setting{kLetterbox, [] {
+    const char* choice = std::getenv("GTAIV_CUTSCENE_LETTERBOX");
+    return choice && std::strcmp(choice, "1") == 0;
+  }()};
+  return setting;
+}
+
 float LauncherFov() {
   static const float degrees = [] {
     const char* text = std::getenv("GTAIV_FOV");
@@ -328,6 +339,7 @@ DisplaySetting* CustomSetting(uint32_t id) {
   if (id == kSkipIntro.id) return &SkipIntro();
   if (id == kSkipMenu.id) return &SkipMenu();
   if (id == kFocusPause.id) return &FocusPause();
+  if (id == kLetterbox.id) return &Letterbox();
   return nullptr;
 }
 
@@ -440,6 +452,18 @@ bool GtaivApplyMenuFocusPause() {
   GtaivSetPauseOnFocusLoss(setting.Value() != 0);
   return true;
 }
+CutsceneLetterbox GtaivCutsceneLetterbox() {
+  auto& setting = Letterbox();
+  if (setting.menu_owned) return setting.Value() ? CutsceneLetterbox::On : CutsceneLetterbox::Off;
+  static const auto launcher = [] {
+    const char* value = std::getenv("GTAIV_CUTSCENE_LETTERBOX");
+    if (value && std::strcmp(value, "1") == 0) return CutsceneLetterbox::On;
+    if (value && std::strcmp(value, "0") == 0) return CutsceneLetterbox::Off;
+    return CutsceneLetterbox::Stock;
+  }();
+  return launcher;
+}
+
 float GtaivExtraFieldOfView() {
   static const bool menu_owned = MenuOwns(kFieldOfView);
   return menu_owned ? FieldOfView().Value() * kFovStep : LauncherFov();
@@ -485,7 +509,7 @@ std::string DisplayMenuRedirect(const std::string& guest_path, const std::string
       !ScopedMovement().menu_owned && !ExtendedSniper().menu_owned && !CameraShake().menu_owned &&
       !ActionCamera().menu_owned && !StuntJumpCamera().menu_owned && !TurnIndicators().menu_owned &&
       !BulletTracers().menu_owned && !SkipIntro().menu_owned && !SkipMenu().menu_owned &&
-      !FocusPause().menu_owned)
+      !FocusPause().menu_owned && !Letterbox().menu_owned)
     return {};
   // Resolve the real source through the normal install/overlay logic. The
   // nested redirect must not enter this function again.
@@ -517,6 +541,7 @@ std::string DisplayMenuRedirect(const std::string& guest_path, const std::string
   const bool skip_intro = SkipIntro().menu_owned && InsertGameToggle(xml, kSkipIntro);
   const bool skip_menu = SkipMenu().menu_owned && InsertGameToggle(xml, kSkipMenu);
   const bool focus_pause = FocusPause().menu_owned && InsertGameToggle(xml, kFocusPause);
+  const bool letterbox = Letterbox().menu_owned && InsertGameToggle(xml, kLetterbox);
   const bool shake = CameraShake().menu_owned && InsertDisplayRows(xml, kCameraShake, "MENU_DISPLAY_ON_OFF");
   const bool action_camera = ActionCamera().menu_owned &&
                              InsertDisplayRows(xml, kActionCamera, "MENU_DISPLAY_ON_OFF");
@@ -529,7 +554,7 @@ std::string DisplayMenuRedirect(const std::string& guest_path, const std::string
                    InsertChoiceRows(xml, kFrameLimit, "SCR_ADVANCED", "SCR_TGRAPHICS", frame_labels);
   if (!bloom && !filter && !taxi && !wardrobe && !car && !foot && !run && !ladders &&
       !scoped && !sniper && !indicators && !traces && !skip_intro && !skip_menu && !focus_pause &&
-      !shake && !action_camera && !stunt_jump && !fov && !fps)
+      !letterbox && !shake && !action_camera && !stunt_jump && !fov && !fps)
     return {};
 
   if (files.directory.empty()) {
@@ -574,7 +599,7 @@ void f_0049BD90(Ctx& c) {
                           &FrameLimit(), &CarCamera(), &FootCamera(), &FieldOfView(), &AlwaysRun(),
                           &AutoClimbLadders(), &ScopedMovement(), &ExtendedSniper(), &CameraShake(),
                           &ActionCamera(), &StuntJumpCamera(), &TurnIndicators(), &BulletTracers(),
-                          &SkipIntro(), &SkipMenu(), &FocusPause()}) {
+                          &SkipIntro(), &SkipMenu(), &FocusPause(), &Letterbox()}) {
       if (setting->menu_owned && strcasecmp(key, setting->spec.key) == 0) {
         c.eax = setting->spec.id;
         c.esp += 4;
