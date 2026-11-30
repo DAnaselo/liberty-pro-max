@@ -42,6 +42,13 @@
 #include "runtime/runtime.h"
 #include "save_paths.h"
 
+#if TARGET_OS_OSX
+#include <CoreGraphics/CGEventSource.h>
+
+#include "runtime/hle/input_state.h"
+#include "runtime/hle/user32_window.h"
+#endif
+
 namespace recomp::gen {
 
 void f_00A777C0_lifted(Ctx& c);
@@ -51,9 +58,15 @@ void f_00859070_lifted(Ctx& c);
 
 namespace {
 
-bool Option(const char* name) {
-  const char* e = std::getenv(name);
-  return e && *e == '1';
+bool StartupShiftHeld() {
+#if TARGET_OS_OSX
+  constexpr uint8_t kLeftShift = 0xA0, kRightShift = 0xA1;
+  if (g_key_down[kLeftShift] || g_key_down[kRightShift]) return true;
+  // The host can already be holding Shift when the new game window appears.
+  if (!Background() && !OptionOn("GTAIV_HIDDEN", false))
+    return (CGEventSourceFlagsState(kCGEventSourceStateCombinedSessionState) & kCGEventFlagMaskShift) != 0;
+#endif
+  return false;
 }
 
 bool g_menu_reached = false;  // the first menu has been asked for
@@ -241,18 +254,21 @@ bool HasSave() {
 // frontend's state setter 007BDD80). With GTAIV_CONTINUE, state 6: the
 // newest save loads, in the game it was made in; but when that menu is the
 // episode chooser and there is no save yet, the chooser stays
-// (first_menu.h).
+// (first_menu.h). Holding Shift keeps that menu for this launch.
+bool GtaivSkipMenu();  // display_menu.cpp
 void hook_0047D255(Ctx& c) {
   constexpr uint32_t kChooserUp = 0x010FBBB1;  // the episode chooser is up
-  static const bool cont = Option("GTAIV_CONTINUE");
+  static const bool cont = GtaivSkipMenu();
+  const bool bypass = cont && !g_menu_reached && StartupShiftHeld();
+  if (bypass) WarnF("gtaiv: Skip Menu bypassed by Shift\n");
   const bool chooser = Rd8(kChooserUp) != 0;
   bool has_save = false;
-  if (cont && !g_menu_reached && chooser) {
+  if (cont && !bypass && !g_menu_reached && chooser) {
     has_save = HasSave();
     WarnF(has_save ? "gtaiv: episodes: continue from the newest save, in its own game\n"
                    : "gtaiv: episodes: no save yet: the chooser first\n");
   }
-  const uint32_t state = first_menu::State(cont, g_menu_reached, chooser, has_save);
+  const uint32_t state = first_menu::State(cont && !bypass, g_menu_reached, chooser, has_save);
   g_menu_reached = true;
   c.esp -= 4;
   Wr32(c.esp, state);

@@ -560,6 +560,29 @@ void TestSkipIntroOwnership() {
   [d removeVolatileDomainForName:NSArgumentDomain];
 }
 
+void TestSkipMenuOwnership() {
+  NSUserDefaults* d = [[NSUserDefaults alloc] initWithSuiteName:@"launcher_options_test.skip_menu"];
+  RegisterDefaults(d);
+  EXPECT(ControlsToggleSelection(d, kContinueKey, kContinueInGameKey) == 1);
+  ApplyOptions(d);
+  ApplySkipMenuOwner(d);
+  EXPECT(std::string(std::getenv("GTAIV_CONTINUE") ?: "") == "1");
+  EXPECT(std::getenv("GTAIV_CONTINUE_OWNER") == nullptr);
+  [d setVolatileDomain:@{kContinueKey:@NO, kContinueInGameKey:@YES} forName:NSArgumentDomain];
+  EXPECT(ControlsToggleSelection(d, kContinueKey, kContinueInGameKey) == 2);
+  ApplyOptions(d);
+  ApplySkipMenuOwner(d);
+  EXPECT(std::string(std::getenv("GTAIV_CONTINUE") ?: "") == "0");
+  EXPECT(std::string(std::getenv("GTAIV_CONTINUE_OWNER") ?: "") == "menu");
+  [d setVolatileDomain:@{kContinueKey:@NO} forName:NSArgumentDomain];
+  EXPECT(ControlsToggleSelection(d, kContinueKey, kContinueInGameKey) == 0);
+  ApplyOptions(d);
+  ApplySkipMenuOwner(d);
+  EXPECT(std::string(std::getenv("GTAIV_CONTINUE") ?: "") == "0");
+  EXPECT(std::getenv("GTAIV_CONTINUE_OWNER") == nullptr);
+  [d removeVolatileDomainForName:NSArgumentDomain];
+}
+
 void TestSniperOwnership() {
   NSUserDefaults* d = [[NSUserDefaults alloc] initWithSuiteName:@"launcher_options_test.sniper"];
   RegisterDefaults(d);
@@ -671,6 +694,7 @@ int main() {
     TestTurnIndicatorsOwnership();
     TestBulletTracersOwnership();
     TestSkipIntroOwnership();
+    TestSkipMenuOwnership();
     TestCameraShakeOwnership();
     TestActionCameraOwnership();
     TestStuntJumpCameraOwnership();

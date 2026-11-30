@@ -102,6 +102,9 @@ constexpr DisplaySpec kBulletTracers{0xB5, "PREF_BULLETTRACES", "Bullet Traces",
 constexpr DisplaySpec kSkipIntro{0xB6, "PREF_SKIP_INTRO", "Skip Intro", "skip-intro",
                                  "GTAIV_SKIP_INTRO_OWNER", kToggleChoices, false, "Game menu"};
 
+constexpr DisplaySpec kSkipMenu{0xB7, "PREF_SKIP_MENU", "Skip Menu", "skip-menu",
+                                 "GTAIV_CONTINUE_OWNER", kToggleChoices, false, "Game menu"};
+
 double g_custom_frame_rate = 0;
 
 bool MenuOwns(const DisplaySpec& spec) {
@@ -260,11 +263,19 @@ DisplaySetting& BulletTracers() {
   return setting;
 }
 
+// The startup switches have always required a leading '1' in the environment.
+bool StartupOption(const char* env) {
+  const char* launcher = std::getenv(env);
+  return launcher && *launcher == '1';
+}
+
 DisplaySetting& SkipIntro() {
-  static DisplaySetting setting{kSkipIntro, [] {
-    const char* launcher = std::getenv("GTAIV_SKIP_INTRO");
-    return launcher && *launcher == '1';
-  }()};
+  static DisplaySetting setting{kSkipIntro, StartupOption("GTAIV_SKIP_INTRO")};
+  return setting;
+}
+
+DisplaySetting& SkipMenu() {
+  static DisplaySetting setting{kSkipMenu, StartupOption("GTAIV_CONTINUE")};
   return setting;
 }
 
@@ -305,6 +316,7 @@ DisplaySetting* CustomSetting(uint32_t id) {
   if (id == kTurnIndicators.id) return &TurnIndicators();
   if (id == kBulletTracers.id) return &BulletTracers();
   if (id == kSkipIntro.id) return &SkipIntro();
+  if (id == kSkipMenu.id) return &SkipMenu();
   return nullptr;
 }
 
@@ -364,6 +376,12 @@ bool InsertControlsToggle(std::string& xml, const DisplaySpec& spec) {
   return pause || title;
 }
 
+bool InsertGameToggle(std::string& xml, const DisplaySpec& spec) {
+  const bool pause = InsertMenuRow(xml, "SCR_GAME", spec, "MENU_DISPLAY_ON_OFF");
+  const bool title = InsertMenuRow(xml, "SCR_TGAME", spec, "MENU_DISPLAY_ON_OFF");
+  return pause || title;
+}
+
 bool InsertChoiceRows(std::string& xml, const DisplaySpec& spec, std::string_view pause,
                       std::string_view title, std::span<const char* const> labels) {
   if (xml.find("</sMenuDisplayValue>") == std::string::npos) return false;
@@ -404,6 +422,7 @@ bool GtaivStuntJumpCamera() { return StuntJumpCamera().Value() != 0; }
 bool GtaivTurnIndicators() { return TurnIndicators().Value() != 0; }
 bool GtaivBulletTracers() { return BulletTracers().Value() != 0; }
 bool GtaivSkipIntro() { return SkipIntro().Value() != 0; }
+bool GtaivSkipMenu() { return SkipMenu().Value() != 0; }
 float GtaivExtraFieldOfView() {
   static const bool menu_owned = MenuOwns(kFieldOfView);
   return menu_owned ? FieldOfView().Value() * kFovStep : LauncherFov();
@@ -448,7 +467,7 @@ std::string DisplayMenuRedirect(const std::string& guest_path, const std::string
       !MenuOwns(kFieldOfView) && !AlwaysRun().menu_owned && !AutoClimbLadders().menu_owned &&
       !ScopedMovement().menu_owned && !ExtendedSniper().menu_owned && !CameraShake().menu_owned &&
       !ActionCamera().menu_owned && !StuntJumpCamera().menu_owned && !TurnIndicators().menu_owned &&
-      !BulletTracers().menu_owned && !SkipIntro().menu_owned)
+      !BulletTracers().menu_owned && !SkipIntro().menu_owned && !SkipMenu().menu_owned)
     return {};
   // Resolve the real source through the normal install/overlay logic. The
   // nested redirect must not enter this function again.
@@ -477,12 +496,8 @@ std::string DisplayMenuRedirect(const std::string& guest_path, const std::string
   const bool sniper = ExtendedSniper().menu_owned && InsertControlsToggle(xml, kExtendedSniper);
   const bool indicators = TurnIndicators().menu_owned && InsertControlsToggle(xml, kTurnIndicators);
   const bool traces = BulletTracers().menu_owned && InsertControlsToggle(xml, kBulletTracers);
-  bool skip_intro = false;
-  if (SkipIntro().menu_owned) {
-    const bool pause = InsertMenuRow(xml, "SCR_GAME", kSkipIntro, "MENU_DISPLAY_ON_OFF");
-    const bool title = InsertMenuRow(xml, "SCR_TGAME", kSkipIntro, "MENU_DISPLAY_ON_OFF");
-    skip_intro = pause || title;
-  }
+  const bool skip_intro = SkipIntro().menu_owned && InsertGameToggle(xml, kSkipIntro);
+  const bool skip_menu = SkipMenu().menu_owned && InsertGameToggle(xml, kSkipMenu);
   const bool shake = CameraShake().menu_owned && InsertDisplayRows(xml, kCameraShake, "MENU_DISPLAY_ON_OFF");
   const bool action_camera = ActionCamera().menu_owned &&
                              InsertDisplayRows(xml, kActionCamera, "MENU_DISPLAY_ON_OFF");
@@ -494,7 +509,7 @@ std::string DisplayMenuRedirect(const std::string& guest_path, const std::string
   const bool fps = FrameLimit().menu_owned &&
                    InsertChoiceRows(xml, kFrameLimit, "SCR_ADVANCED", "SCR_TGRAPHICS", frame_labels);
   if (!bloom && !filter && !taxi && !wardrobe && !car && !foot && !run && !ladders &&
-      !scoped && !sniper && !indicators && !traces && !skip_intro && !shake && !action_camera &&
+      !scoped && !sniper && !indicators && !traces && !skip_intro && !skip_menu && !shake && !action_camera &&
       !stunt_jump && !fov && !fps)
     return {};
 
@@ -540,7 +555,7 @@ void f_0049BD90(Ctx& c) {
                           &FrameLimit(), &CarCamera(), &FootCamera(), &FieldOfView(), &AlwaysRun(),
                           &AutoClimbLadders(), &ScopedMovement(), &ExtendedSniper(), &CameraShake(),
                           &ActionCamera(), &StuntJumpCamera(), &TurnIndicators(), &BulletTracers(),
-                          &SkipIntro()}) {
+                          &SkipIntro(), &SkipMenu()}) {
       if (setting->menu_owned && strcasecmp(key, setting->spec.key) == 0) {
         c.eax = setting->spec.id;
         c.esp += 4;

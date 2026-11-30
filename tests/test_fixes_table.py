@@ -87,7 +87,7 @@ class FallbackTests(unittest.TestCase):
     """Every switch of the launcher's table read with OptionOn("GTAIV_X",
     fallback) in src/ falls back to the table's default: a run without the
     launchers' environment (the plain executable) gets what the table says.
-    Options read otherwise (Option("GTAIV_CONTINUE"), Option("GTAIV_SKIP_INTRO"),
+    Options read otherwise (StartupOption("GTAIV_CONTINUE"), StartupOption("GTAIV_SKIP_INTRO"),
     Gameplay(...): off without the launcher) are not covered."""
 
     # Read with OptionOn but not switches of the table, with why.
@@ -101,6 +101,7 @@ class FallbackTests(unittest.TestCase):
         'GTAIV_FF_INSTANT_TAXI_STOP': 'the Mac Advanced tab selector with an in-game owner choice',
         'GTAIV_FF_NO_WARDROBE_FADE': 'the Mac Advanced tab selector with an in-game owner choice',
         'GTAIV_LOAD_LOG': 'the loading and script diagnostics for development',
+        'GTAIV_HIDDEN': 'the runtime mode that hides automated game sessions',
         'GTAIV_RT_BOUNCE': "ray tracing: the sun's light bounced once, a development switch",
         'GTAIV_RT_OCCLUSION': 'ray tracing: ambient occlusion of its own, a development switch',
         'GTAIV_RT_FORWARD_LIGHTS': "ray tracing: the forward shaders' lamps shadowed, a development switch",
