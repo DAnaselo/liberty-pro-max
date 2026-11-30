@@ -240,6 +240,8 @@ NSString* const kStuntJumpCameraKey = @"StuntJumpCamera";
 NSString* const kStuntJumpCameraInGameKey = @"StuntJumpCameraInGame";
 NSString* const kTurnIndicatorsKey = @"TurnIndicators";
 NSString* const kTurnIndicatorsInGameKey = @"TurnIndicatorsInGame";
+NSString* const kBulletTracersKey = @"BulletTracers";
+NSString* const kBulletTracersInGameKey = @"BulletTracersInGame";
 
 inline NSInteger ControlsToggleSelection(NSUserDefaults* d, NSString* key, NSString* in_game_key) {
   if ([d boolForKey:in_game_key]) return 2;
@@ -274,6 +276,11 @@ inline void ApplyStuntJumpCameraOwner(NSUserDefaults* d) {
 inline void ApplyTurnIndicatorsOwner(NSUserDefaults* d) {
   if ([d boolForKey:kTurnIndicatorsInGameKey]) setenv("GTAIV_TURN_INDICATORS_OWNER", "menu", 1);
   else unsetenv("GTAIV_TURN_INDICATORS_OWNER");
+}
+
+inline void ApplyBulletTracersOwner(NSUserDefaults* d) {
+  if ([d boolForKey:kBulletTracersInGameKey]) setenv("GTAIV_BULLET_TRACERS_OWNER", "menu", 1);
+  else unsetenv("GTAIV_BULLET_TRACERS_OWNER");
 }
 
 inline void ApplySniperOwners(NSUserDefaults* d) {

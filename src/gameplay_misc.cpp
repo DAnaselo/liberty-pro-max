@@ -78,13 +78,14 @@ bool GlassShardColours() {
 void hook_00AB79A5(Ctx& c) { Push(c, GlassShardColours() ? 0x00D78D08 : 0x00DB95B8); }
 void hook_00AB79AE(Ctx& c) { Push(c, GlassShardColours() ? 0x00D78D18 : 0x00DB95C8); }
 
+bool GtaivBulletTracers();  // display_menu.cpp
+
 // CWeapon::DoWeaponFireFx: a tracer is drawn when the weapon's tracer
 // chance ([esp+1C]) is not below a random number (fld; fcomip st, st(1);
 // fstp st(0); jb skip). The compare and both pops done here; with the
 // option the jump is never taken. The random number is still drawn, as
 // in the game.
 void hook_009D22B2(Ctx& c) {
-  static const bool on = OptionOn("GTAIV_BULLET_TRACERS", false);
   const auto r = x87::CompareStEFlags(c.fpu, 1, false);
   x87::Pop(c.fpu);  // fcomip
   x87::StoreSt(c.fpu, 0);  // fstp st(0)
@@ -93,7 +94,7 @@ void hook_009D22B2(Ctx& c) {
   UnpackEFlags(f, c.eflags);
   f.zf = r.zf;
   f.pf = r.pf;
-  f.cf = on ? false : r.cf;
+  f.cf = !GtaivBulletTracers() && r.cf;
   f.of = f.sf = f.af = false;
   c.eflags = PackEFlags(f);
 }

@@ -516,6 +516,27 @@ void TestTurnIndicatorsOwnership() {
   [d removeVolatileDomainForName:NSArgumentDomain];
 }
 
+void TestBulletTracersOwnership() {
+  NSUserDefaults* d = [[NSUserDefaults alloc] initWithSuiteName:@"launcher_options_test.bullet_traces"];
+  EXPECT(ControlsToggleSelection(d, kBulletTracersKey, kBulletTracersInGameKey) == 0);
+  [d setVolatileDomain:@{kBulletTracersKey:@YES, kBulletTracersInGameKey:@YES,
+                        @"TBoGTTracerFx":@NO} forName:NSArgumentDomain];
+  EXPECT(ControlsToggleSelection(d, kBulletTracersKey, kBulletTracersInGameKey) == 2);
+  ApplyOptions(d);
+  ApplyBulletTracersOwner(d);
+  EXPECT(std::string(std::getenv("GTAIV_BULLET_TRACERS") ?: "") == "1");
+  EXPECT(std::string(std::getenv("GTAIV_BULLET_TRACERS_OWNER") ?: "") == "menu");
+  EXPECT(std::string(std::getenv("GTAIV_TBOGT_TRACER_FX") ?: "") == "0");
+  [d setVolatileDomain:@{kBulletTracersKey:@NO, @"TBoGTTracerFx":@YES} forName:NSArgumentDomain];
+  EXPECT(ControlsToggleSelection(d, kBulletTracersKey, kBulletTracersInGameKey) == 0);
+  ApplyOptions(d);
+  ApplyBulletTracersOwner(d);
+  EXPECT(std::string(std::getenv("GTAIV_BULLET_TRACERS") ?: "") == "0");
+  EXPECT(std::getenv("GTAIV_BULLET_TRACERS_OWNER") == nullptr);
+  EXPECT(std::string(std::getenv("GTAIV_TBOGT_TRACER_FX") ?: "") == "1");
+  [d removeVolatileDomainForName:NSArgumentDomain];
+}
+
 void TestSniperOwnership() {
   NSUserDefaults* d = [[NSUserDefaults alloc] initWithSuiteName:@"launcher_options_test.sniper"];
   RegisterDefaults(d);
@@ -625,6 +646,7 @@ int main() {
     TestAutoClimbLaddersOwnership();
     TestSniperOwnership();
     TestTurnIndicatorsOwnership();
+    TestBulletTracersOwnership();
     TestCameraShakeOwnership();
     TestActionCameraOwnership();
     TestStuntJumpCameraOwnership();
