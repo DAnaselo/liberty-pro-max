@@ -87,6 +87,7 @@ void Launch(NSString* folder, NSUserDefaults* d, const Args& args) {
   ApplyLauncherLanguage(d);
   ApplySkipIntroOwner(d);
   ApplySkipMenuOwner(d);
+  ApplyFocusPauseOwner(d);
   ApplyFrameLimitOwner(d);
   ApplyBloomOwner(d);
   ApplyScreenFilter(d);
@@ -439,6 +440,7 @@ static NSString* AchievementGameTitle(gtaiv::achievements::Game game) {
 @property(strong) NSButton* hud;
 @property(strong) NSPopUpButton* skipIntro;
 @property(strong) NSPopUpButton* continueSave;
+@property(strong) NSPopUpButton* runInBackground;
 @property(strong) NSButton* overNotch;
 @property(strong) NSButton* mods;
 @property(strong) NSTextField* modsNote;
@@ -687,6 +689,12 @@ constexpr CGFloat kWindowWidth = 760, kNoteWidth = 520;
     NSButton* b = [NSButton checkboxWithTitle:f.title target:nil action:nil];
     b.state = [d boolForKey:f.key] ? NSControlStateValueOn : NSControlStateValueOff;
     [self.fixes addObject:b];
+    if ([f.key isEqual:kRunInBackgroundKey]) {
+      self.runInBackground = [self popup:@[@"Off", @"On", @"Use in-game setting (Game)"]
+                                 selected:ControlsToggleSelection(d, kRunInBackgroundKey, kRunInBackgroundInGameKey)];
+      [rows addObject:@[[self label:@"Keep running in background:"], self.runInBackground]];
+      continue;
+    }
     if ([f.key isEqual:kCenteredCarCameraKey] || [f.key isEqual:kCenteredFootCameraKey]) {
       const bool car = [f.key isEqual:kCenteredCarCameraKey];
       NSString* control = car ? kCenteredCarCameraInGameKey : kCenteredFootCameraInGameKey;
@@ -991,7 +999,8 @@ constexpr CGFloat kWindowWidth = 760, kNoteWidth = 520;
         ![kFixes[i].key isEqual:kAutoClimbLaddersKey] && ![kFixes[i].key isEqual:kScopedMovementKey] &&
         ![kFixes[i].key isEqual:kExtendedSniperKey] && ![kFixes[i].key isEqual:kCameraShakeKey] &&
         ![kFixes[i].key isEqual:kActionCameraKey] && ![kFixes[i].key isEqual:kStuntJumpCameraKey] &&
-        ![kFixes[i].key isEqual:kTurnIndicatorsKey] && ![kFixes[i].key isEqual:kBulletTracersKey])
+        ![kFixes[i].key isEqual:kTurnIndicatorsKey] && ![kFixes[i].key isEqual:kBulletTracersKey] &&
+        ![kFixes[i].key isEqual:kRunInBackgroundKey])
       Store(d, kFixes[i].key, @(self.fixes[i].state == NSControlStateValueOn));
   const auto storeToggle = [d](NSPopUpButton* toggle, NSString* key, NSString* in_game_key) {
     const NSInteger selection = toggle.indexOfSelectedItem;
@@ -1009,6 +1018,7 @@ constexpr CGFloat kWindowWidth = 760, kNoteWidth = 520;
   storeToggle(self.stuntJumpCamera, kStuntJumpCameraKey, kStuntJumpCameraInGameKey);
   storeToggle(self.turnIndicators, kTurnIndicatorsKey, kTurnIndicatorsInGameKey);
   storeToggle(self.bulletTracers, kBulletTracersKey, kBulletTracersInGameKey);
+  storeToggle(self.runInBackground, kRunInBackgroundKey, kRunInBackgroundInGameKey);
   const NSInteger bloom = self.bloom.indexOfSelectedItem;
   Store(d, kBloomInGameKey, @(bloom == 2));
   if (bloom < 2) Store(d, kBloomKey, @(bloom == 1));

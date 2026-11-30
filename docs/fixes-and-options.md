@@ -14,6 +14,8 @@ pause **Game** menus. A choice made in the game takes effect on the next launch.
 **Skip Menu** uses the same ownership choices for continuing from the last save.
 Hold Shift through startup to keep the menu for that launch. With episodes enabled
 and no save, the episode chooser still opens.
+The Mac Advanced tab can delegate **Focus Loss** to the in-game **Game** menu.
+On pauses the simulation when the game window is minimized.
 **Extras**: this port's own additions, the episodes, turn indicators, pad
 icons, the DualSense's triggers and light bar, phone cheats and full damage,
 each off until you turn it on, and the episodes' radio songs kept to their

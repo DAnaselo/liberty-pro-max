@@ -583,6 +583,29 @@ void TestSkipMenuOwnership() {
   [d removeVolatileDomainForName:NSArgumentDomain];
 }
 
+void TestFocusPauseOwnership() {
+  NSUserDefaults* d = [[NSUserDefaults alloc] initWithSuiteName:@"launcher_options_test.focus_pause"];
+  RegisterDefaults(d);
+  EXPECT(ControlsToggleSelection(d, kRunInBackgroundKey, kRunInBackgroundInGameKey) == 0);
+  ApplyOptions(d);
+  ApplyFocusPauseOwner(d);
+  EXPECT(std::string(std::getenv("GTAIV_RUN_IN_BACKGROUND") ?: "") == "0");
+  EXPECT(std::getenv("GTAIV_RUN_IN_BACKGROUND_OWNER") == nullptr);
+  [d setVolatileDomain:@{kRunInBackgroundKey:@YES, kRunInBackgroundInGameKey:@YES} forName:NSArgumentDomain];
+  EXPECT(ControlsToggleSelection(d, kRunInBackgroundKey, kRunInBackgroundInGameKey) == 2);
+  ApplyOptions(d);
+  ApplyFocusPauseOwner(d);
+  EXPECT(std::string(std::getenv("GTAIV_RUN_IN_BACKGROUND") ?: "") == "1");
+  EXPECT(std::string(std::getenv("GTAIV_RUN_IN_BACKGROUND_OWNER") ?: "") == "menu");
+  [d setVolatileDomain:@{kRunInBackgroundKey:@YES} forName:NSArgumentDomain];
+  EXPECT(ControlsToggleSelection(d, kRunInBackgroundKey, kRunInBackgroundInGameKey) == 1);
+  ApplyOptions(d);
+  ApplyFocusPauseOwner(d);
+  EXPECT(std::string(std::getenv("GTAIV_RUN_IN_BACKGROUND") ?: "") == "1");
+  EXPECT(std::getenv("GTAIV_RUN_IN_BACKGROUND_OWNER") == nullptr);
+  [d removeVolatileDomainForName:NSArgumentDomain];
+}
+
 void TestSniperOwnership() {
   NSUserDefaults* d = [[NSUserDefaults alloc] initWithSuiteName:@"launcher_options_test.sniper"];
   RegisterDefaults(d);
@@ -695,6 +718,7 @@ int main() {
     TestBulletTracersOwnership();
     TestSkipIntroOwnership();
     TestSkipMenuOwnership();
+    TestFocusPauseOwnership();
     TestCameraShakeOwnership();
     TestActionCameraOwnership();
     TestStuntJumpCameraOwnership();
