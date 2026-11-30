@@ -19,11 +19,13 @@
 #include <cstring>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <optional>
 
 #include "hook_util.h"
 #include "option.h"
+#include "runtime/hle/d3d9_impl.h"
 #include "runtime/lifted.h"
 #include "runtime/runtime.h"
 
@@ -300,6 +302,70 @@ void f_007F2630(Ctx& c) {
     CallGuest(c, 0x00475920, {});
   }
   c.esp += 32;
+}
+
+namespace {
+
+// The map's fade runs in the render queue, after the world reaches the
+// back buffer. Blur that image before the map tiles and text are drawn.
+void BlurMapBackground() {
+  // grcDevice keeps the underlying IDirect3DDevice9 here when 0x00406A01
+  // installs its wrapper at 0x01745630.
+  constexpr gaddr kD3dDevice = 0x010AAAE4;
+  auto* device = com::As<d3d9::Device>(Rd32(kD3dDevice));
+  if (!device || !device->gfx || !device->backbuffer ||
+      device->render_targets[0].obj != device->backbuffer.get()) return;
+  auto& renderer = *device->gfx;
+  const int w = int(device->pp.BackBufferWidth), h = int(device->pp.BackBufferHeight);
+  if (w < 8 || h < 8) return;
+
+  // Three successive half-size copies average nearby pixels before the
+  // final upscale. Keep the small targets on the device across frames.
+  constexpr int kLevels = 3;
+  struct BlurTargets {
+    const gfx::Device* owner = nullptr;
+    int width = 0, height = 0;
+    std::array<gfx::TextureId, kLevels> textures{};
+  };
+  static BlurTargets targets;
+  if (targets.owner != &renderer || targets.width != w || targets.height != h) {
+    if (targets.owner == &renderer) {
+      for (auto texture : targets.textures)
+        if (texture) renderer.DestroyTexture(texture);
+    }
+    targets = {&renderer, w, h};
+    for (int i = 0; i < kLevels; ++i)
+      targets.textures[i] = renderer.CreateTexture(w >> (i + 1), h >> (i + 1), 1, gfx::Format::A8R8G8B8, true);
+  }
+  if (std::ranges::find(targets.textures, 0) != targets.textures.end()) return;
+
+  const gfx::Rect screen{0, 0, w, h};
+  gfx::Rect source = screen;
+  gfx::ColorTarget input{};
+  for (int i = 0; i < kLevels; ++i) {
+    const gfx::ColorTarget output{targets.textures[i]};
+    const gfx::Rect rect{0, 0, w >> (i + 1), h >> (i + 1)};
+    renderer.StretchRect(input, source, output, rect, true);
+    input = output;
+    source = rect;
+  }
+  renderer.StretchRect(input, source, {}, screen, true);
+}
+
+}  // namespace
+
+// GTA IV 1.0.8.0 draws a fullscreen black quad before the pause Map tiles.
+// Retain part of its fade so the roads and markers stay legible over the scene.
+void hook_007BED5C(Ctx& c) {
+  constexpr gaddr kPauseMenu = 0x010FC63F;
+  constexpr gaddr kPauseTab = 0x010FBF24;
+  constexpr gaddr kModalDialog = 0x010FC3A0;
+  uint32_t alpha = c.ebx & 0xFF;
+  if (Rd8(kPauseMenu) && Rd32(kPauseTab) == 3 && !Rd8(kModalDialog) && GtaivTransparentMapEnabled()) {
+    BlurMapBackground();
+    alpha = alpha * 144 / 255;
+  }
+  c.edx = alpha;  // movzx edx, bl
 }
 
 // The in-game computer (FusionFix's widescreen web pages, by its idea).

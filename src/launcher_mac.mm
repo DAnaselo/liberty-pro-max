@@ -90,6 +90,7 @@ void Launch(NSString* folder, NSUserDefaults* d, const Args& args) {
   ApplyFocusPauseOwner(d);
   ApplyLetterbox(d);
   ApplyPillarboxOwner(d);
+  ApplyTransparentMapOwner(d);
   ApplyFrameLimitOwner(d);
   ApplyBloomOwner(d);
   ApplyScreenFilter(d);
@@ -445,6 +446,7 @@ static NSString* AchievementGameTitle(gtaiv::achievements::Game game) {
 @property(strong) NSPopUpButton* runInBackground;
 @property(strong) NSPopUpButton* letterbox;
 @property(strong) NSPopUpButton* pillarbox;
+@property(strong) NSPopUpButton* transparentMap;
 @property(strong) NSButton* overNotch;
 @property(strong) NSButton* mods;
 @property(strong) NSTextField* modsNote;
@@ -696,6 +698,12 @@ constexpr CGFloat kWindowWidth = 760, kNoteWidth = 520;
     NSButton* b = [NSButton checkboxWithTitle:f.title target:nil action:nil];
     b.state = [d boolForKey:f.key] ? NSControlStateValueOn : NSControlStateValueOff;
     [self.fixes addObject:b];
+    if ([f.key isEqual:kTransparentMapKey]) {
+      self.transparentMap = [self popup:@[@"Off", @"On", @"Use in-game setting (Game)"]
+                              selected:ControlsToggleSelection(d, kTransparentMapKey, kTransparentMapInGameKey)];
+      [rows addObject:@[[self label:@"Transparent Map Menu:"], self.transparentMap]];
+      continue;
+    }
     if ([f.key isEqual:kPillarboxKey]) {
       self.pillarbox = [self popup:@[@"Off (cutscenes)", @"On (cutscenes)", @"Use in-game setting (Game)"]
                          selected:ControlsToggleSelection(d, kPillarboxKey, kPillarboxInGameKey)];
@@ -1013,7 +1021,8 @@ constexpr CGFloat kWindowWidth = 760, kNoteWidth = 520;
         ![kFixes[i].key isEqual:kExtendedSniperKey] && ![kFixes[i].key isEqual:kCameraShakeKey] &&
         ![kFixes[i].key isEqual:kActionCameraKey] && ![kFixes[i].key isEqual:kStuntJumpCameraKey] &&
         ![kFixes[i].key isEqual:kTurnIndicatorsKey] && ![kFixes[i].key isEqual:kBulletTracersKey] &&
-        ![kFixes[i].key isEqual:kRunInBackgroundKey] && ![kFixes[i].key isEqual:kPillarboxKey])
+        ![kFixes[i].key isEqual:kRunInBackgroundKey] && ![kFixes[i].key isEqual:kPillarboxKey] &&
+        ![kFixes[i].key isEqual:kTransparentMapKey])
       Store(d, kFixes[i].key, @(self.fixes[i].state == NSControlStateValueOn));
   const auto storeToggle = [d](NSPopUpButton* toggle, NSString* key, NSString* in_game_key) {
     const NSInteger selection = toggle.indexOfSelectedItem;
@@ -1034,6 +1043,7 @@ constexpr CGFloat kWindowWidth = 760, kNoteWidth = 520;
   storeToggle(self.runInBackground, kRunInBackgroundKey, kRunInBackgroundInGameKey);
   Store(d, kLetterboxKey, @(self.letterbox.indexOfSelectedItem));
   storeToggle(self.pillarbox, kPillarboxKey, kPillarboxInGameKey);
+  storeToggle(self.transparentMap, kTransparentMapKey, kTransparentMapInGameKey);
   const NSInteger bloom = self.bloom.indexOfSelectedItem;
   Store(d, kBloomInGameKey, @(bloom == 2));
   if (bloom < 2) Store(d, kBloomKey, @(bloom == 1));

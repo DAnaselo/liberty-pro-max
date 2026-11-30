@@ -16,6 +16,7 @@ enum class CutsceneLetterbox { Stock, Off, On };
 CutsceneLetterbox GtaivCutsceneLetterbox();  // display_menu.cpp
 bool GtaivPillarboxEnabled();
 bool GtaivPillarboxMenuOwned();
+bool GtaivTransparentMapEnabled();
 
 // The episodes' option, GTAIV_EPISODES, with its fallback: the one reader
 // (src/episodes.cpp).

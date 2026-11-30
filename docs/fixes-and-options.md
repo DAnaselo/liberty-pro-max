@@ -23,6 +23,9 @@ menus control of **Letterbox**, with a separate saved choice.
 **Pillarbox** in Mac Advanced keeps the existing cutscene switch. **Use
 in-game setting** gives the title and pause **Game** menus control of the
 side borders in both cutscenes and loading screens. Loading art stays centred.
+**Transparent Map Menu** is Off by default. Mac Advanced can delegate it to
+**Transparent Map** in the title and pause **Game** menus. On shows the blurred
+paused scene behind the map.
 **Extras**: this port's own additions, the episodes, turn indicators, pad
 icons, the DualSense's triggers and light bar, phone cheats and full damage,
 each off until you turn it on, and the episodes' radio songs kept to their
@@ -114,7 +117,7 @@ Audio in Control Center) and have no switch for it.
 <summary>All fixes and options</summary>
 
 <!-- fixes:begin -->
-110 switches in the launcher (Advanced and Extras tabs; the iPad and iPhone have them on their settings screen, and Apple TV has Fixes and Extras tabs). Each one is also an environment variable, `GTAIV_` and the name in capitals in `src/launcher_options.h`. The shader choices there, motion blur among them, are not listed: no launcher shows them, as the extended shaders they belong to are not finished. The launcher sets them to their defaults too; another value takes effect only in a game started without it (see If something goes wrong).
+111 switches in the launcher (Advanced and Extras tabs; the iPad and iPhone have them on their settings screen, and Apple TV has Fixes and Extras tabs). Each one is also an environment variable, `GTAIV_` and the name in capitals in `src/launcher_options.h`. The shader choices there, motion blur among them, are not listed: no launcher shows them, as the extended shaders they belong to are not finished. The launcher sets them to their defaults too; another value takes effect only in a game started without it (see If something goes wrong).
 
 #### High frame rates
 
@@ -163,6 +166,7 @@ The game was made for 30 fps; these keep it right at any frame rate.
 | Option | Default |
 |---|---|
 | Pause menu map fits wide screens | on |
+| Draw the paused scene behind the map | off |
 | Cutscenes framed 16:9 with side bars on wide screens | on |
 | In-game internet and police computer fit wide screens | on |
 | Mouse cursor scaled to the screen | on |
