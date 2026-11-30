@@ -118,6 +118,9 @@ constexpr DisplaySpec kPillarbox{0xBA, "PREF_PILLARBOX", "Pillarbox", "pillarbox
 constexpr DisplaySpec kTransparentMap{0xBB, "PREF_TRANSPARENTMAPMENU", "Transparent Map", "transparent-map",
                                        "GTAIV_TRANSPARENT_MAP_OWNER", kToggleChoices, false, "Game menu"};
 
+constexpr DisplaySpec kFpsCounter{0xBC, "PREF_FPSCOUNTER", "FPS Counter", "fps-counter",
+                                  "GTAIV_FPS_COUNTER_OWNER", kToggleChoices, false, "Game menu"};
+
 double g_custom_frame_rate = 0;
 
 bool MenuOwns(const DisplaySpec& spec) {
@@ -316,6 +319,11 @@ DisplaySetting& TransparentMap() {
   return setting;
 }
 
+DisplaySetting& FpsCounter() {
+  static DisplaySetting setting{kFpsCounter, OptionOn("GTAIV_FPS_COUNTER", false)};
+  return setting;
+}
+
 float LauncherFov() {
   static const float degrees = [] {
     const char* text = std::getenv("GTAIV_FOV");
@@ -358,6 +366,7 @@ DisplaySetting* CustomSetting(uint32_t id) {
   if (id == kLetterbox.id) return &Letterbox();
   if (id == kPillarbox.id) return &Pillarbox();
   if (id == kTransparentMap.id) return &TransparentMap();
+  if (id == kFpsCounter.id) return &FpsCounter();
   return nullptr;
 }
 
@@ -486,6 +495,34 @@ bool GtaivPillarboxEnabled() { return Pillarbox().Value() != 0; }
 bool GtaivPillarboxMenuOwned() { return Pillarbox().menu_owned; }
 bool GtaivTransparentMapEnabled() { return TransparentMap().Value() != 0; }
 
+bool GtaivFpsCounterVisible() {
+  const DisplaySetting& setting = FpsCounter();
+  if (setting.Value()) return true;
+  if (!setting.menu_owned || Rd32(0x00F2DFC8) != 1 || Rd8(0x010FC3A0)) return false;
+  constexpr gaddr kMenuTab = 0x010FBF24;
+  const uint32_t tab = Rd32(kMenuTab);
+  // SCR_DISPLAY, SCR_TDISPLAY, and the graphics calibration page.
+  if (tab == 8 || tab == 61 || tab == 49) return true;
+
+  // CMenu's selected row (FUN_008647B0) and the frontend's rows
+  // (FUN_007C9970). Read the row's preference ID, since other options or
+  // episode layouts can change its index.
+  constexpr gaddr kMenuId = 0x010FBBBC;
+  constexpr gaddr kMenuObjects = 0x011D8A94;
+  constexpr gaddr kMenuObjectActive = 0x011D8A90;
+  constexpr gaddr kMenuRows = 0x018F1B88;
+  if (tab != 0 && tab != 63) return false;  // SCR_GAME and SCR_TGAME
+  const uint32_t menu = Rd32(kMenuId);
+  if (menu >= 32 || !Rd8(kMenuObjectActive + menu)) return false;
+  const uint32_t object = Rd32(kMenuObjects + 4 * menu);
+  const gaddr menu_rows = kMenuRows + 24 * tab;
+  const uint32_t rows = Rd32(menu_rows);
+  if (!object || !rows) return false;
+  const uint32_t selected = Rd32(object + 0x361C);
+  const uint32_t count = Rd16(menu_rows + 4);
+  return selected < count && Rd16(rows + 22 * selected + 0x12) == kFpsCounter.id;
+}
+
 float GtaivExtraFieldOfView() {
   static const bool menu_owned = MenuOwns(kFieldOfView);
   return menu_owned ? FieldOfView().Value() * kFovStep : LauncherFov();
@@ -532,7 +569,7 @@ std::string DisplayMenuRedirect(const std::string& guest_path, const std::string
       !ActionCamera().menu_owned && !StuntJumpCamera().menu_owned && !TurnIndicators().menu_owned &&
       !BulletTracers().menu_owned && !SkipIntro().menu_owned && !SkipMenu().menu_owned &&
       !FocusPause().menu_owned && !Letterbox().menu_owned && !Pillarbox().menu_owned &&
-      !TransparentMap().menu_owned)
+      !TransparentMap().menu_owned && !FpsCounter().menu_owned)
     return {};
   // Resolve the real source through the normal install/overlay logic. The
   // nested redirect must not enter this function again.
@@ -567,6 +604,7 @@ std::string DisplayMenuRedirect(const std::string& guest_path, const std::string
   const bool letterbox = Letterbox().menu_owned && InsertGameToggle(xml, kLetterbox);
   const bool pillarbox = Pillarbox().menu_owned && InsertGameToggle(xml, kPillarbox);
   const bool transparent_map = TransparentMap().menu_owned && InsertGameToggle(xml, kTransparentMap);
+  const bool fps_counter = FpsCounter().menu_owned && InsertGameToggle(xml, kFpsCounter);
   const bool shake = CameraShake().menu_owned && InsertDisplayRows(xml, kCameraShake, "MENU_DISPLAY_ON_OFF");
   const bool action_camera = ActionCamera().menu_owned &&
                              InsertDisplayRows(xml, kActionCamera, "MENU_DISPLAY_ON_OFF");
@@ -579,7 +617,7 @@ std::string DisplayMenuRedirect(const std::string& guest_path, const std::string
                    InsertChoiceRows(xml, kFrameLimit, "SCR_ADVANCED", "SCR_TGRAPHICS", frame_labels);
   if (!bloom && !filter && !taxi && !wardrobe && !car && !foot && !run && !ladders &&
       !scoped && !sniper && !indicators && !traces && !skip_intro && !skip_menu && !focus_pause &&
-      !letterbox && !pillarbox && !transparent_map && !shake && !action_camera && !stunt_jump && !fov && !fps)
+      !letterbox && !pillarbox && !transparent_map && !fps_counter && !shake && !action_camera && !stunt_jump && !fov && !fps)
     return {};
 
   if (files.directory.empty()) {
@@ -625,7 +663,7 @@ void f_0049BD90(Ctx& c) {
                           &AutoClimbLadders(), &ScopedMovement(), &ExtendedSniper(), &CameraShake(),
                           &ActionCamera(), &StuntJumpCamera(), &TurnIndicators(), &BulletTracers(),
                           &SkipIntro(), &SkipMenu(), &FocusPause(), &Letterbox(), &Pillarbox(),
-                          &TransparentMap()}) {
+                          &TransparentMap(), &FpsCounter()}) {
       if (setting->menu_owned && strcasecmp(key, setting->spec.key) == 0) {
         c.eax = setting->spec.id;
         c.esp += 4;

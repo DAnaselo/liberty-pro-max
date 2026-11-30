@@ -278,6 +278,14 @@ inline void ApplyTransparentMapOwner(NSUserDefaults* d) {
   else unsetenv("GTAIV_TRANSPARENT_MAP_OWNER");
 }
 
+NSString* const kFpsCounterKey = @"FpsCounter";
+NSString* const kFpsCounterInGameKey = @"FpsCounterInGame";
+
+inline void ApplyFpsCounterOwner(NSUserDefaults* d) {
+  if ([d boolForKey:kFpsCounterInGameKey]) setenv("GTAIV_FPS_COUNTER_OWNER", "menu", 1);
+  else unsetenv("GTAIV_FPS_COUNTER_OWNER");
+}
+
 NSString* const kLetterboxKey = @"CutsceneLetterbox";
 
 inline NSInteger LetterboxSelection(NSUserDefaults* d) {
@@ -370,6 +378,8 @@ const Fix kFixes[] = {
     {@"DrawableLimit", "GTAIV_DRAWABLE_LIMIT", @"No crash in \"In the Crosshairs\" at long draw distance"},
     {@"SaveInVehicle", "GTAIV_SAVE_IN_VEHICLE", @"Saving from the phone works in vehicles"},
     {@"PauseMapAspect", "GTAIV_PAUSE_MAP_ASPECT", @"Pause menu map fits wide screens"},
+    {@"FpsCounter", "GTAIV_FPS_COUNTER", @"Episode-colored FPS counter", false},
+    {@"FpsCounterMemory", "GTAIV_FPS_COUNTER_MEMORY", @"Show memory usage with the FPS counter", false},
     {@"TransparentMap", "GTAIV_TRANSPARENT_MAP", @"Draw the paused scene behind the map", false},
     {@"CutscenePillars", "GTAIV_CUTSCENE_PILLARS", @"Cutscenes framed 16:9 with side bars on wide screens"},
     {@"WebPages", "GTAIV_WEB_PAGES", @"In-game internet and police computer fit wide screens"},
