@@ -255,10 +255,10 @@ both together to toggle the hazards.
 ## Always Show Bullet Traces on Mac
 
 In the launcher's **Advanced** tab, choose **Use in-game setting (Controls)**
-to add **Always Show Bullet Traces** to title and pause Controls. The game
-starts with the last launcher choice, Off by default, and saves changes
-made during play. The separate TBoGT tracer placement option remains
-available in Advanced.
+under **Always Show Bullet Traces** to add **Bullet Traces** to title and
+pause Controls. The game starts with the last launcher choice, Off by
+default, and saves changes made during play. The separate TBoGT tracer
+placement option remains available in Advanced.
 
 ## Sniper controls on Mac
 

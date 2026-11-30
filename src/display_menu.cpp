@@ -96,7 +96,7 @@ constexpr DisplaySpec kStuntJumpCamera{0xB3, "PREF_STUNTJUMPCAM", "Stunt Jump Ca
 constexpr DisplaySpec kTurnIndicators{0xB4, "PREF_TURNINDICATORS", "Turn Indicators", "turn-indicators",
                                       "GTAIV_TURN_INDICATORS_OWNER", kToggleChoices, false, "Controls menu"};
 
-constexpr DisplaySpec kBulletTracers{0xB5, "PREF_BULLETTRACES", "Always Show Bullet Traces", "bullet-traces",
+constexpr DisplaySpec kBulletTracers{0xB5, "PREF_BULLETTRACES", "Bullet Traces", "bullet-traces",
                                      "GTAIV_BULLET_TRACERS_OWNER", kToggleChoices, false, "Controls menu"};
 
 double g_custom_frame_rate = 0;
