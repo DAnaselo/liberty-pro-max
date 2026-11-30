@@ -624,6 +624,25 @@ void TestLetterboxOwnership() {
   [d removeVolatileDomainForName:NSArgumentDomain];
 }
 
+void TestPillarboxOwnership() {
+  NSUserDefaults* d = [[NSUserDefaults alloc] initWithSuiteName:@"launcher_options_test.pillarbox"];
+  RegisterDefaults(d);
+  EXPECT(ControlsToggleSelection(d, kPillarboxKey, kPillarboxInGameKey) == 1);
+  [d setVolatileDomain:@{kPillarboxKey:@NO, kPillarboxInGameKey:@YES} forName:NSArgumentDomain];
+  EXPECT(ControlsToggleSelection(d, kPillarboxKey, kPillarboxInGameKey) == 2);
+  ApplyOptions(d);
+  ApplyPillarboxOwner(d);
+  const char* seed = std::getenv("GTAIV_CUTSCENE_PILLARS");
+  EXPECT(seed && std::strcmp(seed, "0") == 0);
+  const char* owner = std::getenv("GTAIV_CUTSCENE_PILLARS_OWNER");
+  EXPECT(owner && std::strcmp(owner, "menu") == 0);
+  [d setVolatileDomain:@{kPillarboxKey:@NO} forName:NSArgumentDomain];
+  EXPECT(ControlsToggleSelection(d, kPillarboxKey, kPillarboxInGameKey) == 0);
+  ApplyPillarboxOwner(d);
+  EXPECT(std::getenv("GTAIV_CUTSCENE_PILLARS_OWNER") == nullptr);
+  [d removeVolatileDomainForName:NSArgumentDomain];
+}
+
 void TestSniperOwnership() {
   NSUserDefaults* d = [[NSUserDefaults alloc] initWithSuiteName:@"launcher_options_test.sniper"];
   RegisterDefaults(d);
@@ -738,6 +757,7 @@ int main() {
     TestSkipMenuOwnership();
     TestFocusPauseOwnership();
     TestLetterboxOwnership();
+    TestPillarboxOwnership();
     TestCameraShakeOwnership();
     TestActionCameraOwnership();
     TestStuntJumpCameraOwnership();

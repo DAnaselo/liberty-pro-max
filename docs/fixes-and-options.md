@@ -20,6 +20,9 @@ On pauses the simulation when the game window is minimized.
 cutscenes at 16:9 on narrower displays, and **Off** removes their top and
 bottom borders. **Use in-game setting** gives the title and pause **Game**
 menus control of **Letterbox**, with a separate saved choice.
+**Pillarbox** in Mac Advanced keeps the existing cutscene switch. **Use
+in-game setting** gives the title and pause **Game** menus control of the
+side borders in both cutscenes and loading screens. Loading art stays centred.
 **Extras**: this port's own additions, the episodes, turn indicators, pad
 icons, the DualSense's triggers and light bar, phone cheats and full damage,
 each off until you turn it on, and the episodes' radio songs kept to their

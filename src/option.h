@@ -14,6 +14,8 @@ inline bool OptionOn(const char* name, bool def) {
 namespace recomp::gen {
 enum class CutsceneLetterbox { Stock, Off, On };
 CutsceneLetterbox GtaivCutsceneLetterbox();  // display_menu.cpp
+bool GtaivPillarboxEnabled();
+bool GtaivPillarboxMenuOwned();
 
 // The episodes' option, GTAIV_EPISODES, with its fallback: the one reader
 // (src/episodes.cpp).

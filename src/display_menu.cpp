@@ -112,6 +112,9 @@ constexpr DisplaySpec kFocusPause{0xB8, "PREF_BLOCKONLOSTFOCUS", "Focus Loss", "
 constexpr DisplaySpec kLetterbox{0xB9, "PREF_LETTERBOX", "Letterbox", "cutscene-letterbox",
                                  "GTAIV_CUTSCENE_LETTERBOX_OWNER", kToggleChoices, false, "Game menu"};
 
+constexpr DisplaySpec kPillarbox{0xBA, "PREF_PILLARBOX", "Pillarbox", "pillarbox",
+                                  "GTAIV_CUTSCENE_PILLARS_OWNER", kToggleChoices, false, "Game menu"};
+
 double g_custom_frame_rate = 0;
 
 bool MenuOwns(const DisplaySpec& spec) {
@@ -300,6 +303,11 @@ DisplaySetting& Letterbox() {
   return setting;
 }
 
+DisplaySetting& Pillarbox() {
+  static DisplaySetting setting{kPillarbox, OptionOn("GTAIV_CUTSCENE_PILLARS", true)};
+  return setting;
+}
+
 float LauncherFov() {
   static const float degrees = [] {
     const char* text = std::getenv("GTAIV_FOV");
@@ -340,6 +348,7 @@ DisplaySetting* CustomSetting(uint32_t id) {
   if (id == kSkipMenu.id) return &SkipMenu();
   if (id == kFocusPause.id) return &FocusPause();
   if (id == kLetterbox.id) return &Letterbox();
+  if (id == kPillarbox.id) return &Pillarbox();
   return nullptr;
 }
 
@@ -464,6 +473,9 @@ CutsceneLetterbox GtaivCutsceneLetterbox() {
   return launcher;
 }
 
+bool GtaivPillarboxEnabled() { return Pillarbox().Value() != 0; }
+bool GtaivPillarboxMenuOwned() { return Pillarbox().menu_owned; }
+
 float GtaivExtraFieldOfView() {
   static const bool menu_owned = MenuOwns(kFieldOfView);
   return menu_owned ? FieldOfView().Value() * kFovStep : LauncherFov();
@@ -509,7 +521,7 @@ std::string DisplayMenuRedirect(const std::string& guest_path, const std::string
       !ScopedMovement().menu_owned && !ExtendedSniper().menu_owned && !CameraShake().menu_owned &&
       !ActionCamera().menu_owned && !StuntJumpCamera().menu_owned && !TurnIndicators().menu_owned &&
       !BulletTracers().menu_owned && !SkipIntro().menu_owned && !SkipMenu().menu_owned &&
-      !FocusPause().menu_owned && !Letterbox().menu_owned)
+      !FocusPause().menu_owned && !Letterbox().menu_owned && !Pillarbox().menu_owned)
     return {};
   // Resolve the real source through the normal install/overlay logic. The
   // nested redirect must not enter this function again.
@@ -542,6 +554,7 @@ std::string DisplayMenuRedirect(const std::string& guest_path, const std::string
   const bool skip_menu = SkipMenu().menu_owned && InsertGameToggle(xml, kSkipMenu);
   const bool focus_pause = FocusPause().menu_owned && InsertGameToggle(xml, kFocusPause);
   const bool letterbox = Letterbox().menu_owned && InsertGameToggle(xml, kLetterbox);
+  const bool pillarbox = Pillarbox().menu_owned && InsertGameToggle(xml, kPillarbox);
   const bool shake = CameraShake().menu_owned && InsertDisplayRows(xml, kCameraShake, "MENU_DISPLAY_ON_OFF");
   const bool action_camera = ActionCamera().menu_owned &&
                              InsertDisplayRows(xml, kActionCamera, "MENU_DISPLAY_ON_OFF");
@@ -554,7 +567,7 @@ std::string DisplayMenuRedirect(const std::string& guest_path, const std::string
                    InsertChoiceRows(xml, kFrameLimit, "SCR_ADVANCED", "SCR_TGRAPHICS", frame_labels);
   if (!bloom && !filter && !taxi && !wardrobe && !car && !foot && !run && !ladders &&
       !scoped && !sniper && !indicators && !traces && !skip_intro && !skip_menu && !focus_pause &&
-      !letterbox && !shake && !action_camera && !stunt_jump && !fov && !fps)
+      !letterbox && !pillarbox && !shake && !action_camera && !stunt_jump && !fov && !fps)
     return {};
 
   if (files.directory.empty()) {
@@ -599,7 +612,7 @@ void f_0049BD90(Ctx& c) {
                           &FrameLimit(), &CarCamera(), &FootCamera(), &FieldOfView(), &AlwaysRun(),
                           &AutoClimbLadders(), &ScopedMovement(), &ExtendedSniper(), &CameraShake(),
                           &ActionCamera(), &StuntJumpCamera(), &TurnIndicators(), &BulletTracers(),
-                          &SkipIntro(), &SkipMenu(), &FocusPause(), &Letterbox()}) {
+                          &SkipIntro(), &SkipMenu(), &FocusPause(), &Letterbox(), &Pillarbox()}) {
       if (setting->menu_owned && strcasecmp(key, setting->spec.key) == 0) {
         c.eax = setting->spec.id;
         c.esp += 4;

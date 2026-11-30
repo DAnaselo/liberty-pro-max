@@ -93,6 +93,20 @@ bool PauseMapAspect() {
 // const Color32*).
 constexpr uint32_t kSpriteDraw = 0x0085D780, kSpriteDrawRect = 0x0085DCB0;
 
+float CutsceneBorderProgress(bool loading = false) {
+  constexpr gaddr kGameClock = 0x010FCB6C;
+  static thread_local uint32_t first_frame, previous_frame;
+  static thread_local bool started = false;
+  const uint32_t now = Rd32(kGameClock);
+  if (loading) first_frame = now - 100;  // loading bars appear at full width
+  else if (!started || now - previous_frame > 500) first_frame = now;
+  previous_frame = now;
+  started = true;
+  // FusionFix starts at -5 and adds 2 per 30 Hz step. Use the game clock
+  // in milliseconds so the transition covers the same time at any frame rate.
+  return std::clamp(float(now - first_frame) * 0.06f - 5.0f, 0.0f, 1.0f);
+}
+
 // Black bars left and right of the centred 16:9 area.
 void DrawPillars(Ctx& c) {
   const float w = float(int32_t(Rd32(kActiveWidth))), h = float(int32_t(Rd32(kActiveHeight)));
@@ -126,7 +140,10 @@ void LoadingScreenSprite(Ctx& c) {
     std::memcpy(a, r, 16);
   }
   CallGuest(c, kSpriteDraw, {a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7], a[8], a[9], a[10]});
-  if (aspect > kDefaultAspect + 0.01f) DrawPillars(c);
+  const bool menu_owned = GtaivPillarboxMenuOwned();
+  if (wide && menu_owned) CutsceneBorderProgress(true);
+  const float min_aspect = kDefaultAspect + (menu_owned ? 0.0f : 0.01f);
+  if (aspect > min_aspect && (!menu_owned || GtaivPillarboxEnabled())) DrawPillars(c);
 }
 
 }  // namespace
@@ -221,24 +238,13 @@ namespace {
 constexpr gaddr kCutsceneFrame = 0x010FCC30;
 thread_local std::optional<uint32_t> g_camera_overlay_frame;
 
-float LetterboxProgress() {
-  constexpr gaddr kGameClock = 0x010FCB6C;
-  static thread_local uint32_t first_frame, previous_frame;
-  static thread_local bool started = false;
-  const uint32_t now = Rd32(kGameClock);
-  if (!started || now - previous_frame > 500) first_frame = now;
-  previous_frame = now;
-  started = true;
-  // FusionFix starts at -5 and adds 2 per 30 Hz step. Use the game clock
-  // in milliseconds so the transition covers the same time at any frame rate.
-  return std::clamp(float(now - first_frame) * 0.06f - 5.0f, 0.0f, 1.0f);
-}
 }  // namespace
 
 // The cutscene camera overlay tail call at 007F3BA4 enters 007F2890.
-// The overlay supplies its own framing, so skip the added top and bottom bars.
+// The overlay supplies its own framing, so skip the FusionFix borders.
 void f_007F2890(Ctx& c) {
-  if (GtaivCutsceneLetterbox() == CutsceneLetterbox::On) g_camera_overlay_frame = Rd32(kCutsceneFrame);
+  if (GtaivCutsceneLetterbox() == CutsceneLetterbox::On || GtaivPillarboxMenuOwned())
+    g_camera_overlay_frame = Rd32(kCutsceneFrame);
   f_007F2890_lifted(c);
 }
 
@@ -249,21 +255,24 @@ void f_007F2630(Ctx& c) {
   if (letterbox == CutsceneLetterbox::Stock) f_007F2630_lifted(c);
   else c.esp += 4;  // the replacement returns without running the stock bars
 
-  static const bool pillars = OptionOn("GTAIV_CUTSCENE_PILLARS", true);
-  if ((!pillars && letterbox != CutsceneLetterbox::On) || Rd8(0x011F8280 + 0x454)) return;
+  const bool menu_pillars = GtaivPillarboxMenuOwned();
+  const bool pillars = GtaivPillarboxEnabled();
+  if ((!pillars && !menu_pillars && letterbox != CutsceneLetterbox::On) || Rd8(0x011F8280 + 0x454)) return;
 
   hook::KeepRegs keep(c);
   const bool windowed = (CallGuest(c, 0x00407600, {}) & 0xFF) != 0;
   const float w = float(int32_t(Rd32(windowed ? 0x010A7510 : kActiveWidth)));
   const float h = float(int32_t(Rd32(windowed ? 0x010A7514 : kActiveHeight)));
   if (w <= 0 || h <= 0) return;
-  const float side = pillars ? (w - h * kDefaultAspect) / 2.0f : 0.0f;
+  const bool overlay = g_camera_overlay_frame == Rd32(kCutsceneFrame);
+  const float progress = menu_pillars || letterbox == CutsceneLetterbox::On ? CutsceneBorderProgress() : 1.0f;
+  const float aspect = ScreenAspect();
+  float side = 0.0f;
+  if (pillars && (!menu_pillars || (!overlay && aspect > kDefaultAspect)))
+    side = (w - h * kDefaultAspect) * 0.5f * (menu_pillars ? progress : 1.0f);
   float top = 0.0f;
-  if (letterbox == CutsceneLetterbox::On) {
-    const float progress = LetterboxProgress();
-    if (g_camera_overlay_frame != Rd32(kCutsceneFrame) && ScreenAspect() < kDefaultAspect)
-      top = (h - w / kDefaultAspect) * 0.5f * progress;
-  }
+  if (letterbox == CutsceneLetterbox::On && !overlay && aspect < kDefaultAspect)
+    top = (h - w / kDefaultAspect) * 0.5f * progress;
   const bool horizontal = top > 0.5f;
   if (!horizontal && side <= 0.5f) return;
 
