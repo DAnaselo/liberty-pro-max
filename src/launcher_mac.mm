@@ -99,6 +99,7 @@ void Launch(NSString* folder, NSUserDefaults* d, const Args& args) {
   ApplyActionCameraOwner(d);
   ApplyStuntJumpCameraOwner(d);
   ApplyTurnIndicatorsOwner(d);
+  ApplyBulletTracersOwner(d);
   // The newest saves from the player's iPad and Apple TV first.
   GtaivSyncSaves("before the game");
 
@@ -465,6 +466,7 @@ static NSString* AchievementGameTitle(gtaiv::achievements::Game game) {
 @property(strong) NSPopUpButton* actionCamera;
 @property(strong) NSPopUpButton* stuntJumpCamera;
 @property(strong) NSPopUpButton* turnIndicators;
+@property(strong) NSPopUpButton* bulletTracers;
 @property(strong) NSButton* fastLoading;
 @property(strong) NSButton* stunPunch;
 @property(strong) NSButton* executions;
@@ -743,6 +745,12 @@ constexpr CGFloat kWindowWidth = 760, kNoteWidth = 520;
       [rows addObject:@[[self label:@"Screen Filter:"], self.screenFilter]];
       continue;
     }
+    if ([f.key isEqual:kBulletTracersKey]) {
+      self.bulletTracers = [self popup:@[@"Off", @"On", @"Use in-game setting (Controls)"]
+                                selected:ControlsToggleSelection(d, kBulletTracersKey, kBulletTracersInGameKey)];
+      [rows addObject:@[[self label:@"Always Show Bullet Traces:"], self.bulletTracers]];
+      continue;
+    }
     if ([f.key isEqual:kTurnIndicatorsKey]) {
       self.turnIndicators = [self popup:@[@"Off", @"On", @"Use in-game setting (Controls)"]
                                  selected:ControlsToggleSelection(d, kTurnIndicatorsKey, kTurnIndicatorsInGameKey)];
@@ -979,7 +987,7 @@ constexpr CGFloat kWindowWidth = 760, kNoteWidth = 520;
         ![kFixes[i].key isEqual:kAutoClimbLaddersKey] && ![kFixes[i].key isEqual:kScopedMovementKey] &&
         ![kFixes[i].key isEqual:kExtendedSniperKey] && ![kFixes[i].key isEqual:kCameraShakeKey] &&
         ![kFixes[i].key isEqual:kActionCameraKey] && ![kFixes[i].key isEqual:kStuntJumpCameraKey] &&
-        ![kFixes[i].key isEqual:kTurnIndicatorsKey])
+        ![kFixes[i].key isEqual:kTurnIndicatorsKey] && ![kFixes[i].key isEqual:kBulletTracersKey])
       Store(d, kFixes[i].key, @(self.fixes[i].state == NSControlStateValueOn));
   const auto storeToggle = [d](NSPopUpButton* toggle, NSString* key, NSString* in_game_key) {
     const NSInteger selection = toggle.indexOfSelectedItem;
@@ -996,6 +1004,7 @@ constexpr CGFloat kWindowWidth = 760, kNoteWidth = 520;
   storeToggle(self.actionCamera, kActionCameraKey, kActionCameraInGameKey);
   storeToggle(self.stuntJumpCamera, kStuntJumpCameraKey, kStuntJumpCameraInGameKey);
   storeToggle(self.turnIndicators, kTurnIndicatorsKey, kTurnIndicatorsInGameKey);
+  storeToggle(self.bulletTracers, kBulletTracersKey, kBulletTracersInGameKey);
   const NSInteger bloom = self.bloom.indexOfSelectedItem;
   Store(d, kBloomInGameKey, @(bloom == 2));
   if (bloom < 2) Store(d, kBloomKey, @(bloom == 1));

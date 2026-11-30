@@ -96,6 +96,9 @@ constexpr DisplaySpec kStuntJumpCamera{0xB3, "PREF_STUNTJUMPCAM", "Stunt Jump Ca
 constexpr DisplaySpec kTurnIndicators{0xB4, "PREF_TURNINDICATORS", "Turn Indicators", "turn-indicators",
                                       "GTAIV_TURN_INDICATORS_OWNER", kToggleChoices, false, "Controls menu"};
 
+constexpr DisplaySpec kBulletTracers{0xB5, "PREF_BULLETTRACES", "Always Show Bullet Traces", "bullet-traces",
+                                     "GTAIV_BULLET_TRACERS_OWNER", kToggleChoices, false, "Controls menu"};
+
 double g_custom_frame_rate = 0;
 
 bool MenuOwns(const DisplaySpec& spec) {
@@ -249,6 +252,11 @@ DisplaySetting& TurnIndicators() {
   return setting;
 }
 
+DisplaySetting& BulletTracers() {
+  static DisplaySetting setting{kBulletTracers, OptionOn("GTAIV_BULLET_TRACERS", false)};
+  return setting;
+}
+
 float LauncherFov() {
   static const float degrees = [] {
     const char* text = std::getenv("GTAIV_FOV");
@@ -284,6 +292,7 @@ DisplaySetting* CustomSetting(uint32_t id) {
   if (id == kActionCamera.id) return &ActionCamera();
   if (id == kStuntJumpCamera.id) return &StuntJumpCamera();
   if (id == kTurnIndicators.id) return &TurnIndicators();
+  if (id == kBulletTracers.id) return &BulletTracers();
   return nullptr;
 }
 
@@ -381,6 +390,7 @@ bool GtaivCameraShake() { return CameraShake().Value() != 0; }
 bool GtaivActionCamera() { return ActionCamera().Value() != 0; }
 bool GtaivStuntJumpCamera() { return StuntJumpCamera().Value() != 0; }
 bool GtaivTurnIndicators() { return TurnIndicators().Value() != 0; }
+bool GtaivBulletTracers() { return BulletTracers().Value() != 0; }
 float GtaivExtraFieldOfView() {
   static const bool menu_owned = MenuOwns(kFieldOfView);
   return menu_owned ? FieldOfView().Value() * kFovStep : LauncherFov();
@@ -424,7 +434,8 @@ std::string DisplayMenuRedirect(const std::string& guest_path, const std::string
       !wardrobe_owned && !FrameLimit().menu_owned && !CarCamera().menu_owned && !FootCamera().menu_owned &&
       !MenuOwns(kFieldOfView) && !AlwaysRun().menu_owned && !AutoClimbLadders().menu_owned &&
       !ScopedMovement().menu_owned && !ExtendedSniper().menu_owned && !CameraShake().menu_owned &&
-      !ActionCamera().menu_owned && !StuntJumpCamera().menu_owned && !TurnIndicators().menu_owned)
+      !ActionCamera().menu_owned && !StuntJumpCamera().menu_owned && !TurnIndicators().menu_owned &&
+      !BulletTracers().menu_owned)
     return {};
   // Resolve the real source through the normal install/overlay logic. The
   // nested redirect must not enter this function again.
@@ -452,6 +463,7 @@ std::string DisplayMenuRedirect(const std::string& guest_path, const std::string
   const bool scoped = ScopedMovement().menu_owned && InsertControlsToggle(xml, kScopedMovement);
   const bool sniper = ExtendedSniper().menu_owned && InsertControlsToggle(xml, kExtendedSniper);
   const bool indicators = TurnIndicators().menu_owned && InsertControlsToggle(xml, kTurnIndicators);
+  const bool traces = BulletTracers().menu_owned && InsertControlsToggle(xml, kBulletTracers);
   const bool shake = CameraShake().menu_owned && InsertDisplayRows(xml, kCameraShake, "MENU_DISPLAY_ON_OFF");
   const bool action_camera = ActionCamera().menu_owned &&
                              InsertDisplayRows(xml, kActionCamera, "MENU_DISPLAY_ON_OFF");
@@ -463,7 +475,8 @@ std::string DisplayMenuRedirect(const std::string& guest_path, const std::string
   const bool fps = FrameLimit().menu_owned &&
                    InsertChoiceRows(xml, kFrameLimit, "SCR_ADVANCED", "SCR_TGRAPHICS", frame_labels);
   if (!bloom && !filter && !taxi && !wardrobe && !car && !foot && !run && !ladders &&
-      !scoped && !sniper && !indicators && !shake && !action_camera && !stunt_jump && !fov && !fps) return {};
+      !scoped && !sniper && !indicators && !traces && !shake && !action_camera && !stunt_jump && !fov && !fps)
+    return {};
 
   if (files.directory.empty()) {
     const auto drive = fs::path(DataDir()) / "drive_c";
@@ -506,7 +519,7 @@ void f_0049BD90(Ctx& c) {
     for (auto* setting : {&Bloom(), &ScreenFilter(), &InstantStopTaxi(), &DisableWardrobeTransition(),
                           &FrameLimit(), &CarCamera(), &FootCamera(), &FieldOfView(), &AlwaysRun(),
                           &AutoClimbLadders(), &ScopedMovement(), &ExtendedSniper(), &CameraShake(),
-                          &ActionCamera(), &StuntJumpCamera(), &TurnIndicators()}) {
+                          &ActionCamera(), &StuntJumpCamera(), &TurnIndicators(), &BulletTracers()}) {
       if (setting->menu_owned && strcasecmp(key, setting->spec.key) == 0) {
         c.eax = setting->spec.id;
         c.esp += 4;
