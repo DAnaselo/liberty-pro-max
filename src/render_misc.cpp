@@ -21,6 +21,7 @@
 
 #include "hook_util.h"
 #include "option.h"
+#include "streaming_memory.h"
 #include "runtime/lifted.h"
 #include "runtime/runtime.h"
 
@@ -151,17 +152,12 @@ std::string ExtraInfo(uint32_t tab) {
   uint32_t open = 0;
   for (uint32_t i = 0; i < kImgCount; ++i)
     if (Rd32(kImgFiles + i * kImgSize + 0x98) != 0xFFFFFFFF) ++open;
-  constexpr uint32_t kInfo = 0x00F493F0;
-  constexpr uint32_t kMb = 1024 * 1024;
-  auto mb = [](uint32_t bytes) { return (uint64_t(bytes) + kMb / 2) / kMb; };
-  const uint64_t phys_used = mb(Rd32(kInfo + 0x30)), phys_left = mb(Rd32(kInfo + 0x2C));
-  const uint64_t virt_used = mb(Rd32(kInfo + 0x24)), virt_max = mb(Rd32(kInfo + 0x20));
+  const StreamingMemory memory = ReadStreamingMemory();
   char text[256];
   std::snprintf(text, sizeof text,
-                "IMG files: %u / %u; streaming memory: %llu / %llu MB; virtual heap: %llu / %llu MB",
-                open, kImgCount, (unsigned long long)phys_used,
-                (unsigned long long)(phys_used + phys_left), (unsigned long long)virt_used,
-                (unsigned long long)virt_max);
+                "IMG files: %u / %u; streaming memory: %u / %u MB; virtual heap: %u / %u MB",
+                open, kImgCount, memory.streaming_used, memory.streaming_limit,
+                memory.virtual_used, memory.virtual_limit);
   std::string out = line + text;
   if (open >= kImgCount) out += "; ~r~all IMG slots taken, streaming will break";
   return out;

@@ -662,6 +662,29 @@ void TestTransparentMapOwnership() {
   [d removeVolatileDomainForName:NSArgumentDomain];
 }
 
+void TestFpsCounterOwnership() {
+  NSUserDefaults* d = [[NSUserDefaults alloc] initWithSuiteName:@"launcher_options_test.fps_counter"];
+  RegisterDefaults(d);
+  ApplyOptions(d);
+  EXPECT(std::strcmp(std::getenv("GTAIV_FPS_COUNTER"), "0") == 0);
+  EXPECT(std::strcmp(std::getenv("GTAIV_FPS_COUNTER_MEMORY"), "0") == 0);
+  EXPECT(ControlsToggleSelection(d, kFpsCounterKey, kFpsCounterInGameKey) == 0);
+  [d setVolatileDomain:@{kFpsCounterKey:@YES, kFpsCounterInGameKey:@YES, @"FpsCounterMemory":@YES}
+                forName:NSArgumentDomain];
+  EXPECT(ControlsToggleSelection(d, kFpsCounterKey, kFpsCounterInGameKey) == 2);
+  ApplyOptions(d);
+  ApplyFpsCounterOwner(d);
+  const char* owner = std::getenv("GTAIV_FPS_COUNTER_OWNER");
+  EXPECT(owner && std::strcmp(owner, "menu") == 0);
+  EXPECT(std::strcmp(std::getenv("GTAIV_FPS_COUNTER"), "1") == 0);
+  EXPECT(std::strcmp(std::getenv("GTAIV_FPS_COUNTER_MEMORY"), "1") == 0);
+  [d setVolatileDomain:@{kFpsCounterKey:@YES} forName:NSArgumentDomain];
+  EXPECT(ControlsToggleSelection(d, kFpsCounterKey, kFpsCounterInGameKey) == 1);
+  ApplyFpsCounterOwner(d);
+  EXPECT(std::getenv("GTAIV_FPS_COUNTER_OWNER") == nullptr);
+  [d removeVolatileDomainForName:NSArgumentDomain];
+}
+
 void TestSniperOwnership() {
   NSUserDefaults* d = [[NSUserDefaults alloc] initWithSuiteName:@"launcher_options_test.sniper"];
   RegisterDefaults(d);
@@ -778,6 +801,7 @@ int main() {
     TestLetterboxOwnership();
     TestPillarboxOwnership();
     TestTransparentMapOwnership();
+    TestFpsCounterOwnership();
     TestCameraShakeOwnership();
     TestActionCameraOwnership();
     TestStuntJumpCameraOwnership();

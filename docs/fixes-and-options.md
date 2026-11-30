@@ -26,6 +26,11 @@ side borders in both cutscenes and loading screens. Loading art stays centred.
 **Transparent Map Menu** is Off by default. Mac Advanced can delegate it to
 **Transparent Map** in the title and pause **Game** menus. On shows the blurred
 paused scene behind the map.
+**FPS Counter** is Off by default. Mac Advanced can give the title and pause
+**Game** menus control of the episode-colored counter. With in-game control,
+the counter previews on its settings row and on **Display**. **Show memory usage
+with the FPS counter** adds the streaming and virtual heap sizes and the
+game process footprint when the counter is visible.
 **Extras**: this port's own additions, the episodes, turn indicators, pad
 icons, the DualSense's triggers and light bar, phone cheats and full damage,
 each off until you turn it on, and the episodes' radio songs kept to their
@@ -117,7 +122,7 @@ Audio in Control Center) and have no switch for it.
 <summary>All fixes and options</summary>
 
 <!-- fixes:begin -->
-111 switches in the launcher (Advanced and Extras tabs; the iPad and iPhone have them on their settings screen, and Apple TV has Fixes and Extras tabs). Each one is also an environment variable, `GTAIV_` and the name in capitals in `src/launcher_options.h`. The shader choices there, motion blur among them, are not listed: no launcher shows them, as the extended shaders they belong to are not finished. The launcher sets them to their defaults too; another value takes effect only in a game started without it (see If something goes wrong).
+113 switches in the launcher (Advanced and Extras tabs; the iPad and iPhone have them on their settings screen, and Apple TV has Fixes and Extras tabs). Each one is also an environment variable, `GTAIV_` and the name in capitals in `src/launcher_options.h`. The shader choices there, motion blur among them, are not listed: no launcher shows them, as the extended shaders they belong to are not finished. The launcher sets them to their defaults too; another value takes effect only in a game started without it (see If something goes wrong).
 
 #### High frame rates
 
@@ -165,6 +170,8 @@ The game was made for 30 fps; these keep it right at any frame rate.
 
 | Option | Default |
 |---|---|
+| Episode-colored FPS counter | off |
+| Show memory usage with the FPS counter | off |
 | Pause menu map fits wide screens | on |
 | Draw the paused scene behind the map | off |
 | Cutscenes framed 16:9 with side bars on wide screens | on |
