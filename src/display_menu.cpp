@@ -349,14 +349,41 @@ DisplaySetting& Borderless() {
   return setting;
 }
 
+#if TARGET_OS_OSX
+void FitBorderlessWindow(SDL_Window* window) {
+  if (SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN) return;
+  SDL_Rect bounds{};
+  int x, y, w, h;
+  if (!SDL_GetDisplayBounds(SDL_GetDisplayForWindow(window), &bounds) ||
+      !SDL_GetWindowPosition(window, &x, &y) || !SDL_GetWindowSize(window, &w, &h) ||
+      bounds.w <= 0 || bounds.h <= 0 || w <= 0 || h <= 0) return;
+  if (x >= bounds.x && y >= bounds.y && x + w <= bounds.x + bounds.w &&
+      y + h <= bounds.y + bounds.h) return;
+
+  // The runtime applies the guest's size to SDL, but the host can still be
+  // at the old position. Keep a large window on its current display.
+  const double scale = std::min(double(bounds.w) / w, double(bounds.h) / h);
+  if (scale < 1.0) {
+    w = std::max(1, int(w * scale));
+    h = std::max(1, int(h * scale));
+    SDL_SetWindowSize(window, w, h);
+  }
+  SDL_SetWindowPosition(window, bounds.x + (bounds.w - w) / 2, bounds.y + (bounds.h - h) / 2);
+}
+#endif
+
 void ApplyBorderlessWindow() {
 #if TARGET_OS_OSX
-  // SDL remembers the windowed style even during a macOS fullscreen
-  // transition. Change it on the video thread without moving or showing the window.
+  // SDL remembers the windowed style across a macOS fullscreen transition.
+  // Apply it on the video thread without activating or showing the window.
   const bool queued = SDL_RunOnMainThread([](void*) {
     SDL_Window* window = SdlWindowFor(Rd32(kGameWindow));
-    if (window && !SDL_SetWindowBordered(window, !Borderless().Value()))
+    if (!window) return;
+    const bool borderless = Borderless().Value();
+    if (!SDL_SetWindowBordered(window, !borderless))
       WarnF("gtaiv: could not set the window frame: %s\n", SDL_GetError());
+    else if (borderless)
+      FitBorderlessWindow(window);
   }, nullptr, false);
   if (!queued) WarnF("gtaiv: could not queue the window frame change: %s\n", SDL_GetError());
 #endif
@@ -775,6 +802,12 @@ void hook_00402F09(Ctx& c) {
   Wr32(c.esp + 16, fit_h);
 }
 
+// FUN_00402EA0 has applied the windowed client size with MoveWindow.
+void hook_00402F11(Ctx& c) {
+  c.ecx = Rd32(c.esp + 0x2C);
+  if (Borderless().Value()) ApplyBorderlessWindow();
+}
+
 // The window procedure has flipped ms_bWindowed and is queuing its reset.
 void hook_00403079(Ctx&) {
   Wr8(kModeChangePending, 1);
@@ -785,6 +818,12 @@ void hook_00403079(Ctx&) {
 void hook_00406802(Ctx& c) {
   Wr32(kGameWindow, c.eax);
   if (c.eax && Borderless().Value()) ApplyBorderlessWindow();
+}
+
+// The display reset used SetWindowPos before clearing its pending flag.
+void hook_00407586(Ctx& c) {
+  Wr8(kModeChangePending, uint8_t(c.ebx));
+  if (Borderless().Value()) ApplyBorderlessWindow();
 }
 
 void hook_0048DB56(Ctx& c) { WriteScaler(c.ecx, c.edx); }

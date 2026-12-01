@@ -18,6 +18,7 @@ arguments can choose the starting mode for a launch.
 window frame from the game window. **Use in-game setting (Game)** gives
 title and pause menus a **Borderless** choice. It is saved independently
 of **Windowed** and takes effect again when returning from fullscreen.
+A window that would extend off its display is fitted to the display.
 **Skip Intro** can use the launcher's On or Off choice, or the title and
 pause **Game** menus. A choice made in the game takes effect on the next launch.
 **Skip Menu** uses the same ownership choices for continuing from the last save.
