@@ -13,7 +13,10 @@ inline bool OptionOn(const char* name, bool def) {
 
 namespace recomp::gen {
 enum class CutsceneLetterbox { Stock, Off, On };
+enum class ExtraNightShadows { Stock, Off, Lamps, LampsAndHeadlights, LampsHeadlightsAndVehicles };
 CutsceneLetterbox GtaivCutsceneLetterbox();  // display_menu.cpp
+ExtraNightShadows GtaivExtraNightShadows();
+bool GtaivVehicleNightShadowsAvailable();
 bool GtaivPillarboxEnabled();
 bool GtaivPillarboxMenuOwned();
 bool GtaivTransparentMapEnabled();

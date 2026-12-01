@@ -55,6 +55,7 @@ struct DisplaySpec {
 };
 
 constexpr std::array kToggleChoices{"off", "on"};
+constexpr std::array kExtraNightShadowChoices{"MO_DEF", "MO_OFF", "Lamps", "Lamps + Beams", "Lamps+Beams+Car"};
 constexpr std::array kFilterChoices{"Default", "Off", "GTA IV", "TLAD", "TBoGT"};
 constexpr std::array kFilterLabels{"MO_DEF", "MO_OFF", "GTA IV", "TLAD", "TBoGT"};
 constexpr std::array kFrameChoices{"Off", "Custom", "30", "40", "50", "60", "75", "100",
@@ -128,6 +129,9 @@ constexpr DisplaySpec kWindowMode{0xBD, "PREF_WINDOWED", "Windowed", "windowed",
                                    "GTAIV_WINDOWED_OWNER", kToggleChoices, false, "Game menu"};
 constexpr DisplaySpec kBorderless{0xBE, "PREF_BORDERLESS", "Borderless", "borderless",
                                    "GTAIV_WINDOW_BORDERLESS_OWNER", kToggleChoices, false, "Game menu"};
+constexpr DisplaySpec kExtraNightShadows{0xBF, "PREF_EXTRANIGHTSHADOWS", "Night Shadows+",
+                                         "extra-night-shadows", "GTAIV_EXTRA_NIGHT_SHADOWS_OWNER",
+                                         kExtraNightShadowChoices, false, "Game menu"};
 
 constexpr gaddr kWindowed = 0x01745F23;  // grcWindow::ms_bWindowed
 constexpr gaddr kGameWindow = 0x01752060;
@@ -349,6 +353,20 @@ DisplaySetting& Borderless() {
   return setting;
 }
 
+DisplaySetting& NightShadowPreset() {
+  static const DisplaySpec spec = [] {
+    DisplaySpec available = kExtraNightShadows;
+    if (!GtaivVehicleNightShadowsAvailable())
+      available.choices = available.choices.first(size_t(ExtraNightShadows::LampsHeadlightsAndVehicles));
+    return available;
+  }();
+  static DisplaySetting setting{spec, [] {
+    const char* selected = std::getenv("GTAIV_EXTRA_NIGHT_SHADOWS");
+    return selected ? ParseChoice(selected, spec.choices.size(), 0) : 0;
+  }()};
+  return setting;
+}
+
 #if TARGET_OS_OSX
 void FitBorderlessWindow(SDL_Window* window) {
   if (SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN) return;
@@ -434,6 +452,7 @@ DisplaySetting* CustomSetting(uint32_t id) {
   if (id == kFpsCounter.id) return &FpsCounter();
   if (id == kWindowMode.id) return &WindowMode();
   if (id == kBorderless.id) return &Borderless();
+  if (id == kExtraNightShadows.id) return &NightShadowPreset();
   return nullptr;
 }
 
@@ -550,6 +569,9 @@ bool InsertChoiceRows(std::string& xml, const DisplaySpec& spec, std::string_vie
 }  // namespace
 
 bool GtaivBloomEnabled() { return Bloom().Value() != 0; }
+ExtraNightShadows GtaivExtraNightShadows() {
+  return static_cast<ExtraNightShadows>(NightShadowPreset().Value());
+}
 uint32_t GtaivScreenFilter() { return ScreenFilter().Value(); }
 bool GtaivInstantStopTaxi() { return InstantStopTaxi().Value() != 0; }
 bool GtaivDisableWardrobeTransition() { return DisableWardrobeTransition().Value() != 0; }
@@ -663,7 +685,7 @@ std::string DisplayMenuRedirect(const std::string& guest_path, const std::string
       !BulletTracers().menu_owned && !SkipIntro().menu_owned && !SkipMenu().menu_owned &&
       !FocusPause().menu_owned && !Letterbox().menu_owned && !Pillarbox().menu_owned &&
       !TransparentMap().menu_owned && !FpsCounter().menu_owned && !WindowMode().menu_owned &&
-      !Borderless().menu_owned)
+      !Borderless().menu_owned && !NightShadowPreset().menu_owned)
     return {};
   // Resolve the real source through the normal install/overlay logic. The
   // nested redirect must not enter this function again.
@@ -701,6 +723,9 @@ std::string DisplayMenuRedirect(const std::string& guest_path, const std::string
   const bool fps_counter = FpsCounter().menu_owned && InsertGameToggle(xml, kFpsCounter);
   const bool window_mode = WindowMode().menu_owned && InsertGameToggle(xml, kWindowMode);
   const bool borderless = Borderless().menu_owned && InsertGameToggle(xml, kBorderless);
+  const auto& night_preset = NightShadowPreset();
+  const bool night_shadows = night_preset.menu_owned &&
+      InsertChoiceRows(xml, night_preset.spec, "SCR_GAME", "SCR_TGAME", night_preset.spec.choices);
   const bool shake = CameraShake().menu_owned && InsertDisplayRows(xml, kCameraShake, "MENU_DISPLAY_ON_OFF");
   const bool action_camera = ActionCamera().menu_owned &&
                              InsertDisplayRows(xml, kActionCamera, "MENU_DISPLAY_ON_OFF");
@@ -714,7 +739,7 @@ std::string DisplayMenuRedirect(const std::string& guest_path, const std::string
   if (!bloom && !filter && !taxi && !wardrobe && !car && !foot && !run && !ladders &&
       !scoped && !sniper && !indicators && !traces && !skip_intro && !skip_menu && !focus_pause &&
       !letterbox && !pillarbox && !transparent_map && !fps_counter && !window_mode && !borderless &&
-      !shake && !action_camera && !stunt_jump && !fov && !fps)
+      !night_shadows && !shake && !action_camera && !stunt_jump && !fov && !fps)
     return {};
 
   if (files.directory.empty()) {
@@ -760,7 +785,8 @@ void f_0049BD90(Ctx& c) {
                           &AutoClimbLadders(), &ScopedMovement(), &ExtendedSniper(), &CameraShake(),
                           &ActionCamera(), &StuntJumpCamera(), &TurnIndicators(), &BulletTracers(),
                           &SkipIntro(), &SkipMenu(), &FocusPause(), &Letterbox(), &Pillarbox(),
-                          &TransparentMap(), &FpsCounter(), &WindowMode(), &Borderless()}) {
+                          &TransparentMap(), &FpsCounter(), &WindowMode(), &Borderless(),
+                          &NightShadowPreset()}) {
       if (setting->menu_owned && strcasecmp(key, setting->spec.key) == 0) {
         c.eax = setting->spec.id;
         c.esp += 4;

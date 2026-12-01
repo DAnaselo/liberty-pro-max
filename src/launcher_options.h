@@ -314,6 +314,24 @@ inline void ApplyFpsCounterOwner(NSUserDefaults* d) {
 }
 
 NSString* const kLetterboxKey = @"CutsceneLetterbox";
+NSString* const kExtraNightShadowsKey = @"ExtraNightShadows";
+NSString* const kExtraNightShadowsInGameKey = @"ExtraNightShadowsInGame";
+constexpr NSInteger kExtraNightShadowsInGame = 4;
+
+inline NSInteger ExtraNightShadowPreset(NSUserDefaults* d) {
+  const NSInteger preset = [d integerForKey:kExtraNightShadowsKey];
+  return preset >= 0 && preset < kExtraNightShadowsInGame ? preset : 0;
+}
+
+inline NSInteger ExtraNightShadowSelection(NSUserDefaults* d) {
+  return [d boolForKey:kExtraNightShadowsInGameKey] ? kExtraNightShadowsInGame : ExtraNightShadowPreset(d);
+}
+
+inline void ApplyExtraNightShadows(NSUserDefaults* d) {
+  setenv("GTAIV_EXTRA_NIGHT_SHADOWS", std::to_string(ExtraNightShadowPreset(d)).c_str(), 1);
+  if ([d boolForKey:kExtraNightShadowsInGameKey]) setenv("GTAIV_EXTRA_NIGHT_SHADOWS_OWNER", "menu", 1);
+  else unsetenv("GTAIV_EXTRA_NIGHT_SHADOWS_OWNER");
+}
 
 inline NSInteger LetterboxSelection(NSUserDefaults* d) {
   const NSInteger selection = [d integerForKey:kLetterboxKey];

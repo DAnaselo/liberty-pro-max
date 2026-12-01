@@ -757,9 +757,14 @@ hook 00CC3F10 00CC3F15
 hook 008CB242 008CB244   # vehicle night shadows: register "wd_local" after "wd" (FF shaders only)
 hook 0095AEE9 0095AEEE   # vehicle night shadows: lists 0, 1 into local lights' shadow maps
 replace 008C32B0 NightShadowPriority   # the night shadows' ranking order (night_shadow_slots.h Priority)
+hook 008C3370 008C3377   # extra night shadows: outdoor shadow slot lookup
+hook 008C481B 008C481D   # extra night shadows: outdoor shadow candidates
+hook 00C53406 00C5340C   # extra night shadows: outdoor shadow phase
+hook 008F705F 008F7060   # extra night shadows: underbody shadow with headlight shadows
 hook 008C45CA 008C45D2   # night shadow slots: ranked from the camera, not 8 m ahead (issue #50)
 hook 008C499A 008C499E   # night shadow slots: a light that held a slot keeps it unless clearly beaten
 hook 0095A41B 0095A41E   # vehicle night shadows: peds in vehicles not left out
+hook 0095A420 0095A427   # extra night shadows: exclude the player car from local shadow draws while its headlights cast shadows
 hook 008F71E1 008F71E6   # vehicle night shadows: player's headlight without shadows
 hook 008F73EB 008F73F0   # vehicle night shadows: player's headlight without shadows
 hook 008F722D 008F7232   # vehicle night shadows: others' headlights without shadows

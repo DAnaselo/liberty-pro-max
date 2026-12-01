@@ -734,6 +734,32 @@ void TestBorderlessOwnership() {
   [d removeVolatileDomainForName:NSArgumentDomain];
 }
 
+void TestExtraNightShadowOwnership() {
+  NSUserDefaults* d = [[NSUserDefaults alloc] initWithSuiteName:@"launcher_options_test.night_shadows"];
+  RegisterDefaults(d);
+  EXPECT(ExtraNightShadowSelection(d) == 0);
+  ApplyExtraNightShadows(d);
+  EXPECT(std::string(std::getenv("GTAIV_EXTRA_NIGHT_SHADOWS") ?: "") == "0");
+  EXPECT(std::getenv("GTAIV_EXTRA_NIGHT_SHADOWS_OWNER") == nullptr);
+
+  [d setVolatileDomain:@{kExtraNightShadowsKey:@2, kExtraNightShadowsInGameKey:@YES}
+                forName:NSArgumentDomain];
+  EXPECT(ExtraNightShadowSelection(d) == kExtraNightShadowsInGame);
+  ApplyExtraNightShadows(d);
+  EXPECT(std::string(std::getenv("GTAIV_EXTRA_NIGHT_SHADOWS") ?: "") == "2");
+  EXPECT(std::string(std::getenv("GTAIV_EXTRA_NIGHT_SHADOWS_OWNER") ?: "") == "menu");
+
+  [d setVolatileDomain:@{kExtraNightShadowsKey:@3} forName:NSArgumentDomain];
+  EXPECT(ExtraNightShadowSelection(d) == 3);
+  ApplyExtraNightShadows(d);
+  EXPECT(std::string(std::getenv("GTAIV_EXTRA_NIGHT_SHADOWS") ?: "") == "3");
+  EXPECT(std::getenv("GTAIV_EXTRA_NIGHT_SHADOWS_OWNER") == nullptr);
+
+  [d setVolatileDomain:@{kExtraNightShadowsKey:@99} forName:NSArgumentDomain];
+  EXPECT(ExtraNightShadowSelection(d) == 0);
+  [d removeVolatileDomainForName:NSArgumentDomain];
+}
+
 void TestSniperOwnership() {
   NSUserDefaults* d = [[NSUserDefaults alloc] initWithSuiteName:@"launcher_options_test.sniper"];
   RegisterDefaults(d);
@@ -853,6 +879,7 @@ int main() {
     TestFpsCounterOwnership();
     TestWindowModeOwnership();
     TestBorderlessOwnership();
+    TestExtraNightShadowOwnership();
     TestCameraShakeOwnership();
     TestActionCameraOwnership();
     TestStuntJumpCameraOwnership();

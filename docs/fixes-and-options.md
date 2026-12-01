@@ -19,6 +19,17 @@ window frame from the game window. **Use in-game setting (Game)** gives
 title and pause menus a **Borderless** choice. It is saved independently
 of **Windowed** and takes effect again when returning from fullscreen.
 A window that would extend off its display is fitted to the display.
+**Extra Night Shadows** in Mac Advanced defaults to **Stock**. **Off**
+turns off outdoor night shadows and keeps indoor lamp shadows. **Lamps**
+keeps the game's lamp shadows and frees the slots normally used by traffic
+headlights. **Lamps + Headlights** also lets the player's headlights cast
+shadows. The game's **Night Shadows** quality setting still applies.
+**Use in-game setting (Game)** puts **Night Shadows+** in the title and
+pause menus. With the experimental extended vehicle shaders installed and
+enabled, the menu also offers **Lamps+Beams+Car**. It adds vehicle shadows
+from local lights while keeping the player's own car and its occupants out
+of local shadow maps while its headlights cast shadows. Ray tracing uses
+its own light and shadow settings.
 **Skip Intro** can use the launcher's On or Off choice, or the title and
 pause **Game** menus. A choice made in the game takes effect on the next launch.
 **Skip Menu** uses the same ownership choices for continuing from the last save.
