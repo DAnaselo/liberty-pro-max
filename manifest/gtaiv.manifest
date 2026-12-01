@@ -89,6 +89,7 @@ hook 0041A876 0041A879   # a texture reference forwards to the concrete texture
 replace 00BE3F30 WinterMaterialLoad
 replace 00964BA0 WinterParticleRule
 replace 00909E50 ShockingEventsLoad
+replace 00A955B0 BeforeDeferredLights
 
 # GTAIV_PERF counters (src/perf.cpp): the frame handoff, job waits, polls
 # and thread starts.

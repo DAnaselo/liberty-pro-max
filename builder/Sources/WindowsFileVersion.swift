@@ -13,12 +13,12 @@ struct WindowsFileVersion: CustomStringConvertible {
   var isCompleteEdition: Bool { major == 1 && minor == 2 && patch == 0 }
 
   static func read(_ url: URL) throws -> WindowsFileVersion? {
-    let maxSize = 64 * 1024 * 1024
-    let handle = try FileHandle(forReadingFrom: url)
-    defer { try? handle.close() }
-    guard let image = try handle.read(upToCount: maxSize + 1),
-          image.count <= maxSize else { return nil }
-    return PortableExecutable(bytes: image).fileVersion()
+    // RT_VERSION is type 16. Its resource identifier is 1.
+    guard let image = try PortableExecutable.read(url) else { return nil }
+    for resource in image.resources(type: 16, id: 1) {
+      if let version = WindowsFileVersion(resource: resource, at: 0, size: resource.count) { return version }
+    }
+    return nil
   }
 
   fileprivate init?(resource: Data, at offset: Int, size: Int) {
@@ -43,10 +43,19 @@ struct WindowsFileVersion: CustomStringConvertible {
   }
 }
 
-private struct PortableExecutable {
+struct PortableExecutable {
   let bytes: Data
 
-  func fileVersion() -> WindowsFileVersion? {
+  static func read(_ url: URL) throws -> PortableExecutable? {
+    let maxSize = 64 * 1024 * 1024
+    let handle = try FileHandle(forReadingFrom: url)
+    defer { try? handle.close() }
+    guard let bytes = try handle.read(upToCount: maxSize + 1),
+          bytes.count <= maxSize else { return nil }
+    return PortableExecutable(bytes: bytes)
+  }
+
+  func resources(type: Int, id: Int) -> [Data] {
     guard bytes.uint16(at: 0) == 0x5a4d,
           let header = bytes.uint32(at: 0x3c), header >= 64,
           bytes.uint32(at: header) == 0x00004550,
@@ -54,7 +63,7 @@ private struct PortableExecutable {
           let sectionCount = bytes.uint16(at: header + 6),
           (1...96).contains(sectionCount),
           let optionalSize = bytes.uint16(at: header + 20), optionalSize >= 120 else {
-      return nil
+      return []
     }
     let optional = header + 24
     let sections = optional + optionalSize
@@ -64,13 +73,19 @@ private struct PortableExecutable {
           let resourceRVA = bytes.uint32(at: optional + 112), resourceRVA > 0,
           let resourceSize = bytes.uint32(at: optional + 116), resourceSize >= 16,
           let resources = sectionData(rva: resourceRVA, size: resourceSize,
-                                      sections: sections, count: sectionCount) else { return nil }
+                                      sections: sections, count: sectionCount) else { return [] }
 
-    // RT_VERSION is type 16. Its resource identifier is 1.
-    guard let type = subdirectory(in: resources, at: 0, id: 16),
-          let name = subdirectory(in: resources, at: type, id: 1),
-          let languages = entries(in: resources, at: name) else { return nil }
-    return versionIn(languages, resources: resources, baseRVA: resourceRVA)
+    guard let kind = subdirectory(in: resources, at: 0, id: type),
+          let name = subdirectory(in: resources, at: kind, id: id),
+          let languages = entries(in: resources, at: name) else { return [] }
+    return languages.compactMap { language in
+      guard let entry = resources.uint32(at: language + 4), entry <= resources.count - 16,
+            let rva = resources.uint32(at: entry), rva >= resourceRVA,
+            let size = resources.uint32(at: entry + 4) else { return nil }
+      let offset = rva - resourceRVA
+      guard offset + size <= resources.count else { return nil }
+      return resources.subdata(in: offset..<(offset + size))
+    }
   }
 
   private func subdirectory(in resources: Data, at directory: Int, id: Int) -> Int? {
@@ -81,21 +96,6 @@ private struct PortableExecutable {
       return nil
     }
     return target - directoryFlag
-  }
-
-  private func versionIn(_ languages: StrideTo<Int>, resources: Data,
-                         baseRVA: Int) -> WindowsFileVersion? {
-    for language in languages {
-      guard let entry = resources.uint32(at: language + 4), entry <= resources.count - 16,
-            let rva = resources.uint32(at: entry), rva >= baseRVA,
-            let size = resources.uint32(at: entry + 4) else { continue }
-      let offset = rva - baseRVA
-      guard offset + size <= resources.count else { continue }
-      if let version = WindowsFileVersion(resource: resources, at: offset, size: size) {
-        return version
-      }
-    }
-    return nil
   }
 
   private func entries(in resources: Data, at directory: Int) -> StrideTo<Int>? {
