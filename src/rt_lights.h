@@ -86,13 +86,14 @@ static_assert(kMaxRecords <= recomp::gfx::kRtLightsMax, "a frame's list fits the
 
 // Offsets in a record.
 constexpr uint32_t kDirection = 0x00, kPosition = 0x20, kColour = 0x30, kIntensity = 0x40, kType = 0x44, kFlags = 0x48,
-                   kRadius = 0x54, kCosInner = 0x58, kCosOuter = 0x5C, kId = 0x60, kInterior = 0x68, kRoom = 0x6C;
+                   kRadius = 0x54, kCosInner = 0x58, kCosOuter = 0x5C, kId = 0x60, kInterior = 0x68, kRoom = 0x6C,
+                   kVolumeIntensity = 0x70, kVolumeScale = 0x74;
 
 // Types (+0x44).
 constexpr uint32_t kTypePoint = 0, kTypeSpot = 2, kTypeCapsule = 3;
 
 // Flags (+0x48).
-constexpr uint32_t kFlagShadow = 0x04, kFlagFiller = 0x10, kFlagInterior = 0x20, kFlagExterior = 0x40,
+constexpr uint32_t kFlagShadow = 0x04, kFlagShaft = 0x08, kFlagFiller = 0x10, kFlagInterior = 0x20, kFlagExterior = 0x40,
                    kFlagClassOne = 0x80, kFlagHeadlights = 0x100;
 
 // Why a record is no light for the renderer.

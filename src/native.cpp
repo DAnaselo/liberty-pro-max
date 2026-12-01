@@ -1066,7 +1066,18 @@ NATIVE(00A29830)
 NATIVE(00A29930)
 NATIVE(00A29A80)
 NATIVE(00A2A5A0)
-NATIVE(00A2A7F0)
+
+void GtaivWinterLightVolume(gaddr light);  // winter_light_volumes.cpp
+void f_00A2A7F0_lifted(Ctx& c);
+void f_00A2A7F0(Ctx& c) {
+  static const bool on = native::On() && native::Enabled(0x00A2A7F0);
+  if (native::Use(c, on, Native_00A2A7F0_x87))
+    Native_00A2A7F0(c);
+  else
+    f_00A2A7F0_lifted(c);
+  GtaivWinterLightVolume(c.eax);
+}
+
 NATIVE(00A2AB00)
 NATIVE(00A2C1C0)
 NATIVE(00A2CE10)

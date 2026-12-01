@@ -54,7 +54,10 @@ snow to scene materials before lighting. The Builder extracts the snow texture
 from the selected FusionFix archive. With a manual install, place the tagged
 FusionFix `source/resources/snow/snow.dds` at
 `update/pc/textures/fusionfix-ground-snow.dds`. A missing texture skips the
-ground effect. Winter light volumes are pending.
+ground effect.
+**Light shafts from streetlamps during winter** in Extras adds shafts to
+eligible spotlights in windy, cloudy, rainy, drizzly, foggy, and stormy
+weather. Their strength blends with weather changes and fades with distance.
 **Quieter pedestrian reactions to driving during winter** in Extras suppresses
 pedestrian reactions to driving on the pavement and erratic driving during
 the winter event. Both reactions return when the event ends.
@@ -177,7 +180,7 @@ Audio in Control Center) and have no switch for it.
 <summary>All fixes and options</summary>
 
 <!-- fixes:begin -->
-119 switches in the launcher (Advanced and Extras tabs; the iPad and iPhone have them on their settings screen, and Apple TV has Fixes and Extras tabs). Each one is also an environment variable, `GTAIV_` and the name in capitals in `src/launcher_options.h`. The shader choices there, motion blur among them, are not listed: no launcher shows them, as the extended shaders they belong to are not finished. The launcher sets them to their defaults too; another value takes effect only in a game started without it (see If something goes wrong).
+120 switches in the launcher (Advanced and Extras tabs; the iPad and iPhone have them on their settings screen, and Apple TV has Fixes and Extras tabs). Each one is also an environment variable, `GTAIV_` and the name in capitals in `src/launcher_options.h`. The shader choices there, motion blur among them, are not listed: no launcher shows them, as the extended shaders they belong to are not finished. The launcher sets them to their defaults too; another value takes effect only in a game started without it (see If something goes wrong).
 
 #### High frame rates
 
@@ -345,6 +348,7 @@ This port's own additions, on the launcher's Extras tab (a section of their own 
 | Snow on vehicles during the winter event | on |
 | Winter surface effects | on |
 | Snow on world surfaces during the winter event | on |
+| Light shafts from streetlamps during winter | on |
 | Quieter pedestrian reactions to driving during winter | on |
 | Full damage: the player takes bullet damage ×3, explosion, fire and thrown object damage ×1.5 | off |
 | Achievements (local) | off |

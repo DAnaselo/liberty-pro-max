@@ -46,7 +46,7 @@ if(TARGET gtaiv_lifted)
     src/community_fixes.cpp
     src/display_menu.cpp src/fps_counter.cpp
     src/seasonal_events.cpp src/winter_weather.cpp src/winter_vehicle_textures.cpp src/winter_surface_effects.cpp
-    src/winter_pedestrian_reactions.cpp src/winter_ground_snow.cpp
+    src/winter_pedestrian_reactions.cpp src/winter_ground_snow.cpp src/winter_light_volumes.cpp
     src/cjk_font.cpp
     src/high_fps_fixes.cpp
     src/update_folder.cpp
