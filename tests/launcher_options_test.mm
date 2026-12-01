@@ -685,6 +685,33 @@ void TestFpsCounterOwnership() {
   [d removeVolatileDomainForName:NSArgumentDomain];
 }
 
+void TestWindowModeOwnership() {
+  NSUserDefaults* d = [[NSUserDefaults alloc] initWithSuiteName:@"launcher_options_test.window_mode"];
+  RegisterDefaults(d);
+  EXPECT(WindowModeSelection(d) == 0);
+  ApplyOptions(d);
+  ApplyWindowModeOwner(d);
+  EXPECT(std::string(std::getenv("GTAIV_FULLSCREEN") ?: "") == "desktop");
+  EXPECT(std::getenv("GTAIV_WINDOWED_OWNER") == nullptr);
+
+  [d setVolatileDomain:@{kWindowKey:@YES, kWindowModeInGameKey:@YES} forName:NSArgumentDomain];
+  EXPECT(WindowModeSelection(d) == kWindowModeInGame);
+  ApplyOptions(d);
+  ApplyWindowModeOwner(d);
+  EXPECT(std::string(std::getenv("GTAIV_FULLSCREEN") ?: "") == "desktop");
+  EXPECT(std::string(std::getenv("GTAIV_WINDOWED_OWNER") ?: "") == "menu");
+  EXPECT(std::string(std::getenv("GTAIV_WINDOWED") ?: "") == "1");
+
+  [d setVolatileDomain:@{kWindowKey:@YES} forName:NSArgumentDomain];
+  EXPECT(WindowModeSelection(d) == 1);
+  ApplyOptions(d);
+  ApplyWindowModeOwner(d);
+  EXPECT(std::string(std::getenv("GTAIV_FULLSCREEN") ?: "") == "window");
+  EXPECT(std::getenv("GTAIV_WINDOWED_OWNER") == nullptr);
+  EXPECT(std::getenv("GTAIV_WINDOWED") == nullptr);
+  [d removeVolatileDomainForName:NSArgumentDomain];
+}
+
 void TestSniperOwnership() {
   NSUserDefaults* d = [[NSUserDefaults alloc] initWithSuiteName:@"launcher_options_test.sniper"];
   RegisterDefaults(d);
@@ -802,6 +829,7 @@ int main() {
     TestPillarboxOwnership();
     TestTransparentMapOwnership();
     TestFpsCounterOwnership();
+    TestWindowModeOwnership();
     TestCameraShakeOwnership();
     TestActionCameraOwnership();
     TestStuntJumpCameraOwnership();

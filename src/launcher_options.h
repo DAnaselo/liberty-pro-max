@@ -17,6 +17,25 @@ namespace {
 
 NSString* const kFolderKey = @"GameFolder";
 NSString* const kWindowKey = @"Windowed";
+NSString* const kWindowModeInGameKey = @"WindowModeInGame";
+constexpr NSInteger kWindowModeInGame = 2;
+
+inline NSInteger WindowModeSelection(NSUserDefaults* d) {
+  if ([d boolForKey:kWindowModeInGameKey]) return kWindowModeInGame;
+  return [d boolForKey:kWindowKey] ? 1 : 0;
+}
+
+inline void ApplyWindowModeOwner(NSUserDefaults* d) {
+  if ([d boolForKey:kWindowModeInGameKey]) {
+    setenv("GTAIV_WINDOWED_OWNER", "menu", 1);
+    setenv("GTAIV_WINDOWED", [d boolForKey:kWindowKey] ? "1" : "0", 1);
+    setenv("GTAIV_FULLSCREEN", "desktop", 1);
+  } else {
+    unsetenv("GTAIV_WINDOWED_OWNER");
+    unsetenv("GTAIV_WINDOWED");
+  }
+}
+
 NSString* const kTouchKey = @"TouchControls";
 NSString* const kOverNotchKey = @"FullScreenOverNotch";
 NSString* const kVsyncKey = @"VerticalSync";  // 0 the game's setting, 1 on, 2 off
