@@ -15,11 +15,22 @@ enum FusionFixArchive {
     guard try FileDigest.sha256(local, size: size) == sha256 else { throw invalidArchive }
     let output = staging.appendingPathComponent("fusionfix", isDirectory: true)
     try fm.createDirectory(at: output, withIntermediateDirectories: false)
-    let result = await Run.run(extractor, ["x", "-y", "-o" + output.path, local.path, "update/*"])
+    let plugin = "plugins/GTAIV.EFLC.FusionFix.asi"
+    let result = await Run.run(extractor, ["x", "-y", "-o" + output.path, local.path, "update/*", plugin])
     try Task.checkCancellation()
     guard result.ok, fm.fileExists(atPath: output.appendingPathComponent("update/common/text/americanFF.gxt").path) else {
       throw Failure("Could not extract FusionFix’s update folder. " + result.output.suffix(500))
     }
+    // RCDATA 200 is the snow normal map and coverage mask. Keep only the texture.
+    let module = output.appendingPathComponent(plugin)
+    guard let snow = try PortableExecutable.read(module)?.resources(type: 10, id: 200).first,
+          snow.starts(with: "DDS ".utf8) else {
+      throw Failure("Could not extract FusionFix’s snow texture.")
+    }
+    let textures = output.appendingPathComponent("update/pc/textures", isDirectory: true)
+    try fm.createDirectory(at: textures, withIntermediateDirectories: true)
+    try snow.write(to: textures.appendingPathComponent("fusionfix-ground-snow.dds"), options: .atomic)
+    try fm.removeItem(at: module)
     return output
   }
 

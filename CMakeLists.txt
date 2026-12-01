@@ -46,7 +46,7 @@ if(TARGET gtaiv_lifted)
     src/community_fixes.cpp
     src/display_menu.cpp src/fps_counter.cpp
     src/seasonal_events.cpp src/winter_weather.cpp src/winter_vehicle_textures.cpp src/winter_surface_effects.cpp
-    src/winter_pedestrian_reactions.cpp
+    src/winter_pedestrian_reactions.cpp src/winter_ground_snow.cpp
     src/cjk_font.cpp
     src/high_fps_fixes.cpp
     src/update_folder.cpp
@@ -75,7 +75,7 @@ if(TARGET gtaiv_lifted)
   target_link_libraries(gtaiv PRIVATE recomp_runtime recomp_dsound recomp_bink
                         recomp_dinput8 recomp_xinput recomp_d3d9 recomp_xlive
                         recomp_dbghelp recomp_wmvcore
-                        recomp_gfx)  # gfx::ExactTargetScope, which src/fixes.cpp holds
+                        recomp_gfx recomp_hlsl)
   set_target_properties(gtaiv PROPERTIES ENABLE_EXPORTS ON)  # names in fault backtraces
   if(APPLE)
     # The system's preferred languages (main.cpp).
@@ -283,6 +283,7 @@ if(GTAIV_TESTS AND NOT RECOMP_IOS)
 
   add_executable(gtaiv_seasonal_events_test tests/seasonal_events_test.cpp)
   target_include_directories(gtaiv_seasonal_events_test PRIVATE src)
+  target_link_libraries(gtaiv_seasonal_events_test PRIVATE recomp_hlsl)
   add_test(NAME seasonal_events COMMAND gtaiv_seasonal_events_test)
   # A siren bulb's light (src/siren_lights.h).
   add_executable(gtaiv_siren_lights_test tests/siren_lights_test.cpp)
