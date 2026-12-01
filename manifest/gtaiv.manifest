@@ -85,6 +85,9 @@ hook 009A0F49 009A0F4B   # weather effects: wetness writes join here
 hook 00A65194 00A6519A   # fx_rain is the game's current texture dictionary
 hook 00A654F3 00A654F8   # release fx_rain
 hook 0041A876 0041A879   # a texture reference forwards to the concrete texture
+# Winter surface effects: observe material table reloads and filter particle rules.
+replace 00BE3F30 WinterMaterialLoad
+replace 00964BA0 WinterParticleRule
 
 # GTAIV_PERF counters (src/perf.cpp): the frame handoff, job waits, polls
 # and thread starts.
