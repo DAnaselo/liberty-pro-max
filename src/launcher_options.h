@@ -313,6 +313,15 @@ inline void ApplyFpsCounterOwner(NSUserDefaults* d) {
   else unsetenv("GTAIV_FPS_COUNTER_OWNER");
 }
 
+NSString* const kSeasonalEventsKey = @"SeasonalEvents";
+NSString* const kSeasonalEventsInGameKey = @"SeasonalEventsInGame";
+
+inline void ApplySeasonalEventsOwner(NSUserDefaults* d) {
+  setenv("GTAIV_SEASONAL_EVENTS", [d boolForKey:kSeasonalEventsKey] ? "1" : "0", 1);
+  if ([d boolForKey:kSeasonalEventsInGameKey]) setenv("GTAIV_SEASONAL_EVENTS_OWNER", "menu", 1);
+  else unsetenv("GTAIV_SEASONAL_EVENTS_OWNER");
+}
+
 NSString* const kLetterboxKey = @"CutsceneLetterbox";
 NSString* const kExtraNightShadowsKey = @"ExtraNightShadows";
 NSString* const kExtraNightShadowsInGameKey = @"ExtraNightShadowsInGame";

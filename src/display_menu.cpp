@@ -27,6 +27,7 @@
 
 #include "hook_util.h"
 #include "option.h"
+#include "seasonal_events.h"
 #include "runtime/hle/kernel32_state.h"
 #include "runtime/log.h"
 
@@ -132,6 +133,9 @@ constexpr DisplaySpec kBorderless{0xBE, "PREF_BORDERLESS", "Borderless", "border
 constexpr DisplaySpec kExtraNightShadows{0xBF, "PREF_EXTRANIGHTSHADOWS", "Night Shadows+",
                                          "extra-night-shadows", "GTAIV_EXTRA_NIGHT_SHADOWS_OWNER",
                                          kExtraNightShadowChoices, false, "Game menu"};
+
+constexpr DisplaySpec kSeasonalEvents{0xC0, "PREF_TIMEDEVENTS", "Seasonal Events", "seasonal-events",
+                                     "GTAIV_SEASONAL_EVENTS_OWNER", kToggleChoices, false, "Game menu"};
 
 constexpr gaddr kWindowed = 0x01745F23;  // grcWindow::ms_bWindowed
 constexpr gaddr kGameWindow = 0x01752060;
@@ -353,6 +357,11 @@ DisplaySetting& Borderless() {
   return setting;
 }
 
+DisplaySetting& SeasonalEvents() {
+  static DisplaySetting setting{kSeasonalEvents, OptionOn("GTAIV_SEASONAL_EVENTS", false)};
+  return setting;
+}
+
 DisplaySetting& NightShadowPreset() {
   static const DisplaySpec spec = [] {
     DisplaySpec available = kExtraNightShadows;
@@ -453,6 +462,7 @@ DisplaySetting* CustomSetting(uint32_t id) {
   if (id == kWindowMode.id) return &WindowMode();
   if (id == kBorderless.id) return &Borderless();
   if (id == kExtraNightShadows.id) return &NightShadowPreset();
+  if (id == kSeasonalEvents.id) return &SeasonalEvents();
   return nullptr;
 }
 
@@ -685,7 +695,7 @@ std::string DisplayMenuRedirect(const std::string& guest_path, const std::string
       !BulletTracers().menu_owned && !SkipIntro().menu_owned && !SkipMenu().menu_owned &&
       !FocusPause().menu_owned && !Letterbox().menu_owned && !Pillarbox().menu_owned &&
       !TransparentMap().menu_owned && !FpsCounter().menu_owned && !WindowMode().menu_owned &&
-      !Borderless().menu_owned && !NightShadowPreset().menu_owned)
+      !Borderless().menu_owned && !NightShadowPreset().menu_owned && !SeasonalEvents().menu_owned)
     return {};
   // Resolve the real source through the normal install/overlay logic. The
   // nested redirect must not enter this function again.
@@ -723,6 +733,7 @@ std::string DisplayMenuRedirect(const std::string& guest_path, const std::string
   const bool fps_counter = FpsCounter().menu_owned && InsertGameToggle(xml, kFpsCounter);
   const bool window_mode = WindowMode().menu_owned && InsertGameToggle(xml, kWindowMode);
   const bool borderless = Borderless().menu_owned && InsertGameToggle(xml, kBorderless);
+  const bool seasonal = SeasonalEvents().menu_owned && InsertGameToggle(xml, kSeasonalEvents);
   const auto& night_preset = NightShadowPreset();
   const bool night_shadows = night_preset.menu_owned &&
       InsertChoiceRows(xml, night_preset.spec, "SCR_GAME", "SCR_TGAME", night_preset.spec.choices);
@@ -739,7 +750,7 @@ std::string DisplayMenuRedirect(const std::string& guest_path, const std::string
   if (!bloom && !filter && !taxi && !wardrobe && !car && !foot && !run && !ladders &&
       !scoped && !sniper && !indicators && !traces && !skip_intro && !skip_menu && !focus_pause &&
       !letterbox && !pillarbox && !transparent_map && !fps_counter && !window_mode && !borderless &&
-      !night_shadows && !shake && !action_camera && !stunt_jump && !fov && !fps)
+      !seasonal && !night_shadows && !shake && !action_camera && !stunt_jump && !fov && !fps)
     return {};
 
   if (files.directory.empty()) {
@@ -763,13 +774,17 @@ std::string DisplayMenuRedirect(const std::string& guest_path, const std::string
 void GtaivDisplaySettingsFrame(Ctx& c) {
   auto& bloom = Bloom();
   auto& filter = ScreenFilter();
-  if ((!bloom.reload.load(std::memory_order_acquire) && !filter.reload.load(std::memory_order_acquire)) ||
-      !Rd32(0x00F488EC) || Rd8(0x018CB06C)) return;
+  if (!Rd32(0x00F488EC) || Rd8(0x018CB06C)) return;
+  const bool seasonal_changed = GtaivSelectSeasonalTimecycle(SeasonalEvents().Value() != 0);
+  if (!seasonal_changed && !bloom.reload.load(std::memory_order_acquire) &&
+      !filter.reload.load(std::memory_order_acquire)) return;
   const bool bloom_changed = bloom.reload.exchange(false, std::memory_order_acq_rel);
   const bool filter_changed = filter.reload.exchange(false, std::memory_order_acq_rel);
   hook::KeepRegs keep(c);
   CallGuest(c, 0x00A3B450, {});  // reload the active episode's timecycle
   if (LogTimecycle()) {
+    if (seasonal_changed)
+      WarnF("gtaiv: Seasonal Events: %s; reloaded timecycle\n", SeasonalEventName(GtaivSeasonalEvent()));
     if (bloom_changed) WarnF("gtaiv: Bloom %s; reloaded timecycle\n", kToggleChoices[bloom.Value()]);
     if (filter_changed)
       WarnF("gtaiv: Screen Filter %s; reloaded timecycle\n", kFilterChoices[filter.Value()]);
@@ -786,7 +801,7 @@ void f_0049BD90(Ctx& c) {
                           &ActionCamera(), &StuntJumpCamera(), &TurnIndicators(), &BulletTracers(),
                           &SkipIntro(), &SkipMenu(), &FocusPause(), &Letterbox(), &Pillarbox(),
                           &TransparentMap(), &FpsCounter(), &WindowMode(), &Borderless(),
-                          &NightShadowPreset()}) {
+                          &NightShadowPreset(), &SeasonalEvents()}) {
       if (setting->menu_owned && strcasecmp(key, setting->spec.key) == 0) {
         c.eax = setting->spec.id;
         c.esp += 4;

@@ -712,6 +712,29 @@ void TestWindowModeOwnership() {
   [d removeVolatileDomainForName:NSArgumentDomain];
 }
 
+void TestSeasonalEventsOwnership() {
+  auto* d = [NSUserDefaults standardUserDefaults];
+  [d setVolatileDomain:@{} forName:NSArgumentDomain];
+  ApplySeasonalEventsOwner(d);
+  EXPECT(ControlsToggleSelection(d, kSeasonalEventsKey, kSeasonalEventsInGameKey) == 0);
+  EXPECT(std::string(std::getenv("GTAIV_SEASONAL_EVENTS") ?: "") == "0");
+  EXPECT(std::getenv("GTAIV_SEASONAL_EVENTS_OWNER") == nullptr);
+
+  [d setVolatileDomain:@{kSeasonalEventsKey:@YES, kSeasonalEventsInGameKey:@YES}
+                forName:NSArgumentDomain];
+  ApplySeasonalEventsOwner(d);
+  EXPECT(ControlsToggleSelection(d, kSeasonalEventsKey, kSeasonalEventsInGameKey) == 2);
+  EXPECT(std::string(std::getenv("GTAIV_SEASONAL_EVENTS") ?: "") == "1");
+  EXPECT(std::string(std::getenv("GTAIV_SEASONAL_EVENTS_OWNER") ?: "") == "menu");
+
+  [d setVolatileDomain:@{kSeasonalEventsKey:@YES} forName:NSArgumentDomain];
+  ApplySeasonalEventsOwner(d);
+  EXPECT(ControlsToggleSelection(d, kSeasonalEventsKey, kSeasonalEventsInGameKey) == 1);
+  EXPECT(std::getenv("GTAIV_SEASONAL_EVENTS_OWNER") == nullptr);
+  [d removeVolatileDomainForName:NSArgumentDomain];
+  unsetenv("GTAIV_SEASONAL_EVENTS");
+}
+
 void TestBorderlessOwnership() {
   NSUserDefaults* d = [[NSUserDefaults alloc] initWithSuiteName:@"launcher_options_test.borderless"];
   RegisterDefaults(d);
@@ -879,6 +902,7 @@ int main() {
     TestFpsCounterOwnership();
     TestWindowModeOwnership();
     TestBorderlessOwnership();
+    TestSeasonalEventsOwnership();
     TestExtraNightShadowOwnership();
     TestCameraShakeOwnership();
     TestActionCameraOwnership();

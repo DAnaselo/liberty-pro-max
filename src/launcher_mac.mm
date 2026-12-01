@@ -92,6 +92,7 @@ void Launch(NSString* folder, NSUserDefaults* d, const Args& args) {
   ApplyFocusPauseOwner(d);
   ApplyLetterbox(d);
   ApplyExtraNightShadows(d);
+  ApplySeasonalEventsOwner(d);
   ApplyPillarboxOwner(d);
   ApplyTransparentMapOwner(d);
   ApplyFpsCounterOwner(d);
@@ -461,6 +462,7 @@ static NSString* AchievementGameTitle(gtaiv::achievements::Game game) {
 @property(strong) NSTabView* tabs;
 @property(strong) NSPopUpButton* shadows;
 @property(strong) NSPopUpButton* extraNightShadows;
+@property(strong) NSPopUpButton* seasonalEvents;
 @property(strong) NSPopUpButton* reflections;
 @property(strong) NSPopUpButton* rayTracing;
 // The anti-aliasing row's note while ray tracing on a GPU with MetalFX's
@@ -642,6 +644,8 @@ constexpr CGFloat kWindowWidth = 760, kNoteWidth = 520;
   self.extraNightShadows = [self popup:@[ @"Stock", @"Off", @"Lamps", @"Lamps + Headlights",
                                          @"Use in-game setting (Game)" ]
                               selected:ExtraNightShadowSelection(d)];
+  self.seasonalEvents = [self popup:@[@"Off", @"On", @"Use in-game setting (Game)"]
+                            selected:ControlsToggleSelection(d, kSeasonalEventsKey, kSeasonalEventsInGameKey)];
   NSTextField* shadowNote = [NSTextField labelWithString:@"Sharper shadow edges; about 3 ms of GPU time a frame."];
   self.reflections = [self popup:@[ @"As in the game", @"High (twice the resolution)" ]
                         selected:std::clamp<NSInteger>([d integerForKey:kReflectionsKey], 0, 1)];
@@ -693,6 +697,7 @@ constexpr CGFloat kWindowWidth = 760, kNoteWidth = 520;
   self.letterbox = [self popup:@[@"Stock", @"Off", @"On", @"Use in-game setting (Game)"]
                         selected:LetterboxSelection(d)];
   [rows addObject:@[[self label:@"Cutscene Letterbox:"], self.letterbox]];
+  [rows addObject:@[[self label:@"Seasonal Events:"], self.seasonalEvents]];
   self.shaderChoices = [NSMutableArray new];
   self.instantStopTaxi = [self popup:@[@"Off", @"On", @"Use in-game setting (Controls)"]
                             selected:InstantStopTaxiSelection(d)];
@@ -1076,6 +1081,7 @@ constexpr CGFloat kWindowWidth = 760, kNoteWidth = 520;
   storeToggle(self.pillarbox, kPillarboxKey, kPillarboxInGameKey);
   storeToggle(self.transparentMap, kTransparentMapKey, kTransparentMapInGameKey);
   storeToggle(self.fpsCounter, kFpsCounterKey, kFpsCounterInGameKey);
+  storeToggle(self.seasonalEvents, kSeasonalEventsKey, kSeasonalEventsInGameKey);
   const NSInteger bloom = self.bloom.indexOfSelectedItem;
   Store(d, kBloomInGameKey, @(bloom == 2));
   if (bloom < 2) Store(d, kBloomKey, @(bloom == 1));

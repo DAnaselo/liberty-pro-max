@@ -30,6 +30,14 @@ enabled, the menu also offers **Lamps+Beams+Car**. It adds vehicle shadows
 from local lights while keeping the player's own car and its occupants out
 of local shadow maps while its headlights cast shadows. Ray tracing uses
 its own light and shadow settings.
+**Seasonal Events** in Mac Advanced is Off by default. On uses the local date
+to load FusionFix's Halloween lighting from October 30 through November 1 or
+winter lighting from December 30 through January 2. The matching base and
+extended timecycle files must be present in the FusionFix update folder.
+**Use in-game setting (Game)** gives the title and pause menus control of the
+switch. Changes take effect in the loaded world. Winter currently covers the
+timecycle tables. Snow rendering, winter gameplay changes, event notices
+and manual seasonal cheats are still pending.
 **Skip Intro** can use the launcher's On or Off choice, or the title and
 pause **Game** menus. A choice made in the game takes effect on the next launch.
 **Skip Menu** uses the same ownership choices for continuing from the last save.
