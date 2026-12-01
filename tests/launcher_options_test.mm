@@ -712,6 +712,28 @@ void TestWindowModeOwnership() {
   [d removeVolatileDomainForName:NSArgumentDomain];
 }
 
+void TestBorderlessOwnership() {
+  NSUserDefaults* d = [[NSUserDefaults alloc] initWithSuiteName:@"launcher_options_test.borderless"];
+  RegisterDefaults(d);
+  EXPECT(ControlsToggleSelection(d, kBorderlessKey, kBorderlessInGameKey) == 0);
+  ApplyBorderlessOwner(d);
+  EXPECT(std::string(std::getenv("GTAIV_WINDOW_BORDERLESS") ?: "") == "0");
+  EXPECT(std::getenv("GTAIV_WINDOW_BORDERLESS_OWNER") == nullptr);
+
+  [d setVolatileDomain:@{kBorderlessKey:@YES, kBorderlessInGameKey:@YES} forName:NSArgumentDomain];
+  EXPECT(ControlsToggleSelection(d, kBorderlessKey, kBorderlessInGameKey) == 2);
+  ApplyBorderlessOwner(d);
+  EXPECT(std::string(std::getenv("GTAIV_WINDOW_BORDERLESS") ?: "") == "1");
+  EXPECT(std::string(std::getenv("GTAIV_WINDOW_BORDERLESS_OWNER") ?: "") == "menu");
+
+  [d setVolatileDomain:@{kBorderlessKey:@YES} forName:NSArgumentDomain];
+  EXPECT(ControlsToggleSelection(d, kBorderlessKey, kBorderlessInGameKey) == 1);
+  ApplyBorderlessOwner(d);
+  EXPECT(std::string(std::getenv("GTAIV_WINDOW_BORDERLESS") ?: "") == "1");
+  EXPECT(std::getenv("GTAIV_WINDOW_BORDERLESS_OWNER") == nullptr);
+  [d removeVolatileDomainForName:NSArgumentDomain];
+}
+
 void TestSniperOwnership() {
   NSUserDefaults* d = [[NSUserDefaults alloc] initWithSuiteName:@"launcher_options_test.sniper"];
   RegisterDefaults(d);
@@ -830,6 +852,7 @@ int main() {
     TestTransparentMapOwnership();
     TestFpsCounterOwnership();
     TestWindowModeOwnership();
+    TestBorderlessOwnership();
     TestCameraShakeOwnership();
     TestActionCameraOwnership();
     TestStuntJumpCameraOwnership();

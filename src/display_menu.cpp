@@ -21,6 +21,9 @@
 #if defined(__APPLE__)
 #include <TargetConditionals.h>
 #endif
+#if TARGET_OS_OSX
+#include "runtime/hle/user32_window.h"
+#endif
 
 #include "hook_util.h"
 #include "option.h"
@@ -123,6 +126,8 @@ constexpr DisplaySpec kFpsCounter{0xBC, "PREF_FPSCOUNTER", "FPS Counter", "fps-c
 
 constexpr DisplaySpec kWindowMode{0xBD, "PREF_WINDOWED", "Windowed", "windowed",
                                    "GTAIV_WINDOWED_OWNER", kToggleChoices, false, "Game menu"};
+constexpr DisplaySpec kBorderless{0xBE, "PREF_BORDERLESS", "Borderless", "borderless",
+                                   "GTAIV_WINDOW_BORDERLESS_OWNER", kToggleChoices, false, "Game menu"};
 
 constexpr gaddr kWindowed = 0x01745F23;  // grcWindow::ms_bWindowed
 constexpr gaddr kGameWindow = 0x01752060;
@@ -145,6 +150,8 @@ uint32_t ParseChoice(std::string_view text, uint32_t count, uint32_t fallback) {
   const auto result = std::from_chars(text.data(), end, value);
   return result.ec == std::errc{} && result.ptr == end && value < count ? value : fallback;
 }
+
+void ApplyBorderlessWindow();
 
 struct DisplaySetting {
   const DisplaySpec& spec;
@@ -193,6 +200,7 @@ struct DisplaySetting {
     value.store(choice, std::memory_order_relaxed);
     if (spec.id == kTurnIndicators.id && !choice) GtaivClearTurnIndicators();
     if (spec.id == kFocusPause.id) GtaivSetPauseOnFocusLoss(choice != 0);
+    if (spec.id == kBorderless.id) ApplyBorderlessWindow();
     if (spec.reload_timecycle) reload.store(true, std::memory_order_release);
     if (spec.id == kFrameLimit.id && LogTimecycle())
       WarnF("gtaiv: FPS Limiter changed to %s\n", spec.choices[choice]);
@@ -336,6 +344,51 @@ DisplaySetting& WindowMode() {
   return setting;
 }
 
+DisplaySetting& Borderless() {
+  static DisplaySetting setting{kBorderless, OptionOn("GTAIV_WINDOW_BORDERLESS", false)};
+  return setting;
+}
+
+#if TARGET_OS_OSX
+void FitBorderlessWindow(SDL_Window* window) {
+  if (SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN) return;
+  SDL_Rect bounds{};
+  int x, y, w, h;
+  if (!SDL_GetDisplayBounds(SDL_GetDisplayForWindow(window), &bounds) ||
+      !SDL_GetWindowPosition(window, &x, &y) || !SDL_GetWindowSize(window, &w, &h) ||
+      bounds.w <= 0 || bounds.h <= 0 || w <= 0 || h <= 0) return;
+  if (x >= bounds.x && y >= bounds.y && x + w <= bounds.x + bounds.w &&
+      y + h <= bounds.y + bounds.h) return;
+
+  // The runtime applies the guest's size to SDL, but the host can still be
+  // at the old position. Keep a large window on its current display.
+  const double scale = std::min(double(bounds.w) / w, double(bounds.h) / h);
+  if (scale < 1.0) {
+    w = std::max(1, int(w * scale));
+    h = std::max(1, int(h * scale));
+    SDL_SetWindowSize(window, w, h);
+  }
+  SDL_SetWindowPosition(window, bounds.x + (bounds.w - w) / 2, bounds.y + (bounds.h - h) / 2);
+}
+#endif
+
+void ApplyBorderlessWindow() {
+#if TARGET_OS_OSX
+  // SDL remembers the windowed style across a macOS fullscreen transition.
+  // Apply it on the video thread without activating or showing the window.
+  const bool queued = SDL_RunOnMainThread([](void*) {
+    SDL_Window* window = SdlWindowFor(Rd32(kGameWindow));
+    if (!window) return;
+    const bool borderless = Borderless().Value();
+    if (!SDL_SetWindowBordered(window, !borderless))
+      WarnF("gtaiv: could not set the window frame: %s\n", SDL_GetError());
+    else if (borderless)
+      FitBorderlessWindow(window);
+  }, nullptr, false);
+  if (!queued) WarnF("gtaiv: could not queue the window frame change: %s\n", SDL_GetError());
+#endif
+}
+
 float LauncherFov() {
   static const float degrees = [] {
     const char* text = std::getenv("GTAIV_FOV");
@@ -380,6 +433,7 @@ DisplaySetting* CustomSetting(uint32_t id) {
   if (id == kTransparentMap.id) return &TransparentMap();
   if (id == kFpsCounter.id) return &FpsCounter();
   if (id == kWindowMode.id) return &WindowMode();
+  if (id == kBorderless.id) return &Borderless();
   return nullptr;
 }
 
@@ -608,7 +662,8 @@ std::string DisplayMenuRedirect(const std::string& guest_path, const std::string
       !ActionCamera().menu_owned && !StuntJumpCamera().menu_owned && !TurnIndicators().menu_owned &&
       !BulletTracers().menu_owned && !SkipIntro().menu_owned && !SkipMenu().menu_owned &&
       !FocusPause().menu_owned && !Letterbox().menu_owned && !Pillarbox().menu_owned &&
-      !TransparentMap().menu_owned && !FpsCounter().menu_owned && !WindowMode().menu_owned)
+      !TransparentMap().menu_owned && !FpsCounter().menu_owned && !WindowMode().menu_owned &&
+      !Borderless().menu_owned)
     return {};
   // Resolve the real source through the normal install/overlay logic. The
   // nested redirect must not enter this function again.
@@ -645,6 +700,7 @@ std::string DisplayMenuRedirect(const std::string& guest_path, const std::string
   const bool transparent_map = TransparentMap().menu_owned && InsertGameToggle(xml, kTransparentMap);
   const bool fps_counter = FpsCounter().menu_owned && InsertGameToggle(xml, kFpsCounter);
   const bool window_mode = WindowMode().menu_owned && InsertGameToggle(xml, kWindowMode);
+  const bool borderless = Borderless().menu_owned && InsertGameToggle(xml, kBorderless);
   const bool shake = CameraShake().menu_owned && InsertDisplayRows(xml, kCameraShake, "MENU_DISPLAY_ON_OFF");
   const bool action_camera = ActionCamera().menu_owned &&
                              InsertDisplayRows(xml, kActionCamera, "MENU_DISPLAY_ON_OFF");
@@ -657,7 +713,7 @@ std::string DisplayMenuRedirect(const std::string& guest_path, const std::string
                    InsertChoiceRows(xml, kFrameLimit, "SCR_ADVANCED", "SCR_TGRAPHICS", frame_labels);
   if (!bloom && !filter && !taxi && !wardrobe && !car && !foot && !run && !ladders &&
       !scoped && !sniper && !indicators && !traces && !skip_intro && !skip_menu && !focus_pause &&
-      !letterbox && !pillarbox && !transparent_map && !fps_counter && !window_mode &&
+      !letterbox && !pillarbox && !transparent_map && !fps_counter && !window_mode && !borderless &&
       !shake && !action_camera && !stunt_jump && !fov && !fps)
     return {};
 
@@ -704,7 +760,7 @@ void f_0049BD90(Ctx& c) {
                           &AutoClimbLadders(), &ScopedMovement(), &ExtendedSniper(), &CameraShake(),
                           &ActionCamera(), &StuntJumpCamera(), &TurnIndicators(), &BulletTracers(),
                           &SkipIntro(), &SkipMenu(), &FocusPause(), &Letterbox(), &Pillarbox(),
-                          &TransparentMap(), &FpsCounter(), &WindowMode()}) {
+                          &TransparentMap(), &FpsCounter(), &WindowMode(), &Borderless()}) {
       if (setting->menu_owned && strcasecmp(key, setting->spec.key) == 0) {
         c.eax = setting->spec.id;
         c.esp += 4;
@@ -746,10 +802,28 @@ void hook_00402F09(Ctx& c) {
   Wr32(c.esp + 16, fit_h);
 }
 
+// FUN_00402EA0 has applied the windowed client size with MoveWindow.
+void hook_00402F11(Ctx& c) {
+  c.ecx = Rd32(c.esp + 0x2C);
+  if (Borderless().Value()) ApplyBorderlessWindow();
+}
+
 // The window procedure has flipped ms_bWindowed and is queuing its reset.
 void hook_00403079(Ctx&) {
   Wr8(kModeChangePending, 1);
   WindowMode().Set(Rd8(kWindowed) != 0);
+}
+
+// FUN_00406320 records the main window returned by FUN_00403130.
+void hook_00406802(Ctx& c) {
+  Wr32(kGameWindow, c.eax);
+  if (c.eax && Borderless().Value()) ApplyBorderlessWindow();
+}
+
+// The display reset used SetWindowPos before clearing its pending flag.
+void hook_00407586(Ctx& c) {
+  Wr8(kModeChangePending, uint8_t(c.ebx));
+  if (Borderless().Value()) ApplyBorderlessWindow();
 }
 
 void hook_0048DB56(Ctx& c) { WriteScaler(c.ecx, c.edx); }

@@ -85,6 +85,7 @@ extern "C" void GtaivSyncSaves(const char* when);  // save_sync_mac.mm
 void Launch(NSString* folder, NSUserDefaults* d, const Args& args) {
   ApplyOptions(d);
   ApplyWindowModeOwner(d);
+  ApplyBorderlessOwner(d);
   ApplyLauncherLanguage(d);
   ApplySkipIntroOwner(d);
   ApplySkipMenuOwner(d);
@@ -450,6 +451,7 @@ static NSString* AchievementGameTitle(gtaiv::achievements::Game game) {
 @property(strong) NSPopUpButton* pillarbox;
 @property(strong) NSPopUpButton* transparentMap;
 @property(strong) NSPopUpButton* fpsCounter;
+@property(strong) NSPopUpButton* borderless;
 @property(strong) NSButton* overNotch;
 @property(strong) NSButton* mods;
 @property(strong) NSTextField* modsNote;
@@ -544,6 +546,8 @@ constexpr CGFloat kWindowWidth = 760, kNoteWidth = 520;
 
   self.display = [self popup:@[ @"Full screen", @"Window", @"Use in-game setting (Game)" ]
                     selected:WindowModeSelection(d)];
+  self.borderless = [self popup:@[ @"Off", @"On", @"Use in-game setting (Game)" ]
+                       selected:ControlsToggleSelection(d, kBorderlessKey, kBorderlessInGameKey)];
   self.vsync = [self popup:@[ @"As set in the game", @"On", @"Off" ]
                   selected:std::clamp<NSInteger>([d integerForKey:kVsyncKey], 0, 2)];
   self.frameLimit = [self popup:@[ @"Off", @"30 fps", @"60 fps", @"120 fps", @"Use in-game setting (Graphics)" ]
@@ -602,6 +606,7 @@ constexpr CGFloat kWindowWidth = 760, kNoteWidth = 520;
   NSGridView* grid = [NSGridView gridViewWithViews:@[
     @[ [self label:@"Game folder:"], folderRow ],
     @[ [self label:@"Display:"], self.display ],
+    @[ [self label:@"Borderless window:"], self.borderless ],
     @[ NSGridCell.emptyContentView, self.overNotch ],
     @[ [self label:@"Vertical sync:"], self.vsync ],
     @[ [self label:@"Frame limit:"], self.frameLimit ],
@@ -999,6 +1004,9 @@ constexpr CGFloat kWindowWidth = 760, kNoteWidth = 520;
   Store(d, kWindowModeInGameKey, @(window_mode == kWindowModeInGame));
   if (window_mode >= 0 && window_mode < kWindowModeInGame)
     Store(d, kWindowKey, @(window_mode == 1));
+  const NSInteger borderless = self.borderless.indexOfSelectedItem;
+  Store(d, kBorderlessInGameKey, @(borderless == 2));
+  if (borderless >= 0 && borderless < 2) Store(d, kBorderlessKey, @(borderless == 1));
   Store(d, kOverNotchKey, @(self.overNotch.state == NSControlStateValueOn));
   Store(d, kVsyncKey, @(self.vsync.indexOfSelectedItem));
   const NSInteger frame_limit = self.frameLimit.indexOfSelectedItem;

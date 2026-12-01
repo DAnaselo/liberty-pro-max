@@ -133,6 +133,9 @@ hook 004F2036 004F203D   # physics pair list: main takes pairs too before waitin
 hook 008559B1 008559B8   # windowed menu: seed the startup mode
 hook 00403079 00403080   # windowed menu: persist Alt+Enter's requested mode
 hook 00402F09 00402F0B   # windowed menu: fit the host window inside the desktop
+hook 00406802 00406807   # borderless window: apply the saved style to the main window
+hook 00402F11 00402F15   # borderless window: fit after windowed placement
+hook 00407586 0040758C   # borderless window: fit after the display reset
 hook 00855D82 00855D8C   # gtaDefSched worker mask: GTAIV_JOB_WORKERS workers (game: 3)
 hook 0079BADB 0079BAE2   # audio engine buffer wait: a 250 us sleep, not Sleep(0) (GTAIV_AUDIO_SPIN)
 hook 006D4F92 006D4F97   # population removal: due-record allowance 20 (GTAIV_DESPAWN_NEED; game: 5)
