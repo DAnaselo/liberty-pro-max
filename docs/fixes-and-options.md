@@ -9,6 +9,11 @@ with the MetalFX resolution and sharpening, the console gamma (off, the
 Xbox 360's or the PS3's contrast), the performance overlay,
 skipping the logo screens, continuing the last save, the game's language,
 mods (**Open Mods Folder**) and the saves' folder (**Open Saves Folder**).
+The Mac launcher can give the title and pause **Game** menus control of
+**Windowed**. Menu changes and Alt+Enter use the game's display reset and
+save that choice for the next launch. In Windowed mode the window fits
+inside the desktop. The game's render resolution is kept. Explicit game
+arguments can choose the starting mode for a launch.
 **Skip Intro** can use the launcher's On or Off choice, or the title and
 pause **Game** menus. A choice made in the game takes effect on the next launch.
 **Skip Menu** uses the same ownership choices for continuing from the last save.

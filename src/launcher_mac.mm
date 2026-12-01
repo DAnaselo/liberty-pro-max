@@ -84,6 +84,7 @@ extern "C" void GtaivSyncSaves(const char* when);  // save_sync_mac.mm
 // environment. Returns only if that failed.
 void Launch(NSString* folder, NSUserDefaults* d, const Args& args) {
   ApplyOptions(d);
+  ApplyWindowModeOwner(d);
   ApplyLauncherLanguage(d);
   ApplySkipIntroOwner(d);
   ApplySkipMenuOwner(d);
@@ -541,7 +542,8 @@ constexpr CGFloat kWindowWidth = 760, kNoteWidth = 520;
   NSButton* choose = [NSButton buttonWithTitle:@"Choose…" target:self action:@selector(choose:)];
   NSStackView* folderRow = [NSStackView stackViewWithViews:@[ self.folderField, choose ]];
 
-  self.display = [self popup:@[ @"Full screen", @"Window" ] selected:[d boolForKey:kWindowKey] ? 1 : 0];
+  self.display = [self popup:@[ @"Full screen", @"Window", @"Use in-game setting (Game)" ]
+                    selected:WindowModeSelection(d)];
   self.vsync = [self popup:@[ @"As set in the game", @"On", @"Off" ]
                   selected:std::clamp<NSInteger>([d integerForKey:kVsyncKey], 0, 2)];
   self.frameLimit = [self popup:@[ @"Off", @"30 fps", @"60 fps", @"120 fps", @"Use in-game setting (Graphics)" ]
@@ -993,7 +995,10 @@ constexpr CGFloat kWindowWidth = 760, kNoteWidth = 520;
 - (void)play:(id)sender {
   NSUserDefaults* d = NSUserDefaults.standardUserDefaults;
   [d setObject:self.folder forKey:kFolderKey];
-  Store(d, kWindowKey, @(self.display.indexOfSelectedItem == 1));
+  const NSInteger window_mode = self.display.indexOfSelectedItem;
+  Store(d, kWindowModeInGameKey, @(window_mode == kWindowModeInGame));
+  if (window_mode >= 0 && window_mode < kWindowModeInGame)
+    Store(d, kWindowKey, @(window_mode == 1));
   Store(d, kOverNotchKey, @(self.overNotch.state == NSControlStateValueOn));
   Store(d, kVsyncKey, @(self.vsync.indexOfSelectedItem));
   const NSInteger frame_limit = self.frameLimit.indexOfSelectedItem;

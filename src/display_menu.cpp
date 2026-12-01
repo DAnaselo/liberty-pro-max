@@ -121,6 +121,13 @@ constexpr DisplaySpec kTransparentMap{0xBB, "PREF_TRANSPARENTMAPMENU", "Transpar
 constexpr DisplaySpec kFpsCounter{0xBC, "PREF_FPSCOUNTER", "FPS Counter", "fps-counter",
                                   "GTAIV_FPS_COUNTER_OWNER", kToggleChoices, false, "Game menu"};
 
+constexpr DisplaySpec kWindowMode{0xBD, "PREF_WINDOWED", "Windowed", "windowed",
+                                   "GTAIV_WINDOWED_OWNER", kToggleChoices, false, "Game menu"};
+
+constexpr gaddr kWindowed = 0x01745F23;  // grcWindow::ms_bWindowed
+constexpr gaddr kGameWindow = 0x01752060;
+constexpr gaddr kModeChangePending = 0x01745579;
+
 double g_custom_frame_rate = 0;
 
 bool MenuOwns(const DisplaySpec& spec) {
@@ -324,6 +331,11 @@ DisplaySetting& FpsCounter() {
   return setting;
 }
 
+DisplaySetting& WindowMode() {
+  static DisplaySetting setting{kWindowMode, OptionOn("GTAIV_WINDOWED", false)};
+  return setting;
+}
+
 float LauncherFov() {
   static const float degrees = [] {
     const char* text = std::getenv("GTAIV_FOV");
@@ -367,6 +379,7 @@ DisplaySetting* CustomSetting(uint32_t id) {
   if (id == kPillarbox.id) return &Pillarbox();
   if (id == kTransparentMap.id) return &TransparentMap();
   if (id == kFpsCounter.id) return &FpsCounter();
+  if (id == kWindowMode.id) return &WindowMode();
   return nullptr;
 }
 
@@ -374,10 +387,36 @@ constexpr uint32_t kPreferences = 0x010FC0B8;
 constexpr uint32_t kScalers = 0x010FC3A8;
 
 uint32_t ReadPreference(uint32_t id) {
+  if (id == kWindowMode.id && WindowMode().menu_owned) return Rd8(kWindowed) != 0;
   if (const auto* setting = CustomSetting(id)) return setting->Value();
   return Rd32(kPreferences + id * 4);
 }
-void WritePreference(uint32_t id, uint32_t value) {
+void SetWindowMode(Ctx& c, bool windowed) {
+  DisplaySetting& setting = WindowMode();
+  if (!setting.menu_owned) return;
+  if (windowed == (Rd8(kWindowed) != 0)) {
+    setting.Set(windowed);
+    return;
+  }
+
+  const uint32_t hwnd = Rd32(kGameWindow);
+  if (!hwnd) return;
+  const uint32_t previous = setting.Value();
+  setting.Set(windowed);
+  if (setting.Value() != windowed) return;
+
+  // The game's existing Alt+Enter path saves the window rectangle and
+  // asks the render thread for a device reset. Deliver it just as the game
+  // receives Alt+Enter so the host and guest follow the same transition.
+  constexpr gaddr kSendMessageA = 0x00D6B468;
+  constexpr uint32_t kWmSysKeyDown = 0x0104, kVkReturn = 0x0D;
+  const hook::KeepRegs saved(c);
+  CallGuest(c, Rd32(kSendMessageA), {hwnd, kWmSysKeyDown, kVkReturn, 0});
+  if (windowed != (Rd8(kWindowed) != 0)) setting.Set(previous);
+}
+
+void WritePreference(Ctx& c, uint32_t id, uint32_t value) {
+  if (id == kWindowMode.id) return SetWindowMode(c, value != 0);
   if (auto* setting = CustomSetting(id)) setting->Set(setting->spec.choices.size() == 2 ? value != 0 : value);
   else Wr32(kPreferences + id * 4, value);
 }
@@ -569,7 +608,7 @@ std::string DisplayMenuRedirect(const std::string& guest_path, const std::string
       !ActionCamera().menu_owned && !StuntJumpCamera().menu_owned && !TurnIndicators().menu_owned &&
       !BulletTracers().menu_owned && !SkipIntro().menu_owned && !SkipMenu().menu_owned &&
       !FocusPause().menu_owned && !Letterbox().menu_owned && !Pillarbox().menu_owned &&
-      !TransparentMap().menu_owned && !FpsCounter().menu_owned)
+      !TransparentMap().menu_owned && !FpsCounter().menu_owned && !WindowMode().menu_owned)
     return {};
   // Resolve the real source through the normal install/overlay logic. The
   // nested redirect must not enter this function again.
@@ -605,6 +644,7 @@ std::string DisplayMenuRedirect(const std::string& guest_path, const std::string
   const bool pillarbox = Pillarbox().menu_owned && InsertGameToggle(xml, kPillarbox);
   const bool transparent_map = TransparentMap().menu_owned && InsertGameToggle(xml, kTransparentMap);
   const bool fps_counter = FpsCounter().menu_owned && InsertGameToggle(xml, kFpsCounter);
+  const bool window_mode = WindowMode().menu_owned && InsertGameToggle(xml, kWindowMode);
   const bool shake = CameraShake().menu_owned && InsertDisplayRows(xml, kCameraShake, "MENU_DISPLAY_ON_OFF");
   const bool action_camera = ActionCamera().menu_owned &&
                              InsertDisplayRows(xml, kActionCamera, "MENU_DISPLAY_ON_OFF");
@@ -617,7 +657,8 @@ std::string DisplayMenuRedirect(const std::string& guest_path, const std::string
                    InsertChoiceRows(xml, kFrameLimit, "SCR_ADVANCED", "SCR_TGRAPHICS", frame_labels);
   if (!bloom && !filter && !taxi && !wardrobe && !car && !foot && !run && !ladders &&
       !scoped && !sniper && !indicators && !traces && !skip_intro && !skip_menu && !focus_pause &&
-      !letterbox && !pillarbox && !transparent_map && !fps_counter && !shake && !action_camera && !stunt_jump && !fov && !fps)
+      !letterbox && !pillarbox && !transparent_map && !fps_counter && !window_mode &&
+      !shake && !action_camera && !stunt_jump && !fov && !fps)
     return {};
 
   if (files.directory.empty()) {
@@ -663,7 +704,7 @@ void f_0049BD90(Ctx& c) {
                           &AutoClimbLadders(), &ScopedMovement(), &ExtendedSniper(), &CameraShake(),
                           &ActionCamera(), &StuntJumpCamera(), &TurnIndicators(), &BulletTracers(),
                           &SkipIntro(), &SkipMenu(), &FocusPause(), &Letterbox(), &Pillarbox(),
-                          &TransparentMap(), &FpsCounter()}) {
+                          &TransparentMap(), &FpsCounter(), &WindowMode()}) {
       if (setting->menu_owned && strcasecmp(key, setting->spec.key) == 0) {
         c.eax = setting->spec.id;
         c.esp += 4;
@@ -672,6 +713,43 @@ void f_0049BD90(Ctx& c) {
     }
   }
   f_0049BD90_lifted(c);
+}
+
+// FUN_00855900 uses esi as the windowed argument's presence flag, and
+// ebx as the fullscreen argument's flag. Let explicit game arguments win.
+void hook_008559B1(Ctx& c) {
+  hook::CmpFlags<4>(c, c.eax, c.edi);
+  c.esi = c.eax != c.edi ? c.eax : 0;
+  if (!c.esi && !c.ebx && WindowMode().menu_owned)
+    c.esi = WindowMode().Value();
+}
+
+// FUN_00402EA0 centers a window with MoveWindow. Keep its requested back
+// buffer dimensions in edi/esi, but fit the outer window inside the desktop
+// so the runtime treats it as a window even at desktop render resolution.
+void hook_00402F09(Ctx& c) {
+  hook::Push(c, c.edx);
+  hook::Push(c, c.eax);
+  if (!WindowMode().menu_owned || !Rd8(kWindowed)) return;
+
+  const int desktop_w = int32_t(c.ebx), desktop_h = int32_t(c.ebp);
+  const int w = int32_t(Rd32(c.esp + 12)), h = int32_t(Rd32(c.esp + 16));
+  constexpr int kDesktopMargin = 64;
+  if (desktop_w <= kDesktopMargin || desktop_h <= kDesktopMargin || w <= 0 || h <= 0) return;
+  const double scale = std::min(double(desktop_w - kDesktopMargin) / w,
+                                double(desktop_h - kDesktopMargin) / h);
+  if (scale >= 1.0) return;
+  const int fit_w = std::max(1, int(w * scale)), fit_h = std::max(1, int(h * scale));
+  Wr32(c.esp + 4, (desktop_w - fit_w) / 2);
+  Wr32(c.esp + 8, (desktop_h - fit_h) / 2);
+  Wr32(c.esp + 12, fit_w);
+  Wr32(c.esp + 16, fit_h);
+}
+
+// The window procedure has flipped ms_bWindowed and is queuing its reset.
+void hook_00403079(Ctx&) {
+  Wr8(kModeChangePending, 1);
+  WindowMode().Set(Rd8(kWindowed) != 0);
 }
 
 void hook_0048DB56(Ctx& c) { WriteScaler(c.ecx, c.edx); }
@@ -685,7 +763,7 @@ void hook_007C3F0F(Ctx& c) { c.ecx = ReadPreference(c.ecx); }
 void hook_007C4785(Ctx& c) { hook::SetLane0(c.xmm[1], float(int32_t(ReadPreference(c.eax)))); }
 void hook_007C9CE4(Ctx& c) { c.ebx = ReadPreference(c.ecx); }
 void hook_007C9DDB(Ctx& c) { hook::CmpFlags<4>(c, ReadPreference(c.edx), 0); }
-void hook_007C9E47(Ctx& c) { WritePreference(c.ecx, c.ebx); }
+void hook_007C9E47(Ctx& c) { WritePreference(c, c.ecx, c.ebx); }
 void hook_007CA193(Ctx& c) { hook::CmpFlags<4>(c, c.edx, ReadPreference(c.edi)); }
-void hook_007CA1A0(Ctx& c) { WritePreference(c.edi, c.edx); }
+void hook_007CA1A0(Ctx& c) { WritePreference(c, c.edi, c.edx); }
 }  // namespace recomp::gen

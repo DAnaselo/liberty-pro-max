@@ -102,6 +102,7 @@ class FallbackTests(unittest.TestCase):
         'GTAIV_FF_NO_WARDROBE_FADE': 'the Mac Advanced tab selector with an in-game owner choice',
         'GTAIV_LOAD_LOG': 'the loading and script diagnostics for development',
         'GTAIV_HIDDEN': 'the runtime mode that hides automated game sessions',
+        'GTAIV_WINDOWED': 'the Mac General display selector seeds the delegated choice',
         'GTAIV_RT_BOUNCE': "ray tracing: the sun's light bounced once, a development switch",
         'GTAIV_RT_OCCLUSION': 'ray tracing: ambient occlusion of its own, a development switch',
         'GTAIV_RT_FORWARD_LIGHTS': "ray tracing: the forward shaders' lamps shadowed, a development switch",
