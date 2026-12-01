@@ -551,6 +551,7 @@ const Fix kFixes[] = {
     {@"WinterWeather", "GTAIV_WINTER_WEATHER", @"Falling snow during the winter event", true, true},
     {@"WinterVehicleTextures", "GTAIV_WINTER_VEHICLE_TEXTURES", @"Snow on vehicles during the winter event", true, true},
     {@"WinterSurfaceEffects", "GTAIV_WINTER_SURFACE_EFFECTS", @"Winter surface effects", true, true},
+    {@"WinterPedestrianReactions", "GTAIV_WINTER_PEDESTRIAN_REACTIONS", @"Quieter pedestrian reactions to driving during winter", true, true},
     {@"PlayerFullDamage", "GTAIV_PLAYER_FULL_DAMAGE", @"Full damage: the player takes bullet damage ×3, explosion, fire and thrown object damage ×1.5", false, true},
     {@"Achievements", "GTAIV_ACHIEVEMENTS", @"Achievements (local)", false, true},
 };
