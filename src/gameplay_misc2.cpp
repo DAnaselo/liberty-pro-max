@@ -26,6 +26,7 @@
 #include "guest_string.h"
 #include "hook_util.h"
 #include "option.h"
+#include "seasonal_events.h"
 #include "runtime/lifted.h"
 #include "runtime/log.h"
 #include "runtime/runtime.h"
@@ -260,14 +261,17 @@ void ToggleComponent(Ctx& c, uint32_t comp) {
 }  // namespace
 
 void f_0084D2B0(Ctx& c) {
-  static const bool on = OptionOn("GTAIV_PHONE_CHEATS", false);
-  uint32_t number = 0;
-  if (on && Rd32(kEpisode) == 0) number = DialledNumber(c);
+  static const bool costumes = OptionOn("GTAIV_PHONE_CHEATS", false);
+  const bool niko = costumes && Rd32(kEpisode) == 0;
+  const bool seasonal = GtaivSeasonalCheatsEnabled();
+  const uint32_t number = niko || seasonal ? DialledNumber(c) : 0;
   f_0084D2B0_lifted(c);
   if (!number) return;
   const std::string dialled = GuestString(number, 16);
-  if (dialled == "4585550100") ToggleComponent(c, 4);  // beta gloves
-  else if (dialled == "2885550100") ToggleComponent(c, 7);  // beta hair
+  if (niko && dialled == "4585550100") ToggleComponent(c, 4);  // beta gloves
+  else if (niko && dialled == "2885550100") ToggleComponent(c, 7);  // beta hair
+  else if (seasonal && dialled == "2665550100") GtaivToggleSeasonalEvent(SeasonalEvent::Halloween);
+  else if (seasonal && dialled == "7665550100") GtaivToggleSeasonalEvent(SeasonalEvent::Winter);
 }
 
 // --- Alternative mission dialogue. Some IV missions keep a global counter of their car banter: 0

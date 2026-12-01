@@ -2,6 +2,10 @@
 
 #include <string>
 
+namespace recomp {
+struct Ctx;
+}
+
 namespace recomp::gen {
 
 enum class SeasonalEvent { None, Halloween, Winter };
@@ -17,7 +21,16 @@ constexpr SeasonalEvent SeasonalEventForDate(int month, int day) {
 
 const char* SeasonalEventName(SeasonalEvent event);
 SeasonalEvent GtaivSeasonalEvent();
-bool GtaivSelectSeasonalTimecycle(bool enabled);
+struct SeasonalChange {
+  bool changed = false;
+  const char* notice = nullptr;
+};
+
+bool GtaivSeasonalCheatsEnabled();
+void GtaivToggleSeasonalEvent(SeasonalEvent event);
+void GtaivSeasonalKeyboard(bool playing);
+SeasonalChange GtaivSelectSeasonalTimecycle(bool enabled);
+void GtaivShowSeasonalNotice(Ctx& c, const char* label);
 std::string GtaivSeasonalTimecyclePath(const std::string& guest_path);
 
 }  // namespace recomp::gen

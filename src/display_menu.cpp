@@ -774,20 +774,30 @@ std::string DisplayMenuRedirect(const std::string& guest_path, const std::string
 void GtaivDisplaySettingsFrame(Ctx& c) {
   auto& bloom = Bloom();
   auto& filter = ScreenFilter();
-  if (!Rd32(0x00F488EC) || Rd8(0x018CB06C)) return;
-  const bool seasonal_changed = GtaivSelectSeasonalTimecycle(SeasonalEvents().Value() != 0);
-  if (!seasonal_changed && !bloom.reload.load(std::memory_order_acquire) &&
-      !filter.reload.load(std::memory_order_acquire)) return;
-  const bool bloom_changed = bloom.reload.exchange(false, std::memory_order_acq_rel);
-  const bool filter_changed = filter.reload.exchange(false, std::memory_order_acq_rel);
-  hook::KeepRegs keep(c);
-  CallGuest(c, 0x00A3B450, {});  // reload the active episode's timecycle
-  if (LogTimecycle()) {
-    if (seasonal_changed)
-      WarnF("gtaiv: Seasonal Events: %s; reloaded timecycle\n", SeasonalEventName(GtaivSeasonalEvent()));
-    if (bloom_changed) WarnF("gtaiv: Bloom %s; reloaded timecycle\n", kToggleChoices[bloom.Value()]);
-    if (filter_changed)
-      WarnF("gtaiv: Screen Filter %s; reloaded timecycle\n", kFilterChoices[filter.Value()]);
+  const bool world = Rd32(0x00F488EC) && !Rd8(0x018CB06C);
+  const bool playing = world && !Rd8(0x010FC63F);
+  GtaivSeasonalKeyboard(playing);
+  if (!world) return;
+  const auto change = GtaivSelectSeasonalTimecycle(SeasonalEvents().Value() != 0);
+  static const char* pending_notice = nullptr;
+  if (change.changed) pending_notice = change.notice;
+  if (change.changed || bloom.reload.load(std::memory_order_acquire) ||
+      filter.reload.load(std::memory_order_acquire)) {
+    const bool bloom_changed = bloom.reload.exchange(false, std::memory_order_acq_rel);
+    const bool filter_changed = filter.reload.exchange(false, std::memory_order_acq_rel);
+    hook::KeepRegs keep(c);
+    CallGuest(c, 0x00A3B450, {});  // reload the active episode's timecycle
+    if (LogTimecycle()) {
+      if (change.changed)
+        WarnF("gtaiv: Seasonal Events: %s; reloaded timecycle\n", SeasonalEventName(GtaivSeasonalEvent()));
+      if (bloom_changed) WarnF("gtaiv: Bloom %s; reloaded timecycle\n", kToggleChoices[bloom.Value()]);
+      if (filter_changed)
+        WarnF("gtaiv: Screen Filter %s; reloaded timecycle\n", kFilterChoices[filter.Value()]);
+    }
+  }
+  if (playing && pending_notice) {
+    GtaivShowSeasonalNotice(c, pending_notice);
+    pending_notice = nullptr;
   }
 }
 

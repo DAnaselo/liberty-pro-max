@@ -34,7 +34,7 @@ const Fix* Find(NSString* key) {
 void TestExtras() {
   NSArray<NSString*>* want = @[
     @"Episodes", @"EpisodeRadioOwn", @"TurnIndicators", @"TurnIndicatorsManual", @"RouteIndicators", @"PadIcons",
-    @"PadFeedback", @"PhoneCheats", @"PlayerFullDamage", @"Achievements"
+    @"PadFeedback", @"PhoneCheats", @"SeasonalCheats", @"PlayerFullDamage", @"Achievements"
   ];
   const Fix* spatial = Find(@"SpatialAudio");
   EXPECT(spatial && spatial->extra && spatial->on && !spatial->hidden);
@@ -79,6 +79,7 @@ void TestDefaults() {
   NSDictionary* defaults = [d volatileDomainForName:NSRegistrationDomain];
   EXPECT([defaults[@"Episodes"] isEqual:@NO]);
   EXPECT([defaults[@"PhoneCheats"] isEqual:@NO]);
+  EXPECT([defaults[@"SeasonalCheats"] isEqual:@NO]);
   EXPECT([defaults[@"PlayerFullDamage"] isEqual:@NO]);
   EXPECT([defaults[@"EpisodeRadioOwn"] isEqual:@YES]);
   EXPECT([defaults[@"IgnoreUnfocusedInput"] isEqual:@NO]);
