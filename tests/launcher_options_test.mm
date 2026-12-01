@@ -34,7 +34,7 @@ const Fix* Find(NSString* key) {
 void TestExtras() {
   NSArray<NSString*>* want = @[
     @"Episodes", @"EpisodeRadioOwn", @"TurnIndicators", @"TurnIndicatorsManual", @"RouteIndicators", @"PadIcons",
-    @"PadFeedback", @"PhoneCheats", @"SeasonalCheats", @"WinterWeather", @"WinterVehicleTextures",
+    @"PadFeedback", @"PhoneCheats", @"SeasonalCheats", @"WinterWeather", @"WinterVehicleTextures", @"WinterSurfaceEffects",
     @"PlayerFullDamage", @"Achievements"
   ];
   const Fix* spatial = Find(@"SpatialAudio");
@@ -45,7 +45,8 @@ void TestExtras() {
     const Fix& f = ExtraAt(i);
     EXPECT([f.key isEqualToString:want[i]]);
     EXPECT(f.on == ([f.key isEqualToString:@"EpisodeRadioOwn"] ||
-                    [f.key isEqualToString:@"WinterWeather"] || [f.key isEqualToString:@"WinterVehicleTextures"]));
+                    [f.key isEqualToString:@"WinterWeather"] || [f.key isEqualToString:@"WinterVehicleTextures"] ||
+                    [f.key isEqualToString:@"WinterSurfaceEffects"]));
     EXPECT(!f.hidden);
   }
 }
@@ -84,6 +85,7 @@ void TestDefaults() {
   EXPECT([defaults[@"SeasonalCheats"] isEqual:@NO]);
   EXPECT([defaults[@"WinterWeather"] isEqual:@YES]);
   EXPECT([defaults[@"WinterVehicleTextures"] isEqual:@YES]);
+  EXPECT([defaults[@"WinterSurfaceEffects"] isEqual:@YES]);
   EXPECT([defaults[@"PlayerFullDamage"] isEqual:@NO]);
   EXPECT([defaults[@"EpisodeRadioOwn"] isEqual:@YES]);
   EXPECT([defaults[@"IgnoreUnfocusedInput"] isEqual:@NO]);
