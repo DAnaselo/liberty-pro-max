@@ -40,8 +40,12 @@ text files supply the event notices.
 **Falling snow during the winter event** in Extras replaces rain and storm
 particles with snow, suppresses rain surface audio, and keeps surfaces dry
 during the event. Turn it off to keep the winter lighting with the game's
-usual precipitation. Snow on surfaces and vehicles, snow light volumes, and
-winter handling are pending.
+usual precipitation.
+**Snow on vehicles during the winter event** in Extras uses the snow
+variants for windows, glass dirt, tyre sidewalls, and car and truck mud.
+It requires the textures in FusionFix's `update/pc/textures/fx_rain.wtd`.
+A missing variant falls back to the original texture. Snow on other
+surfaces, snow light volumes, and winter handling are pending.
 **Seasonal cheats** in Extras enables `SCARYFACE` or `266-555-0100` for
 Halloween and `LETITSNOW` or `766-555-0100` for winter. Enter the same
 code again to turn that event off. A manual choice suspends calendar
@@ -161,7 +165,7 @@ Audio in Control Center) and have no switch for it.
 <summary>All fixes and options</summary>
 
 <!-- fixes:begin -->
-115 switches in the launcher (Advanced and Extras tabs; the iPad and iPhone have them on their settings screen, and Apple TV has Fixes and Extras tabs). Each one is also an environment variable, `GTAIV_` and the name in capitals in `src/launcher_options.h`. The shader choices there, motion blur among them, are not listed: no launcher shows them, as the extended shaders they belong to are not finished. The launcher sets them to their defaults too; another value takes effect only in a game started without it (see If something goes wrong).
+116 switches in the launcher (Advanced and Extras tabs; the iPad and iPhone have them on their settings screen, and Apple TV has Fixes and Extras tabs). Each one is also an environment variable, `GTAIV_` and the name in capitals in `src/launcher_options.h`. The shader choices there, motion blur among them, are not listed: no launcher shows them, as the extended shaders they belong to are not finished. The launcher sets them to their defaults too; another value takes effect only in a game started without it (see If something goes wrong).
 
 #### High frame rates
 
@@ -326,6 +330,7 @@ This port's own additions, on the launcher's Extras tab (a section of their own 
 | Phone cheats: beta gloves (458-555-0100), beta hair (288-555-0100) | off |
 | Seasonal cheats | off |
 | Falling snow during the winter event | on |
+| Snow on vehicles during the winter event | on |
 | Full damage: the player takes bullet damage ×3, explosion, fire and thrown object damage ×1.5 | off |
 | Achievements (local) | off |
 

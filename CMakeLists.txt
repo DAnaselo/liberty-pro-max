@@ -44,7 +44,8 @@ if(TARGET gtaiv_lifted)
     src/rt_lights.cpp
     src/siren_lights.cpp
     src/community_fixes.cpp
-    src/display_menu.cpp src/fps_counter.cpp src/seasonal_events.cpp src/winter_weather.cpp
+    src/display_menu.cpp src/fps_counter.cpp
+    src/seasonal_events.cpp src/winter_weather.cpp src/winter_vehicle_textures.cpp
     src/cjk_font.cpp
     src/high_fps_fixes.cpp
     src/update_folder.cpp
