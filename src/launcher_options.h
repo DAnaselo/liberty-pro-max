@@ -314,6 +314,15 @@ inline void ApplyFpsCounterOwner(NSUserDefaults* d) {
 }
 
 NSString* const kLetterboxKey = @"CutsceneLetterbox";
+NSString* const kLightSyncKey = @"LightSyncRGB";
+NSString* const kLightSyncInGameKey = @"LightSyncRGBInGame";
+
+inline void ApplyLightSyncOwner(NSUserDefaults* d) {
+  setenv("GTAIV_LIGHTSYNC_RGB", [d boolForKey:kLightSyncKey] ? "1" : "0", 1);
+  if ([d boolForKey:kLightSyncInGameKey]) setenv("GTAIV_LIGHTSYNC_RGB_OWNER", "menu", 1);
+  else unsetenv("GTAIV_LIGHTSYNC_RGB_OWNER");
+}
+
 NSString* const kExtraNightShadowsKey = @"ExtraNightShadows";
 NSString* const kExtraNightShadowsInGameKey = @"ExtraNightShadowsInGame";
 constexpr NSInteger kExtraNightShadowsInGame = 4;

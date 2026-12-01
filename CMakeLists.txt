@@ -109,7 +109,8 @@ if(TARGET gtaiv_lifted)
     target_link_libraries(gtaiv PRIVATE "-framework UIKit" "-framework Foundation" "-framework CoreGraphics")
   elseif(APPLE)
     # The app's launcher window (Objective-C++, ARC).
-    target_sources(gtaiv PRIVATE src/launcher_mac.mm src/save_sync_mac.mm src/save_cloud.mm)
+    target_sources(gtaiv PRIVATE src/launcher_mac.mm src/save_sync_mac.mm src/save_cloud.mm
+                                  src/lightsync_rgb.cpp src/lightsync_openrgb.cpp)
     set_source_files_properties(src/launcher_mac.mm src/save_sync_mac.mm src/save_cloud.mm
                                 PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
     target_link_libraries(gtaiv PRIVATE "-framework AppKit" "-framework Metal")  # Metal: runtime/gfx/rt_support.h
@@ -286,6 +287,13 @@ if(GTAIV_TESTS AND NOT RECOMP_IOS)
   find_package(Python3 COMPONENTS Interpreter)
   if(Python3_FOUND)
     add_test(NAME python_tools COMMAND ${Python3_EXECUTABLE} -m unittest discover -s ${CMAKE_SOURCE_DIR}/tests)
+  endif()
+  if(APPLE AND NOT RECOMP_IOS AND Python3_FOUND)
+    add_executable(gtaiv_lightsync_openrgb_test tests/lightsync_openrgb_driver.cpp src/lightsync_openrgb.cpp)
+    target_include_directories(gtaiv_lightsync_openrgb_test PRIVATE src)
+    add_test(NAME lightsync_openrgb
+      COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/lightsync_openrgb_test.py"
+              $<TARGET_FILE:gtaiv_lightsync_openrgb_test>)
   endif()
   if(APPLE)
     add_executable(gtaiv_launcher_options_test tests/launcher_options_test.mm)

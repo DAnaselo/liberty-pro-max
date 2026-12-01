@@ -21,6 +21,7 @@ bool GtaivPillarboxEnabled();
 bool GtaivPillarboxMenuOwned();
 bool GtaivTransparentMapEnabled();
 bool GtaivFpsCounterVisible();
+bool GtaivLightSyncEnabled();
 
 // The episodes' option, GTAIV_EPISODES, with its fallback: the one reader
 // (src/episodes.cpp).

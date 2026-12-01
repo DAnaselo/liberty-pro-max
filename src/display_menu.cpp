@@ -132,6 +132,8 @@ constexpr DisplaySpec kBorderless{0xBE, "PREF_BORDERLESS", "Borderless", "border
 constexpr DisplaySpec kExtraNightShadows{0xBF, "PREF_EXTRANIGHTSHADOWS", "Night Shadows+",
                                          "extra-night-shadows", "GTAIV_EXTRA_NIGHT_SHADOWS_OWNER",
                                          kExtraNightShadowChoices, false, "Game menu"};
+constexpr DisplaySpec kLightSync{0xC0, "PREF_LEDILLUMINATION", "LightSync RGB", "lightsync-rgb",
+                                  "GTAIV_LIGHTSYNC_RGB_OWNER", kToggleChoices, false, "Game menu"};
 
 constexpr gaddr kWindowed = 0x01745F23;  // grcWindow::ms_bWindowed
 constexpr gaddr kGameWindow = 0x01752060;
@@ -367,6 +369,11 @@ DisplaySetting& NightShadowPreset() {
   return setting;
 }
 
+DisplaySetting& LightSync() {
+  static DisplaySetting setting{kLightSync, OptionOn("GTAIV_LIGHTSYNC_RGB", false)};
+  return setting;
+}
+
 #if TARGET_OS_OSX
 void FitBorderlessWindow(SDL_Window* window) {
   if (SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN) return;
@@ -453,6 +460,7 @@ DisplaySetting* CustomSetting(uint32_t id) {
   if (id == kWindowMode.id) return &WindowMode();
   if (id == kBorderless.id) return &Borderless();
   if (id == kExtraNightShadows.id) return &NightShadowPreset();
+  if (id == kLightSync.id) return &LightSync();
   return nullptr;
 }
 
@@ -569,6 +577,7 @@ bool InsertChoiceRows(std::string& xml, const DisplaySpec& spec, std::string_vie
 }  // namespace
 
 bool GtaivBloomEnabled() { return Bloom().Value() != 0; }
+bool GtaivLightSyncEnabled() { return LightSync().Value() != 0; }
 ExtraNightShadows GtaivExtraNightShadows() {
   return static_cast<ExtraNightShadows>(NightShadowPreset().Value());
 }
@@ -685,7 +694,7 @@ std::string DisplayMenuRedirect(const std::string& guest_path, const std::string
       !BulletTracers().menu_owned && !SkipIntro().menu_owned && !SkipMenu().menu_owned &&
       !FocusPause().menu_owned && !Letterbox().menu_owned && !Pillarbox().menu_owned &&
       !TransparentMap().menu_owned && !FpsCounter().menu_owned && !WindowMode().menu_owned &&
-      !Borderless().menu_owned && !NightShadowPreset().menu_owned)
+      !Borderless().menu_owned && !NightShadowPreset().menu_owned && !LightSync().menu_owned)
     return {};
   // Resolve the real source through the normal install/overlay logic. The
   // nested redirect must not enter this function again.
@@ -726,6 +735,7 @@ std::string DisplayMenuRedirect(const std::string& guest_path, const std::string
   const auto& night_preset = NightShadowPreset();
   const bool night_shadows = night_preset.menu_owned &&
       InsertChoiceRows(xml, night_preset.spec, "SCR_GAME", "SCR_TGAME", night_preset.spec.choices);
+  const bool light_sync = LightSync().menu_owned && InsertGameToggle(xml, kLightSync);
   const bool shake = CameraShake().menu_owned && InsertDisplayRows(xml, kCameraShake, "MENU_DISPLAY_ON_OFF");
   const bool action_camera = ActionCamera().menu_owned &&
                              InsertDisplayRows(xml, kActionCamera, "MENU_DISPLAY_ON_OFF");
@@ -739,7 +749,7 @@ std::string DisplayMenuRedirect(const std::string& guest_path, const std::string
   if (!bloom && !filter && !taxi && !wardrobe && !car && !foot && !run && !ladders &&
       !scoped && !sniper && !indicators && !traces && !skip_intro && !skip_menu && !focus_pause &&
       !letterbox && !pillarbox && !transparent_map && !fps_counter && !window_mode && !borderless &&
-      !night_shadows && !shake && !action_camera && !stunt_jump && !fov && !fps)
+      !night_shadows && !light_sync && !shake && !action_camera && !stunt_jump && !fov && !fps)
     return {};
 
   if (files.directory.empty()) {
@@ -786,7 +796,7 @@ void f_0049BD90(Ctx& c) {
                           &ActionCamera(), &StuntJumpCamera(), &TurnIndicators(), &BulletTracers(),
                           &SkipIntro(), &SkipMenu(), &FocusPause(), &Letterbox(), &Pillarbox(),
                           &TransparentMap(), &FpsCounter(), &WindowMode(), &Borderless(),
-                          &NightShadowPreset()}) {
+                          &NightShadowPreset(), &LightSync()}) {
       if (setting->menu_owned && strcasecmp(key, setting->spec.key) == 0) {
         c.eax = setting->spec.id;
         c.esp += 4;

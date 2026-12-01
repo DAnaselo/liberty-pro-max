@@ -95,6 +95,7 @@ void Launch(NSString* folder, NSUserDefaults* d, const Args& args) {
   ApplyPillarboxOwner(d);
   ApplyTransparentMapOwner(d);
   ApplyFpsCounterOwner(d);
+  ApplyLightSyncOwner(d);
   ApplyFrameLimitOwner(d);
   ApplyBloomOwner(d);
   ApplyScreenFilter(d);
@@ -452,6 +453,7 @@ static NSString* AchievementGameTitle(gtaiv::achievements::Game game) {
 @property(strong) NSPopUpButton* pillarbox;
 @property(strong) NSPopUpButton* transparentMap;
 @property(strong) NSPopUpButton* fpsCounter;
+@property(strong) NSPopUpButton* lightSync;
 @property(strong) NSPopUpButton* borderless;
 @property(strong) NSButton* overNotch;
 @property(strong) NSButton* mods;
@@ -827,6 +829,10 @@ constexpr CGFloat kWindowWidth = 760, kNoteWidth = 520;
       fixesLabelled = YES;
     }
   }
+  self.lightSync = [self popup:@[ @"Off", @"On", @"Use in-game setting (Game)" ]
+                       selected:ControlsToggleSelection(d, kLightSyncKey, kLightSyncInGameKey)];
+  [extraRows addObject:@[[NSStackView stackViewWithViews:@[
+      [self label:@"LightSync RGB (OpenRGB):"], self.lightSync ]]]];
   NSGridView* extras = [NSGridView gridViewWithViews:extraRows];
   extras.rowSpacing = 10;
   // The note is indented under its checkbox.
@@ -1076,6 +1082,7 @@ constexpr CGFloat kWindowWidth = 760, kNoteWidth = 520;
   storeToggle(self.pillarbox, kPillarboxKey, kPillarboxInGameKey);
   storeToggle(self.transparentMap, kTransparentMapKey, kTransparentMapInGameKey);
   storeToggle(self.fpsCounter, kFpsCounterKey, kFpsCounterInGameKey);
+  storeToggle(self.lightSync, kLightSyncKey, kLightSyncInGameKey);
   const NSInteger bloom = self.bloom.indexOfSelectedItem;
   Store(d, kBloomInGameKey, @(bloom == 2));
   if (bloom < 2) Store(d, kBloomKey, @(bloom == 1));

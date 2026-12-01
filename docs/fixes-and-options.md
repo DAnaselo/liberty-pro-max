@@ -97,6 +97,17 @@ pad by cable and by Bluetooth on the Mac, and through the system's controller
 support on the iPad and iPhone. On Apple TV, it can be enabled in Extras
 for supported controllers. Not yet: gyro aiming.
 
+**LightSync RGB (OpenRGB)** in Mac Extras is Off by default. On sends
+episode colours, wanted and siren pulses, clip ammo on the number row, and
+health on G1–G5 to supported Logitech devices. **Use in-game setting (Game)**
+adds **LightSync RGB** to the title and pause menus. Per-key effects use the
+keys reported by the device. This requires a local OpenRGB 1.1 SDK server
+and a Logitech device with a controller-wide Direct mode. The client uses
+loopback port 6742 by default. `GTAIV_OPENRGB_PORT` selects another local
+port. Turning lighting off or quitting normally
+restores the previous lighting while the server and device are reachable.
+[OpenRGB releases and supported devices](https://openrgb.org/releases.html)
+
 **Ray tracing** (the Mac, experimental, off by default): the launcher's
 Advanced tab has a row for it on Macs whose GPU traces rays in hardware (M3
 and newer); elsewhere it is not shown. **Shadows** traces the sun's and the

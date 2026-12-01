@@ -760,6 +760,27 @@ void TestExtraNightShadowOwnership() {
   [d removeVolatileDomainForName:NSArgumentDomain];
 }
 
+void TestLightSyncOwnership() {
+  NSUserDefaults* d = [[NSUserDefaults alloc] initWithSuiteName:@"launcher_options_test.lightsync"];
+  RegisterDefaults(d);
+  EXPECT(ControlsToggleSelection(d, kLightSyncKey, kLightSyncInGameKey) == 0);
+  ApplyLightSyncOwner(d);
+  EXPECT(std::string(std::getenv("GTAIV_LIGHTSYNC_RGB") ?: "") == "0");
+  EXPECT(std::getenv("GTAIV_LIGHTSYNC_RGB_OWNER") == nullptr);
+
+  [d setVolatileDomain:@{kLightSyncKey:@YES, kLightSyncInGameKey:@YES} forName:NSArgumentDomain];
+  EXPECT(ControlsToggleSelection(d, kLightSyncKey, kLightSyncInGameKey) == 2);
+  ApplyLightSyncOwner(d);
+  EXPECT(std::string(std::getenv("GTAIV_LIGHTSYNC_RGB") ?: "") == "1");
+  EXPECT(std::string(std::getenv("GTAIV_LIGHTSYNC_RGB_OWNER") ?: "") == "menu");
+
+  [d setVolatileDomain:@{kLightSyncKey:@YES} forName:NSArgumentDomain];
+  EXPECT(ControlsToggleSelection(d, kLightSyncKey, kLightSyncInGameKey) == 1);
+  ApplyLightSyncOwner(d);
+  EXPECT(std::getenv("GTAIV_LIGHTSYNC_RGB_OWNER") == nullptr);
+  [d removeVolatileDomainForName:NSArgumentDomain];
+}
+
 void TestSniperOwnership() {
   NSUserDefaults* d = [[NSUserDefaults alloc] initWithSuiteName:@"launcher_options_test.sniper"];
   RegisterDefaults(d);
@@ -880,6 +901,7 @@ int main() {
     TestWindowModeOwnership();
     TestBorderlessOwnership();
     TestExtraNightShadowOwnership();
+    TestLightSyncOwnership();
     TestCameraShakeOwnership();
     TestActionCameraOwnership();
     TestStuntJumpCameraOwnership();

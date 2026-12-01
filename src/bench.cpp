@@ -128,6 +128,9 @@ bool PlayLogDue() {
 
 void GtaivPadIconsFrame();  // pad_icons.cpp
 void GtaivPadFeedbackFrame(Ctx& c);  // pad_feedback.cpp
+#if TARGET_OS_OSX
+void GtaivLightSyncFrame(Ctx& c);  // lightsync_rgb.cpp
+#endif
 void GtaivAchievementVehicleFrame(Ctx& c);  // vehicles_misc.cpp
 void GtaivDisplaySettingsFrame(Ctx& c);  // display_menu.cpp
 
@@ -137,6 +140,9 @@ void f_008A1860(Ctx& c) {
   GtaivDisplaySettingsFrame(c);
   GtaivPadIconsFrame();
   GtaivPadFeedbackFrame(c);
+#if TARGET_OS_OSX
+  GtaivLightSyncFrame(c);
+#endif
   GtaivAchievementVehicleFrame(c);
 #if defined(TARGET_OS_IOS) && TARGET_OS_IOS && !TARGET_OS_TV
   // The touch controls' layout, a few times a second.

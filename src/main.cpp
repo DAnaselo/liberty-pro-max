@@ -87,6 +87,9 @@ std::string ChineseRedirect(const std::string& guest_path);
 bool GtaivDepthPlanes(float* near_plane, float* far_plane);
 // pad_feedback.cpp: a DualSense's triggers freed as the game exits.
 void GtaivPadFeedbackExit();
+#if TARGET_OS_OSX
+void GtaivLightSyncExit();
+#endif
 // display_menu.cpp: add the rows whose controls the player delegates to the game.
 std::string DisplayMenuRedirect(const std::string& guest_path, const std::string& redirected);
 void GtaivPrepareFrameLimit();
@@ -418,6 +421,9 @@ int main(int argc, char** argv) {
     WriteProfile();
 #endif
     recomp::gen::GtaivPadFeedbackExit();
+#if TARGET_OS_OSX
+    recomp::gen::GtaivLightSyncExit();
+#endif
     GtaivCloudSavesFlush();
     GtaivSyncSaves("after the game");
   };
