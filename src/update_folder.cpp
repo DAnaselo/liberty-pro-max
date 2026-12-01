@@ -530,6 +530,8 @@ uint32_t FindText(uint32_t hash) {
 
 }  // namespace
 
+gaddr GtaivUpdateText(uint32_t hash) { return FindText(hash); }
+
 // The GXT file's path for the language (thiscall, three arguments): its
 // companions in common\text, from the update folder or the mods folder, are
 // read along, each one's texts over those before (american.gxt ->

@@ -36,8 +36,14 @@ winter lighting from December 30 through January 2. The matching base and
 extended timecycle files must be present in the FusionFix update folder.
 **Use in-game setting (Game)** gives the title and pause menus control of the
 switch. Changes take effect in the loaded world. Winter currently covers the
-timecycle tables. Snow rendering, winter gameplay changes, event notices
-and manual seasonal cheats are still pending.
+timecycle tables. Snow rendering and winter gameplay changes are pending.
+The installed FusionFix text files supply the event notices.
+**Seasonal cheats** in Extras enables `SCARYFACE` or `266-555-0100` for
+Halloween and `LETITSNOW` or `766-555-0100` for winter. Enter the same
+code again to turn that event off. A manual choice suspends calendar
+switching until the game restarts without changing the saved Game setting.
+To start with a manual event, set `HalloweenCheat = 1` or
+`SnowCheat = 1` under `[CHEATS]` in `plugins/GTAIV.EFLC.FusionFix.ini`.
 **Skip Intro** can use the launcher's On or Off choice, or the title and
 pause **Game** menus. A choice made in the game takes effect on the next launch.
 **Skip Menu** uses the same ownership choices for continuing from the last save.
@@ -151,7 +157,7 @@ Audio in Control Center) and have no switch for it.
 <summary>All fixes and options</summary>
 
 <!-- fixes:begin -->
-113 switches in the launcher (Advanced and Extras tabs; the iPad and iPhone have them on their settings screen, and Apple TV has Fixes and Extras tabs). Each one is also an environment variable, `GTAIV_` and the name in capitals in `src/launcher_options.h`. The shader choices there, motion blur among them, are not listed: no launcher shows them, as the extended shaders they belong to are not finished. The launcher sets them to their defaults too; another value takes effect only in a game started without it (see If something goes wrong).
+114 switches in the launcher (Advanced and Extras tabs; the iPad and iPhone have them on their settings screen, and Apple TV has Fixes and Extras tabs). Each one is also an environment variable, `GTAIV_` and the name in capitals in `src/launcher_options.h`. The shader choices there, motion blur among them, are not listed: no launcher shows them, as the extended shaders they belong to are not finished. The launcher sets them to their defaults too; another value takes effect only in a game started without it (see If something goes wrong).
 
 #### High frame rates
 
@@ -314,6 +320,7 @@ This port's own additions, on the launcher's Extras tab (a section of their own 
 | DualSense: adaptive triggers when driving and with a gun in hand, light bar flashes red and blue while wanted | off |
 | Spatial Audio: the game's 5.1 sound around your head, with head tracking on AirPods | on |
 | Phone cheats: beta gloves (458-555-0100), beta hair (288-555-0100) | off |
+| Seasonal cheats | off |
 | Full damage: the player takes bullet damage ×3, explosion, fire and thrown object damage ×1.5 | off |
 | Achievements (local) | off |
 
