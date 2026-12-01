@@ -27,6 +27,7 @@
 #include "occlusion_tokens.h"
 #include "option.h"
 #include "rt_cascades.h"
+#include "seasonal_events.h"
 #include "title_artwork.h"
 #include "runtime/lifted.h"
 #include "runtime/hle/kernel32_state.h"
@@ -108,11 +109,14 @@ bool GtaivRayOcclusionConsumer(const std::vector<uint32_t>& tokens, recomp::gfx:
 
 namespace {
 std::string ReadOverride(const std::string& guest_path) {
-  std::string r = recomp::gen::ChineseRedirect(guest_path);
-  if (r.empty()) r = GtaivModsRedirect(guest_path);
-  if (r.empty()) r = recomp::gen::UpdateFolderRedirect(guest_path);
-  if (auto menu = recomp::gen::DisplayMenuRedirect(guest_path, r); !menu.empty()) return menu;
-  return r;
+  std::string seasonal = recomp::gen::GtaivSeasonalTimecyclePath(guest_path);
+  const std::string& path = seasonal.empty() ? guest_path : seasonal;
+  std::string r = recomp::gen::ChineseRedirect(path);
+  if (r.empty()) r = GtaivModsRedirect(path);
+  if (r.empty()) r = recomp::gen::UpdateFolderRedirect(path);
+  if (auto menu = recomp::gen::DisplayMenuRedirect(path, r); !menu.empty()) return menu;
+  if (!r.empty()) return r;
+  return seasonal;
 }
 
 // Probe the install/overlay without re-entering read_redirect. HostDirs

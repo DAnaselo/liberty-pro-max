@@ -52,6 +52,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
+#include <memory>
 #include <mutex>
 #include <sstream>
 #include <string>
@@ -61,6 +62,7 @@
 
 #include "hook_util.h"
 #include "option.h"
+#include "seasonal_events.h"
 #include "runtime/hle/kernel32_state.h"
 #include "runtime/gfx/device.h"
 #include "runtime/lifted.h"
@@ -187,12 +189,12 @@ void FillGaps(Tables& t, int w, int p) {
   } while (a != start);
 }
 
-Tables* LoadTables() {
-  auto* t = new Tables;
+std::unique_ptr<const Tables> LoadTables(const char* name) {
+  auto t = std::make_unique<Tables>();
   for (auto& h : t->v)
     for (auto& w : h) std::copy(std::begin(kDefaults), std::end(kDefaults), w);
   // One line per hour, the weathers one after another.
-  const std::vector<std::string> lines = DataLines(DataFile("timecycext.dat"));
+  const std::vector<std::string> lines = DataLines(DataFile(name));
   size_t next = 0;
   for (int w = 0; w < kWeathers; w++)
     for (int h = 0; h < kHours && next < lines.size(); h++) Floats(lines[next++].c_str(), t->v[h][w], kParams);
@@ -210,6 +212,23 @@ Tables* LoadTables() {
     t->modifiers[NameHash(name)] = v;
   }
   return t;
+}
+
+const Tables* ActiveTables() {
+  switch (GtaivSeasonalEvent()) {
+    case SeasonalEvent::Halloween: {
+      static const auto halloween = LoadTables("halloweenext.dat");
+      return halloween.get();
+    }
+    case SeasonalEvent::Winter: {
+      static const auto winter = LoadTables("snowext.dat");
+      return winter.get();
+    }
+    case SeasonalEvent::None:
+      break;
+  }
+  static const auto normal = LoadTables("timecycext.dat");
+  return normal.get();
 }
 
 std::mutex g_mu;
@@ -261,7 +280,7 @@ std::array<float, 4> SunLight(uint32_t hour, uint32_t weather) {
 // CClock::Update: the values for this frame from the hour, the weather and
 // the modifiers applied since the last.
 void Update() {
-  static Tables* const t = LoadTables();
+  const Tables* const t = ActiveTables();
   // The timecycle's hour (00A39420): the clock's, or its override.
   const int32_t ho = int32_t(Rd32(kHoursOverride)), mo = int32_t(Rd32(kMinutesOverride));
   const int32_t hours = ho != -1 ? ho : int32_t(Rd32(kClockHours));

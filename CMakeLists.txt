@@ -44,7 +44,7 @@ if(TARGET gtaiv_lifted)
     src/rt_lights.cpp
     src/siren_lights.cpp
     src/community_fixes.cpp
-    src/display_menu.cpp src/fps_counter.cpp
+    src/display_menu.cpp src/fps_counter.cpp src/seasonal_events.cpp
     src/cjk_font.cpp
     src/high_fps_fixes.cpp
     src/update_folder.cpp
@@ -278,6 +278,10 @@ if(GTAIV_TESTS AND NOT RECOMP_IOS)
   add_executable(gtaiv_colour_filter_test tests/colour_filter_test.cpp)
   target_include_directories(gtaiv_colour_filter_test PRIVATE src)
   add_test(NAME colour_filter COMMAND gtaiv_colour_filter_test)
+
+  add_executable(gtaiv_seasonal_events_test tests/seasonal_events_test.cpp)
+  target_include_directories(gtaiv_seasonal_events_test PRIVATE src)
+  add_test(NAME seasonal_events COMMAND gtaiv_seasonal_events_test)
   # A siren bulb's light (src/siren_lights.h).
   add_executable(gtaiv_siren_lights_test tests/siren_lights_test.cpp)
   target_include_directories(gtaiv_siren_lights_test PRIVATE src)
