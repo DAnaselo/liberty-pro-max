@@ -18,6 +18,8 @@ namespace {
 NSString* const kFolderKey = @"GameFolder";
 NSString* const kWindowKey = @"Windowed";
 NSString* const kWindowModeInGameKey = @"WindowModeInGame";
+NSString* const kBorderlessKey = @"BorderlessWindow";
+NSString* const kBorderlessInGameKey = @"BorderlessWindowInGame";
 constexpr NSInteger kWindowModeInGame = 2;
 
 inline NSInteger WindowModeSelection(NSUserDefaults* d) {
@@ -34,6 +36,12 @@ inline void ApplyWindowModeOwner(NSUserDefaults* d) {
     unsetenv("GTAIV_WINDOWED_OWNER");
     unsetenv("GTAIV_WINDOWED");
   }
+}
+
+inline void ApplyBorderlessOwner(NSUserDefaults* d) {
+  setenv("GTAIV_WINDOW_BORDERLESS", [d boolForKey:kBorderlessKey] ? "1" : "0", 1);
+  if ([d boolForKey:kBorderlessInGameKey]) setenv("GTAIV_WINDOW_BORDERLESS_OWNER", "menu", 1);
+  else unsetenv("GTAIV_WINDOW_BORDERLESS_OWNER");
 }
 
 NSString* const kTouchKey = @"TouchControls";

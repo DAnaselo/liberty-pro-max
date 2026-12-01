@@ -14,6 +14,10 @@ The Mac launcher can give the title and pause **Game** menus control of
 save that choice for the next launch. In Windowed mode the window fits
 inside the desktop. The game's render resolution is kept. Explicit game
 arguments can choose the starting mode for a launch.
+**Borderless window** in Mac General is Off by default. On removes the
+window frame from the game window. **Use in-game setting (Game)** gives
+title and pause menus a **Borderless** choice. It is saved independently
+of **Windowed** and takes effect again when returning from fullscreen.
 **Skip Intro** can use the launcher's On or Off choice, or the title and
 pause **Game** menus. A choice made in the game takes effect on the next launch.
 **Skip Menu** uses the same ownership choices for continuing from the last save.
