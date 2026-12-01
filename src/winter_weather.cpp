@@ -14,17 +14,17 @@ bool WinterWeather() {
 
 }  // namespace
 
-void f_00A63E20_lifted(Ctx& c);
-void f_00A64770_lifted(Ctx& c);
+void f_00A64E50_lifted(Ctx& c);
+void f_00A64D90_lifted(Ctx& c);
 
-// Both builders return their output pointer in eax. They blend the rain
-// and storm XML settings. FusionFix gives the fields below the same snow
-// value at both ends, so override the blended result and leave the XML
-// settings alone. The next draw can use them as soon as winter ends.
-void f_00A63E20(Ctx& c) {
-  f_00A63E20_lifted(c);
+// The render and emitter builders take their output as the only argument.
+// They copy the rain or storm XML settings in steady weather, and blend
+// them in transitions. FusionFix gives these fields the same snow value
+// at both ends. Apply it to the output and leave the XML settings alone.
+void f_00A64E50(Ctx& c) {
+  const gaddr out = Rd32(c.esp + 4);
+  f_00A64E50_lifted(c);
   if (!WinterWeather()) return;
-  const gaddr out = c.eax;
   hook::WrF32(out + 0x04, 0.01f);   // motion blur
   hook::WrF32(out + 0x08, 0.042f);  // radius
   hook::WrF32(out + 0x10, 0.0f);    // secondary radius
@@ -36,10 +36,10 @@ void f_00A63E20(Ctx& c) {
     hook::WrF32(out + at, 1.0f);    // secondary phase tint RGBA
 }
 
-void f_00A64770(Ctx& c) {
-  f_00A64770_lifted(c);
+void f_00A64D90(Ctx& c) {
+  const gaddr out = Rd32(c.esp + 4);
+  f_00A64D90_lifted(c);
   if (!WinterWeather()) return;
-  const gaddr out = c.eax;
   hook::WrF32(out + 0x40, -10.0f);  // velocity X
   hook::WrF32(out + 0x44, -10.0f);  // velocity Y
   hook::WrF32(out + 0x48, -5.0f);   // velocity Z
