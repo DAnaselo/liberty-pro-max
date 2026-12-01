@@ -35,7 +35,7 @@ void TestExtras() {
   NSArray<NSString*>* want = @[
     @"Episodes", @"EpisodeRadioOwn", @"TurnIndicators", @"TurnIndicatorsManual", @"RouteIndicators", @"PadIcons",
     @"PadFeedback", @"PhoneCheats", @"SeasonalCheats", @"WinterWeather", @"WinterVehicleTextures", @"WinterSurfaceEffects",
-    @"PlayerFullDamage", @"Achievements"
+    @"WinterPedestrianReactions", @"PlayerFullDamage", @"Achievements"
   ];
   const Fix* spatial = Find(@"SpatialAudio");
   EXPECT(spatial && spatial->extra && spatial->on && !spatial->hidden);
@@ -46,7 +46,7 @@ void TestExtras() {
     EXPECT([f.key isEqualToString:want[i]]);
     EXPECT(f.on == ([f.key isEqualToString:@"EpisodeRadioOwn"] ||
                     [f.key isEqualToString:@"WinterWeather"] || [f.key isEqualToString:@"WinterVehicleTextures"] ||
-                    [f.key isEqualToString:@"WinterSurfaceEffects"]));
+                    [f.key isEqualToString:@"WinterSurfaceEffects"] || [f.key isEqualToString:@"WinterPedestrianReactions"]));
     EXPECT(!f.hidden);
   }
 }

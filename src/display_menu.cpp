@@ -34,6 +34,7 @@
 namespace recomp::gen {
 
 void GtaivWinterSurfaceFrame();  // winter_surface_effects.cpp
+void GtaivWinterPedestrianFrame();  // winter_pedestrian_reactions.cpp
 
 void GtaivClearTurnIndicators();  // vehicles_misc.cpp
 void GtaivSetPauseOnFocusLoss(bool pause);  // community_fixes.cpp
@@ -782,6 +783,7 @@ void GtaivDisplaySettingsFrame(Ctx& c) {
   if (!world) return;
   const auto change = GtaivSelectSeasonalTimecycle(SeasonalEvents().Value() != 0);
   GtaivWinterSurfaceFrame();
+  GtaivWinterPedestrianFrame();
   static const char* pending_notice = nullptr;
   if (change.changed) pending_notice = change.notice;
   if (change.changed || bloom.reload.load(std::memory_order_acquire) ||
