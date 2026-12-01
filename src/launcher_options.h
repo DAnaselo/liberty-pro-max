@@ -549,6 +549,7 @@ const Fix kFixes[] = {
     {@"PhoneCheats", "GTAIV_PHONE_CHEATS", @"Phone cheats: beta gloves (458-555-0100), beta hair (288-555-0100)", false, true},
     {@"SeasonalCheats", "GTAIV_SEASONAL_CHEATS", @"Seasonal cheats", false, true},
     {@"WinterWeather", "GTAIV_WINTER_WEATHER", @"Falling snow during the winter event", true, true},
+    {@"WinterVehicleTextures", "GTAIV_WINTER_VEHICLE_TEXTURES", @"Snow on vehicles during the winter event", true, true},
     {@"PlayerFullDamage", "GTAIV_PLAYER_FULL_DAMAGE", @"Full damage: the player takes bullet damage ×3, explosion, fire and thrown object damage ×1.5", false, true},
     {@"Achievements", "GTAIV_ACHIEVEMENTS", @"Achievements (local)", false, true},
 };

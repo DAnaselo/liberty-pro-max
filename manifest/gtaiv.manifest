@@ -81,6 +81,10 @@ replace 00A64E50 WinterParticleRenderParams
 replace 00A64D90 WinterParticleEmitterParams
 hook 0081FDCC 0081FDD2   # rain audio: load CWeather's rain intensity
 hook 009A0F49 009A0F4B   # weather effects: wetness writes join here
+# Winter vehicle textures from the rain texture dictionary.
+hook 00A65194 00A6519A   # fx_rain is the game's current texture dictionary
+hook 00A654F3 00A654F8   # release fx_rain
+hook 0041A876 0041A879   # a texture reference forwards to the concrete texture
 
 # GTAIV_PERF counters (src/perf.cpp): the frame handoff, job waits, polls
 # and thread starts.
