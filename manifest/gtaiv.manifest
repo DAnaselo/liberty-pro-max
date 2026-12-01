@@ -76,6 +76,12 @@ replace 00CF7930 crt_tan
 # Benchmark scene (src/bench.cpp): runs after the main loop's render wait.
 replace 008A1860 MainLoop_WaitRender
 
+# Winter precipitation uses the 1.0.8.0 rain/storm parameter builders.
+replace 00A64E50 WinterParticleRenderParams
+replace 00A64D90 WinterParticleEmitterParams
+hook 0081FDCC 0081FDD2   # rain audio: load CWeather's rain intensity
+hook 009A0F49 009A0F4B   # weather effects: wetness writes join here
+
 # GTAIV_PERF counters (src/perf.cpp): the frame handoff, job waits, polls
 # and thread starts.
 replace 004563D0 sysIpcWaitSema
