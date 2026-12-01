@@ -91,6 +91,7 @@ void Launch(NSString* folder, NSUserDefaults* d, const Args& args) {
   ApplySkipMenuOwner(d);
   ApplyFocusPauseOwner(d);
   ApplyLetterbox(d);
+  ApplyExtraNightShadows(d);
   ApplyPillarboxOwner(d);
   ApplyTransparentMapOwner(d);
   ApplyFpsCounterOwner(d);
@@ -459,6 +460,7 @@ static NSString* AchievementGameTitle(gtaiv::achievements::Game game) {
 @property(strong) NSGridRow* episodesNoteRow;
 @property(strong) NSTabView* tabs;
 @property(strong) NSPopUpButton* shadows;
+@property(strong) NSPopUpButton* extraNightShadows;
 @property(strong) NSPopUpButton* reflections;
 @property(strong) NSPopUpButton* rayTracing;
 // The anti-aliasing row's note while ray tracing on a GPU with MetalFX's
@@ -637,6 +639,9 @@ constexpr CGFloat kWindowWidth = 760, kNoteWidth = 520;
   // Advanced: the port's improvements, each on its own.
   self.shadows = [self popup:@[ @"As in the game", @"High (twice the resolution)" ]
                     selected:std::clamp<NSInteger>([d integerForKey:kShadowsKey], 0, 1)];
+  self.extraNightShadows = [self popup:@[ @"Stock", @"Off", @"Lamps", @"Lamps + Headlights",
+                                         @"Use in-game setting (Game)" ]
+                              selected:ExtraNightShadowSelection(d)];
   NSTextField* shadowNote = [NSTextField labelWithString:@"Sharper shadow edges; about 3 ms of GPU time a frame."];
   self.reflections = [self popup:@[ @"As in the game", @"High (twice the resolution)" ]
                         selected:std::clamp<NSInteger>([d integerForKey:kReflectionsKey], 0, 1)];
@@ -672,6 +677,7 @@ constexpr CGFloat kWindowWidth = 760, kNoteWidth = 520;
   NSMutableArray<NSArray<NSView*>*>* rows = [NSMutableArray arrayWithArray:@[
     @[ [self label:@"Shadows:"], self.shadows ],
     @[ NSGridCell.emptyContentView, shadowNote ],
+    @[ [self label:@"Extra Night Shadows:"], self.extraNightShadows ],
     @[ [self label:@"Reflections:"], self.reflections ],
     @[ NSGridCell.emptyContentView, reflNote ],
     @[ [self label:@"Ray tracing (experimental):"], self.rayTracing ],
@@ -1027,6 +1033,10 @@ constexpr CGFloat kWindowWidth = 760, kNoteWidth = 520;
   if (skip_menu >= 0 && skip_menu < 2) Store(d, kContinueKey, @(skip_menu == 1));
   Store(d, kModsKey, @(self.mods.state == NSControlStateValueOn));
   Store(d, kShadowsKey, @(self.shadows.indexOfSelectedItem));
+  const NSInteger night_shadows = self.extraNightShadows.indexOfSelectedItem;
+  Store(d, kExtraNightShadowsInGameKey, @(night_shadows == kExtraNightShadowsInGame));
+  if (night_shadows >= 0 && night_shadows < kExtraNightShadowsInGame)
+    Store(d, kExtraNightShadowsKey, @(night_shadows));
   Store(d, kReflectionsKey, @(self.reflections.indexOfSelectedItem));
   Store(d, kRayTracingKey, @(self.rayTracing.indexOfSelectedItem));
   const NSInteger fov = self.fov.indexOfSelectedItem;

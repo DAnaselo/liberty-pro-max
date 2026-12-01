@@ -346,6 +346,13 @@ const UpdateFolder& Folder() {
 
 bool FfShadersOn() { return FfShaders(); }
 
+bool FfVehicleShadowShadersPresent() {
+  if (!FfShaders()) return false;
+  const auto& files = Folder().files;
+  return files.contains(R"(common\shaders\win32_30\gta_vehicle_generic.fxc)") &&
+         files.contains(R"(common\shaders\win32_30\gta_vehicle_paint1.fxc)");
+}
+
 // One file of the mods folder (rel: its path in the mod, guest: where it is).
 // Its archive is kept for the game's IMG list, and the rest is given back as
 // the path it stands for in the game's folder (lower case, '/'), or "" when

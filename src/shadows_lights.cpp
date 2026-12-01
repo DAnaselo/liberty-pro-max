@@ -61,6 +61,8 @@
 namespace recomp::gen {
 
 bool FfShadersOn();  // update_folder.cpp
+bool FfVehicleShadowShadersPresent();  // update_folder.cpp
+bool GtaivIsPlayerVehicleOrOccupant(uint32_t entity);  // vehicles_misc.cpp
 
 using namespace hook;
 
@@ -69,6 +71,31 @@ namespace {
 constexpr uint32_t kCutsceneState = 0x011515D0;  // non-zero while a cutscene runs (007F02B0)
 constexpr uint32_t kCutsceneName = 0x0114FECC;   // the current cutscene's name
 constexpr uint32_t kRenderPhase = 0x014663BC;    // CRenderPhase being drawn (0 outside)
+constexpr gaddr kNightShadowsAvailable = 0x00F3DFC8;
+constexpr gaddr kInteriorScene = 0x01399789;  // IS_INTERIOR_SCENE
+constexpr gaddr kFrameCounter = 0x010FCC30;
+std::atomic<uint32_t> g_player_headlight_frame{0};
+
+ExtraNightShadows NightShadowMode() {
+  return recomp::gfx::RayTracedShadows() ? ExtraNightShadows::Stock : GtaivExtraNightShadows();
+}
+
+bool OmitExteriorNightShadows() {
+  return NightShadowMode() == ExtraNightShadows::Off && !Rd8(kInteriorScene);
+}
+
+bool PlayerHeadlightShadows(ExtraNightShadows mode) {
+  return mode == ExtraNightShadows::LampsAndHeadlights ||
+         mode == ExtraNightShadows::LampsHeadlightsAndVehicles;
+}
+
+bool OmitHeadlightVehicle(const Ctx& c) {
+  if (NightShadowMode() != ExtraNightShadows::LampsHeadlightsAndVehicles || Rd8(c.esp + 0x0F))
+    return false;
+  // The local shadow draw list can consume the last submitted light list.
+  const uint32_t emitted = g_player_headlight_frame.load(std::memory_order_relaxed);
+  return emitted && Rd32(kFrameCounter) - emitted <= 2 && GtaivIsPlayerVehicleOrOccupant(c.esi);
+}
 
 }  // namespace
 
@@ -82,18 +109,21 @@ constexpr uint32_t kRenderPhase = 0x014663BC;    // CRenderPhase being drawn (0 
 // The technique group is registered just after the game's own "wd"
 // (shaders map the groups known when they load). People sitting in a
 // vehicle are left out of shadows (0095A41B) while vehicles cast none;
-// now they cast them. The headlights' own shadows (light flag 4) go:
-// with the car in the shadow map its own lights would be blocked by it.
+// now they cast them. The stock policy gives up the headlights' own
+// shadows, since a car could block its own lights.
 namespace {
 
 std::atomic<int32_t> g_local_tech{-1};  // the "wd_local" technique group
 
 bool VehicleNightShadowsWanted() {
-  static const bool on = OptionOn("GTAIV_VEHICLE_NIGHT_SHADOWS", true) && FfShadersOn();
+  static const bool on = OptionOn("GTAIV_VEHICLE_NIGHT_SHADOWS", true) && FfVehicleShadowShadersPresent();
   return on;
 }
 
-bool VehicleNightShadows() { return VehicleNightShadowsWanted() && g_local_tech.load() >= 0; }
+bool VehicleNightShadows() {
+  return VehicleNightShadowsWanted() && g_local_tech.load() >= 0 &&
+         NightShadowMode() != ExtraNightShadows::LampsAndHeadlights;
+}
 
 // A draw command put in the list being built: new (0085E390, cdecl: size,
 // 0), then grcDrawCommand::Append (00475920, thiscall).
@@ -129,6 +159,10 @@ void PopTechnique(Ctx& c) {
 }
 
 }  // namespace
+
+bool GtaivVehicleNightShadowsAvailable() {
+  return VehicleNightShadowsWanted();
+}
 
 // After "wd" is registered (call 004185D0; push 1): "wd_local" too, by the
 // same function (cdecl: name; it copies the name), the name on the stack.
@@ -185,6 +219,22 @@ void f_008C32B0(Ctx& c) {
   c.esp += 4;  // ret
 }
 
+// The local light slot lookup and shadow render phase both respect the
+// game's shadow availability. Off suppresses the same paths outdoors.
+void hook_008C3370(Ctx& c) {
+  CmpFlags<1>(c, OmitExteriorNightShadows() ? 0 : Rd8(kNightShadowsAvailable), 0);
+}
+
+void hook_00C53406(Ctx& c) {
+  const uint8_t bl = uint8_t(c.ebx);
+  CmpFlags<1>(c, OmitExteriorNightShadows() ? bl : Rd8(kNightShadowsAvailable), bl);
+}
+
+// FUN_008C4550: test al, 6 before considering a light for a slot.
+void hook_008C481B(Ctx& c) {
+  TestFlags8(c, OmitExteriorNightShadows() ? 0 : uint8_t(c.eax & 6));
+}
+
 void hook_0095AEE9(Ctx& c) {
   const uint8_t cascade = Rd8(c.esp + 0x13);
   if (!cascade && VehicleNightShadows()) {
@@ -203,8 +253,20 @@ void hook_0095AEE9(Ctx& c) {
 
 // 00959FF0, the shadow entity list: cmp eax, 3 (a ped; jne: not one),
 // then a ped in a vehicle ([ped+26C] & 4) is skipped outside the cascades.
-// Not when vehicles shadow too.
-void hook_0095A41B(Ctx& c) { CmpFlags<4>(c, VehicleNightShadows() ? 0 : c.eax, 3); }
+// The combined mode also routes the player's car through this check.
+void hook_0095A41B(Ctx& c) {
+  if (OmitHeadlightVehicle(c)) {
+    CmpFlags<4>(c, 3, 3);
+    return;
+  }
+  CmpFlags<4>(c, VehicleNightShadows() ? 0 : c.eax, 3);
+}
+
+void hook_0095A420(Ctx& c) {
+  // Route the player's own car and occupants through the stock local-light
+  // skip. Sun cascades continue to draw them.
+  TestFlags8(c, OmitHeadlightVehicle(c) ? 4 : uint8_t(Rd8(c.esi + 0x26C) & 4));
+}
 
 // The headlights' light (00A2E5F0, its flags the third argument): 504h for
 // the player's car, 104h for others. Flag 4 (dynamic shadows) dropped for
@@ -213,7 +275,15 @@ void hook_0095A41B(Ctx& c) { CmpFlags<4>(c, VehicleNightShadows() ? 0 : c.eax, 3
 // (the car's own body is left out at the lamp by its gap).
 namespace {
 uint32_t HeadlightFlags(uint32_t flags) {
-  return VehicleNightShadows() && !recomp::gfx::RayTracedShadows() ? flags & ~4u : flags;
+  const auto mode = NightShadowMode();
+  if (mode == ExtraNightShadows::Stock)
+    return VehicleNightShadows() && !recomp::gfx::RayTracedShadows() ? flags & ~4u : flags;
+  // In the extra modes NPC headlights give up their dynamic shadow slots.
+  // The player's lamps keep theirs in the two modes that include headlights.
+  if (!PlayerHeadlightShadows(mode) || !(flags & 0x400)) return flags & ~4u;
+  if (mode == ExtraNightShadows::LampsHeadlightsAndVehicles)
+    g_player_headlight_frame.store(Rd32(kFrameCounter), std::memory_order_relaxed);
+  return flags;
 }
 }  // namespace
 void hook_008F71E1(Ctx& c) { Push(c, HeadlightFlags(0x504)); }
@@ -221,6 +291,12 @@ void hook_008F73EB(Ctx& c) { Push(c, HeadlightFlags(0x504)); }
 void hook_008F722D(Ctx& c) { Push(c, HeadlightFlags(0x104)); }
 void hook_008F7421(Ctx& c) { Push(c, HeadlightFlags(0x104)); }
 
+// FUN_008F6F30 submits the car's underbody shadow as light type 3.
+void hook_008F705F(Ctx& c) {
+  if (PlayerHeadlightShadows(NightShadowMode()))
+    WrF32(c.esp, 3.0f * RdF32(c.esp));
+  Push(c, c.ecx);
+}
 
 // CRenderer::AddToDrawListEntityListStandard: before the emissive lists
 // (types 4 and 5) a render state command turns depth writes on (rage

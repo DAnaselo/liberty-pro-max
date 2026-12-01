@@ -955,6 +955,15 @@ void PollEnteredVehicle(Ctx& c) {
 
 void GtaivAchievementVehicleFrame(Ctx& c) { PollEnteredVehicle(c); }
 
+bool GtaivIsPlayerVehicleOrOccupant(uint32_t entity) {
+  const uint32_t vehicle = PlayerVehicle(PlayerPed());
+  if (!vehicle || !entity) return false;
+  if (entity == vehicle) return true;
+  for (uint32_t i = 0; i < 9; ++i)  // driver, then eight passenger slots
+    if (Rd32(vehicle + kDriver + 4 * i) == entity) return true;
+  return false;
+}
+
 void GtaivClearTurnIndicators() {
   std::lock_guard<std::mutex> lock(g_mu);
   for (const uint32_t h : g_manual_hazards)
