@@ -20,6 +20,7 @@
 #include <cstdint>
 #include <cstring>
 #include <initializer_list>
+#include <span>
 #include <string>
 #include <string_view>
 
@@ -39,6 +40,7 @@ void f_008B3A30_lifted(Ctx& c);
 void f_00B1B350_lifted(Ctx& c);
 bool GtaivInstantStopTaxi();  // display_menu.cpp
 bool GtaivDisableWardrobeTransition();
+bool GtaivAlternativeDialogues();
 
 using namespace hook;
 
@@ -50,7 +52,7 @@ constexpr gaddr kGlobals = 0x01794FC0;        // the globals' array
 constexpr gaddr kGlobalCount = 0x01794FC4;
 constexpr gaddr kFindProgram = 0x00627500;    // esi: program hash; returns it
 constexpr gaddr kFindNative = 0x00626AF0;     // esi: native hash; its handler
-constexpr gaddr kEpisode = 0x0112D754;        // 0: IV
+constexpr gaddr kEpisode = 0x0112D754;        // 0: IV, 1: TLAD, 2: TBoGT
 
 // thread +08 its program's hash, +10 the offset of the instruction it runs
 // (set by NATIVE); program +08 the code, +10 its size. At load each
@@ -274,7 +276,7 @@ void f_0084D2B0(Ctx& c) {
   else if (seasonal && dialled == "7665550100") GtaivToggleSeasonalEvent(SeasonalEvent::Winter);
 }
 
-// --- Alternative mission dialogue. Some IV missions keep a global counter of their car banter: 0
+// --- Alternative mission dialogue. Missions can keep a global counter of their car banter: 0
 // plays one conversation (..V1) and moves it on, 1 the other (..V2), past
 // that Niko listens to the radio; it lives on across retries, so a retry
 // hears the other one. Set to 1 as the mission starts, the first attempt
@@ -295,21 +297,151 @@ struct Counter {
   uint32_t global;
 };
 
-// mission, counter (its labels)
-constexpr Counter kCounters[] = {
-    {"bell7", 64939},      // B6_BANT1V1 / B6_BANT1V2
-    {"faustin7", 64731},   // F7_1av1 / F7_1av2
-    {"finale1a", 64735},   // FIN1A_B3V1 / FIN1A_B3V2
-    {"gambetti1", 64721},  // G1_BANT2V1 / G1_BANT2V2
-    {"jimmy1", 64573},     // J1_B2V1 / J1_B2V2
-    {"manny1", 64568},     // M1_BANTER / M1_BANTER2
-    {"michelle1", 64565},  // MI1_B2V1 / MI1_B2V2
-    {"playboy3", 64963},   // PX3_B2V1 / PX3_B2V2
-    {"roman2", 64975},     // R2_B1V1 / R2_B1V2
-    {"roman2", 64976},     // R2_B2V1 / R2_B2V2
-    {"roman4", 64961},     // R4_CAR2 / R4_CAR3
-    {"roman7", 64725},     // R7_BANT2v1 / R7_BANT2v2
+// Mission counter list adapted from FusionFix 5.1.2 (GPL-3.0).
+// https://github.com/ThirteenAG/GTAIV.EFLC.FusionFix/blob/v5.1.2/source/altdialogue.ixx
+// The indices were checked against the IV, TLAD and TBoGT mission bytecode.
+// Array elements begin one slot after the array size.
+constexpr Counter kIvCounters[] = {
+    {"badman_1", 65020},
+    {"bell2", 64953},
+    {"bell2", 64954},
+    {"bell5", 64968},
+    {"bell7", 64939},
+    {"bernie1", 64936},
+    {"bernie2", 64937},
+    {"bernie2", 64938},
+    {"bernie3", 65005},
+    {"brian_2", 65023},
+    {"brian_3", 65025},
+    {"brucie4", 64727},
+    {"brucie4", 64728},
+    {"brucie4", 64729},
+    {"brucie4", 64730},
+    {"cherise", 64743},
+    {"derrick3", 64978},
+    {"derrick3", 64979},
+    {"eddie1", 64740},
+    {"elizabeta2", 64646}, // g_U64645[0], 64645 is the array size
+    {"elizabeta2", 64647}, // g_U64645[1]
+    {"faustin7", 64731},
+    {"finale1a", 64733},
+    {"finale1a", 64734},
+    {"finale1a", 64735},
+    {"finale2", 64969},
+    {"finale2", 64970},
+    {"finale2", 64971},
+    {"finale2", 64972},
+    {"francis6", 64932},
+    {"gambetti1", 64720},
+    {"gambetti1", 64721},
+    {"gerry3b", 64941},
+    {"hossan_1", 65027},
+    {"ivan_1", 65029},
+    {"jacob1", 64934},
+    {"jacob1", 64935},
+    {"jimmy1", 64572},
+    {"jimmy1", 64573},
+    {"jimmy1", 64574},
+    {"manny1", 64567},
+    {"manny1", 64568},
+    {"marnie1", 64738},
+    {"marnie2", 64739},
+    {"mel", 64737},
+    {"michelle1", 64564},
+    {"michelle1", 64565},
+    {"packie1", 64940},
+    {"packie2", 64718},
+    {"packie3", 64965},
+    {"packie3", 64966},
+    {"pathos2", 64742},
+    {"playboy3", 64962},
+    {"playboy3", 64963},
+    {"ray2", 64955},
+    {"ray2", 64956},
+    {"ray2", 64957},
+    {"roman12", 64964},
+    {"roman13", 64623},
+    {"roman14", 64624},
+    {"roman2", 64975},
+    {"roman2", 64976},
+    {"roman3", 64717},
+    {"roman4", 64960},
+    {"roman4", 64961},
+    {"roman5", 64716},
+    {"roman6", 64763},
+    {"roman6", 64762},
+    {"roman7", 64724},
+    {"roman7", 64725},
+    {"sara_1", 65031},
 };
+
+constexpr Counter kTladCounters[] = {
+    {"ashley1", 38744},
+    {"ashley2", 39237},
+    {"billy1", 39214},
+    {"billy1", 39216},
+    {"billy1", 39215},
+    {"billy1", 39217},
+    {"billy3", 38772},
+    {"billy3", 38770},
+    {"billy3", 38773},
+    {"billy3", 38771},
+    {"billy4", 39218},
+    {"billy6", 39203},
+    {"brian", 39241},
+    {"elizabeta3", 38710},
+    {"jim1", 39246},
+    {"jim1", 39243},
+    {"jim1", 39245},
+    {"jim5", 39182},
+    {"jim5", 39183},
+    {"malc1", 39242},
+    {"ray1", 39239},
+    {"stubbs2", 39233},
+};
+
+constexpr Counter kTbogtCounters[] = {
+    {"arnaud1", 43696},
+    {"arnaud2", 43697},
+    {"brother1", 43670},
+    {"brother1", 43669},
+    {"brother2", 42993},
+    {"brother3", 43587},
+    {"bulgarin1", 43800},
+    {"bulgarin2", 42939},
+    {"bulgarin2", 42940},
+    {"tony10", 43694},
+    {"tony10", 43695},
+    {"tony11", 43672},
+    {"tony2", 43004},
+    {"tony2", 43007},
+    {"tony2", 43005},
+    {"tony2", 43006},
+    {"tony2", 43008},
+    {"tony2", 43009},
+    {"tony2", 43010},
+    {"tony3", 42928},
+    {"tony3", 42929},
+    {"tony4a", 42937},
+    {"tony4b", 42938},
+    {"tony6", 43646},
+    {"tony6", 43647},
+    {"tony6", 43648},
+    {"tony7", 42994},
+    {"tony7", 42995},
+    {"tonym1", 43684},
+    {"tonym2", 43685},
+    {"tonym3", 43686},
+    {"tonym4", 43687},
+    {"tonym5", 43688},
+    {"tonym6", 43689},
+    {"tonym7", 43690},
+    {"yusuf2", 42910},
+    {"yusuf3", 43668},
+    {"yusuf4", 42912}, // g_U42911[0], 42911 is the array size
+};
+
+constexpr std::span<const Counter> kCounters[] = {kIvCounters, kTladCounters, kTbogtCounters};
 
 bool SameName(const std::string& a, const char* b) {
   if (a.size() != std::strlen(b)) return false;
@@ -321,13 +453,13 @@ bool SameName(const std::string& a, const char* b) {
 }  // namespace
 
 void f_008B3A30(Ctx& c) {
-  static const bool on = OptionOn("GTAIV_ALT_DIALOGUE", false);
   const uint32_t name = Rd32(c.esp + 4);
   const uint32_t globals = Rd32(kGlobals);
-  if (on && name && globals && Rd32(kEpisode) == 0) {
+  const uint32_t episode = Rd32(kEpisode);
+  if (GtaivAlternativeDialogues() && name && globals && episode < std::size(kCounters)) {
     const std::string script = GuestString(name, 64);
     const uint32_t count = Rd32(kGlobalCount);
-    for (const Counter& k : kCounters)
+    for (const Counter& k : kCounters[episode])
       if (k.global < count && SameName(script, k.script)) Wr32(globals + 4 * k.global, 1);
   }
   f_008B3A30_lifted(c);

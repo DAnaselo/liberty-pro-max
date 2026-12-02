@@ -176,6 +176,10 @@ keep your setting, and it applies again with the option off. The iPad and
 iPhone already put the game's stereo around you on their own (Spatial
 Audio in Control Center) and have no switch for it.
 
+**Alternative Dialogues** plays alternate car banter in supported missions. On
+the Mac, choose **Use in-game setting (Audio)** in Advanced to control it
+from the title or pause Audio menu. The choice applies when a mission starts.
+
 <details>
 <summary>All fixes and options</summary>
 
