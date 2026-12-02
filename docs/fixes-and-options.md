@@ -180,6 +180,15 @@ Audio in Control Center) and have no switch for it.
 the Mac, choose **Use in-game setting (Audio)** in Advanced to control it
 from the title or pause Audio menu. The choice applies when a mission starts.
 
+**Cutscene Audio Sync** in the Mac Advanced tab offers the three FusionFix
+modes. **Off** favors the game timer, **Alternative** follows audio between
+playing sections, and **On** follows audio during playback. Choose **Use
+in-game setting (Audio)** to control the three modes from the title or pause
+Audio menu. While a cutscene plays, Up Arrow or D-pad Up cycles the in-game
+setting. After the window regains focus, Off and Alternative briefly follow
+the audio clock. **Default** keeps the previous launcher preference. **Smooth**
+selects the port's smoother clock for GTA IV and TLAD.
+
 <details>
 <summary>All fixes and options</summary>
 

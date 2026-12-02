@@ -23,6 +23,8 @@
 #endif
 #if TARGET_OS_OSX
 #include "runtime/hle/user32_window.h"
+#include "runtime/hle/input_state.h"
+#include "runtime/hle/xinput.h"
 #endif
 
 #include "hook_util.h"
@@ -36,6 +38,7 @@ namespace recomp::gen {
 void GtaivWinterSurfaceFrame();  // winter_surface_effects.cpp
 void GtaivWinterPedestrianFrame();  // winter_pedestrian_reactions.cpp
 
+gaddr GtaivUpdateText(uint32_t hash);  // update_folder.cpp
 void GtaivClearTurnIndicators();  // vehicles_misc.cpp
 void GtaivSetPauseOnFocusLoss(bool pause);  // community_fixes.cpp
 
@@ -58,6 +61,8 @@ struct DisplaySpec {
   const char* menu_name = "Display menu";
 };
 
+constexpr std::array kCutsceneAudioModes{"off", "alternative", "on"};
+constexpr std::array kCutsceneAudioLabels{"MO_OFF", "Alternative", "MO_ON"};
 constexpr std::array kToggleChoices{"off", "on"};
 constexpr std::array kExtraNightShadowChoices{"MO_DEF", "MO_OFF", "Lamps", "Lamps + Beams", "Lamps+Beams+Car"};
 constexpr std::array kFilterChoices{"Default", "Off", "GTA IV", "TLAD", "TBoGT"};
@@ -143,6 +148,10 @@ constexpr DisplaySpec kSeasonalEvents{0xC0, "PREF_TIMEDEVENTS", "Seasonal Events
 constexpr DisplaySpec kAltDialogue{0xC1, "PREF_ALTDIALOGUE", "Alt. Dialogues", "alternative-dialogues",
                                    "GTAIV_ALT_DIALOGUE_OWNER", kToggleChoices, false, "Audio menu"};
 
+constexpr DisplaySpec kCutsceneAudioSync{0xC2, "PREF_CUTSCENEAUDIOSYNC", "Cutscene Audio Sync",
+                                         "cutscene-audio-sync", "GTAIV_CUTSCENE_SYNC_OWNER",
+                                         kCutsceneAudioModes, false, "Audio menu"};
+
 constexpr gaddr kWindowed = 0x01745F23;  // grcWindow::ms_bWindowed
 constexpr gaddr kGameWindow = 0x01752060;
 constexpr gaddr kModeChangePending = 0x01745579;
@@ -183,7 +192,7 @@ struct DisplaySetting {
       if (input >> saved && !(input >> extra))
         value.store(ParseChoice(saved, spec.choices.size(), initial), std::memory_order_relaxed);
     }
-    if ((spec.id != kFrameLimit.id || menu_owned) && LogTimecycle())
+    if ((menu_owned || (spec.id != kFrameLimit.id && spec.id != kCutsceneAudioSync.id)) && LogTimecycle())
       WarnF("gtaiv: %s %s from %s\n", spec.label, spec.choices[Value()],
             menu_owned ? spec.menu_name : "launcher");
   }
@@ -368,6 +377,45 @@ DisplaySetting& SeasonalEvents() {
   return setting;
 }
 
+DisplaySetting& CutsceneSync() {
+  static DisplaySetting setting{kCutsceneAudioSync, 0};
+  return setting;
+}
+
+void CycleCutsceneAudioSync(Ctx& c) {
+#if TARGET_OS_OSX
+  auto& setting = CutsceneSync();
+  if (!setting.menu_owned) return;
+  constexpr gaddr kCutsceneState = 0x011515D0;
+  static bool was_playing = false, key_held = false, pad_held = false;
+  if (Rd32(kCutsceneState) != 8 || Rd8(0x010FC63F)) {
+    was_playing = false;
+    return;
+  }
+  const bool key = g_key_down[0x26].load(std::memory_order_relaxed);  // VK_UP
+  hle::PadState pad_state{};
+  const bool pad = hle::ReadPad(0, &pad_state) && pad_state.button[SDL_GAMEPAD_BUTTON_DPAD_UP];
+  const bool pressed = was_playing && ((key && !key_held) || (pad && !pad_held));
+  was_playing = true;
+  key_held = key;
+  pad_held = pad;
+  if (!pressed) return;
+  const uint32_t next = (setting.Value() + 1) % kCutsceneAudioModes.size();
+  setting.Set(next);
+  if (setting.Value() != next) return;
+  // PRINT_BIG's 1.0.8.0 wrapper at 00B52B90 queues a translated message
+  // here. Use the same HUD path to show the mode during the cutscene.
+  constexpr std::array kNotices{0x0DDFD94Au, 0x482CCDE3u, 0x5472E66Fu};
+  if (const gaddr text = GtaivUpdateText(kNotices[next])) {
+    const hook::KeepRegs saved(c);
+    constexpr uint32_t unset = UINT32_MAX;
+    CallGuest(c, 0x008AAD50, {text, Rd32(0x011FB724), 1000, 1, 1, unset, unset, unset, unset, unset, unset});
+  }
+#else
+  (void)c;
+#endif
+}
+
 DisplaySetting& AlternativeDialogues() {
   static DisplaySetting setting{kAltDialogue, OptionOn("GTAIV_ALT_DIALOGUE", false)};
   return setting;
@@ -475,6 +523,7 @@ DisplaySetting* CustomSetting(uint32_t id) {
   if (id == kExtraNightShadows.id) return &NightShadowPreset();
   if (id == kSeasonalEvents.id) return &SeasonalEvents();
   if (id == kAltDialogue.id) return &AlternativeDialogues();
+  if (id == kCutsceneAudioSync.id) return &CutsceneSync();
   return nullptr;
 }
 
@@ -599,6 +648,16 @@ bool GtaivInstantStopTaxi() { return InstantStopTaxi().Value() != 0; }
 bool GtaivDisableWardrobeTransition() { return DisableWardrobeTransition().Value() != 0; }
 bool GtaivCenteredCarCamera() { return CarCamera().Value() != 0; }
 bool GtaivCenteredFootCamera() { return FootCamera().Value() != 0; }
+CutsceneAudioSync GtaivCutsceneAudioSync() {
+  if (CutsceneSync().menu_owned) return CutsceneAudioSync(CutsceneSync().Value());
+  static const auto mode = [] {
+    const char* value = std::getenv("GTAIV_CUTSCENE_SYNC_MODE");
+    return value ? CutsceneAudioSync(ParseChoice(value, 4, uint32_t(CutsceneAudioSync::Default)))
+                 : CutsceneAudioSync::Default;
+  }();
+  return mode;
+}
+
 bool GtaivAlternativeDialogues() { return AlternativeDialogues().Value() != 0; }
 bool GtaivAlwaysRun() { return AlwaysRun().Value() != 0; }
 bool GtaivAutoClimbLadders() { return AutoClimbLadders().Value() != 0; }
@@ -709,7 +768,7 @@ std::string DisplayMenuRedirect(const std::string& guest_path, const std::string
       !FocusPause().menu_owned && !Letterbox().menu_owned && !Pillarbox().menu_owned &&
       !TransparentMap().menu_owned && !FpsCounter().menu_owned && !WindowMode().menu_owned &&
       !Borderless().menu_owned && !NightShadowPreset().menu_owned && !SeasonalEvents().menu_owned &&
-      !AlternativeDialogues().menu_owned)
+      !AlternativeDialogues().menu_owned && !CutsceneSync().menu_owned)
     return {};
   // Resolve the real source through the normal install/overlay logic. The
   // nested redirect must not enter this function again.
@@ -754,6 +813,15 @@ std::string DisplayMenuRedirect(const std::string& guest_path, const std::string
     const bool title = InsertMenuRow(xml, "SCR_TAUDIO", kAltDialogue, "MENU_DISPLAY_ON_OFF");
     dialogue = pause || title;
   }
+  bool cutscene_audio = false;
+  if (CutsceneSync().menu_owned) {
+    // The stock frontend's label field holds 15 characters plus its terminator.
+    auto spec = kCutsceneAudioSync;
+    spec.label = GtaivUpdateText(0xEE525EAD) ? "CutscAudioSync" : "Cutscene Sync";
+    auto labels = kCutsceneAudioLabels;
+    if (GtaivUpdateText(0x0FD3F942)) labels[1] = "MO_ALT";
+    cutscene_audio = InsertChoiceRows(xml, spec, "SCR_AUDIO", "SCR_TAUDIO", labels);
+  }
   const auto& night_preset = NightShadowPreset();
   const bool night_shadows = night_preset.menu_owned &&
       InsertChoiceRows(xml, night_preset.spec, "SCR_GAME", "SCR_TGAME", night_preset.spec.choices);
@@ -770,7 +838,8 @@ std::string DisplayMenuRedirect(const std::string& guest_path, const std::string
   if (!bloom && !filter && !taxi && !wardrobe && !car && !foot && !run && !ladders &&
       !scoped && !sniper && !indicators && !traces && !skip_intro && !skip_menu && !focus_pause &&
       !letterbox && !pillarbox && !transparent_map && !fps_counter && !window_mode && !borderless &&
-      !seasonal && !dialogue && !night_shadows && !shake && !action_camera && !stunt_jump && !fov && !fps)
+      !seasonal && !dialogue && !cutscene_audio && !night_shadows && !shake && !action_camera &&
+      !stunt_jump && !fov && !fps)
     return {};
 
   if (files.directory.empty()) {
@@ -797,6 +866,7 @@ void GtaivDisplaySettingsFrame(Ctx& c) {
   const bool world = Rd32(0x00F488EC) && !Rd8(0x018CB06C);
   const bool playing = world && !Rd8(0x010FC63F);
   GtaivSeasonalKeyboard(playing);
+  CycleCutsceneAudioSync(c);
   if (!world) return;
   const auto change = GtaivSelectSeasonalTimecycle(SeasonalEvents().Value() != 0);
   GtaivWinterSurfaceFrame();
@@ -833,7 +903,8 @@ void f_0049BD90(Ctx& c) {
                           &ActionCamera(), &StuntJumpCamera(), &TurnIndicators(), &BulletTracers(),
                           &SkipIntro(), &SkipMenu(), &FocusPause(), &Letterbox(), &Pillarbox(),
                           &TransparentMap(), &FpsCounter(), &WindowMode(), &Borderless(),
-                          &NightShadowPreset(), &SeasonalEvents(), &AlternativeDialogues()}) {
+                          &NightShadowPreset(), &SeasonalEvents(), &AlternativeDialogues(),
+                          &CutsceneSync()}) {
       if (setting->menu_owned && strcasecmp(key, setting->spec.key) == 0) {
         c.eax = setting->spec.id;
         c.esp += 4;

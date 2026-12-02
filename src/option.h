@@ -13,7 +13,9 @@ inline bool OptionOn(const char* name, bool def) {
 
 namespace recomp::gen {
 enum class CutsceneLetterbox { Stock, Off, On };
+enum class CutsceneAudioSync { Off, Alternative, On, Smooth, Default };
 enum class ExtraNightShadows { Stock, Off, Lamps, LampsAndHeadlights, LampsHeadlightsAndVehicles };
+CutsceneAudioSync GtaivCutsceneAudioSync();  // display_menu.cpp
 CutsceneLetterbox GtaivCutsceneLetterbox();  // display_menu.cpp
 ExtraNightShadows GtaivExtraNightShadows();
 bool GtaivVehicleNightShadowsAvailable();
