@@ -704,7 +704,8 @@ hook 00A6F2F7 00A6F2FE
 hook 00A6F2FE 00A6F306
 hook 00A6F306 00A6F30E
 hook 00A6F4AD 00A6F4B5
-replace 007F16B0 CutsceneManager_GetTimeStep   # cutscene time: smooth, locked to the audio
+replace 007F16B0 CutsceneManager_GetTimeStep   # retain the existing smooth cutscene option
+hook 007F18DB 007F18E2   # select the clock after 1.0.8.0 applies the TBoGT audio drift ramps
 replace 007F2630 Camera_DrawWidescreenBorders   # cutscene letterbox and pillarbox
 replace 007F2890 Cutscene_DrawCameraOverlay     # the overlay supplies its own letterbox framing
 hook 009C9CD0 009C9CD6   # helicopter main rotor damage: per time
