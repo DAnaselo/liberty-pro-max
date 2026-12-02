@@ -107,6 +107,7 @@ void Launch(NSString* folder, NSUserDefaults* d, const Args& args) {
   ApplyAutoClimbLaddersOwner(d);
   ApplySniperOwners(d);
   ApplyCameraShakeOwner(d);
+  ApplyAltDialogueOwner(d);
   ApplyActionCameraOwner(d);
   ApplyStuntJumpCameraOwner(d);
   ApplyTurnIndicatorsOwner(d);
@@ -482,6 +483,7 @@ static NSString* AchievementGameTitle(gtaiv::achievements::Game game) {
 @property(strong) NSPopUpButton* scopedMovement;
 @property(strong) NSPopUpButton* extendedSniper;
 @property(strong) NSPopUpButton* cameraShake;
+@property(strong) NSPopUpButton* altDialogue;
 @property(strong) NSPopUpButton* actionCamera;
 @property(strong) NSPopUpButton* stuntJumpCamera;
 @property(strong) NSPopUpButton* turnIndicators;
@@ -756,6 +758,12 @@ constexpr CGFloat kWindowWidth = 760, kNoteWidth = 520;
       self.cameraShake = [self popup:@[@"Off", @"On", @"Use in-game setting (Display)"]
                               selected:ControlsToggleSelection(d, kCameraShakeKey, kCameraShakeInGameKey)];
       [rows addObject:@[[self label:@"Camera Shake:"], self.cameraShake]];
+      continue;
+    }
+    if ([f.key isEqual:kAltDialogueKey]) {
+      self.altDialogue = [self popup:@[@"Off", @"On", @"Use in-game setting (Audio)"]
+                               selected:ControlsToggleSelection(d, kAltDialogueKey, kAltDialogueInGameKey)];
+      [rows addObject:@[[self label:@"Alternative Dialogues:"], self.altDialogue]];
       continue;
     }
     if ([f.key isEqual:kActionCameraKey]) {
@@ -1055,7 +1063,8 @@ constexpr CGFloat kWindowWidth = 760, kNoteWidth = 520;
         ![kFixes[i].key isEqual:kCenteredFootCameraKey] && ![kFixes[i].key isEqual:kAlwaysRunKey] &&
         ![kFixes[i].key isEqual:kAutoClimbLaddersKey] && ![kFixes[i].key isEqual:kScopedMovementKey] &&
         ![kFixes[i].key isEqual:kExtendedSniperKey] && ![kFixes[i].key isEqual:kCameraShakeKey] &&
-        ![kFixes[i].key isEqual:kActionCameraKey] && ![kFixes[i].key isEqual:kStuntJumpCameraKey] &&
+        ![kFixes[i].key isEqual:kAltDialogueKey] && ![kFixes[i].key isEqual:kActionCameraKey] &&
+        ![kFixes[i].key isEqual:kStuntJumpCameraKey] &&
         ![kFixes[i].key isEqual:kTurnIndicatorsKey] && ![kFixes[i].key isEqual:kBulletTracersKey] &&
         ![kFixes[i].key isEqual:kRunInBackgroundKey] && ![kFixes[i].key isEqual:kPillarboxKey] &&
         ![kFixes[i].key isEqual:kTransparentMapKey] && ![kFixes[i].key isEqual:kFpsCounterKey])
@@ -1072,6 +1081,7 @@ constexpr CGFloat kWindowWidth = 760, kNoteWidth = 520;
   storeToggle(self.scopedMovement, kScopedMovementKey, kScopedMovementInGameKey);
   storeToggle(self.extendedSniper, kExtendedSniperKey, kExtendedSniperInGameKey);
   storeToggle(self.cameraShake, kCameraShakeKey, kCameraShakeInGameKey);
+  storeToggle(self.altDialogue, kAltDialogueKey, kAltDialogueInGameKey);
   storeToggle(self.actionCamera, kActionCameraKey, kActionCameraInGameKey);
   storeToggle(self.stuntJumpCamera, kStuntJumpCameraKey, kStuntJumpCameraInGameKey);
   storeToggle(self.turnIndicators, kTurnIndicatorsKey, kTurnIndicatorsInGameKey);

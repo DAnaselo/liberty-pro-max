@@ -263,6 +263,9 @@ NSString* const kScopedMovementInGameKey = @"SniperMovementInGame";
 NSString* const kExtendedSniperKey = @"ExtendedSniper";
 NSString* const kExtendedSniperInGameKey = @"ExtendedSniperInGame";
 
+NSString* const kAltDialogueKey = @"AltDialogue";
+NSString* const kAltDialogueInGameKey = @"AltDialogueInGame";
+
 NSString* const kCameraShakeKey = @"CameraShake";
 NSString* const kCameraShakeInGameKey = @"CameraShakeInGame";
 NSString* const kActionCameraKey = @"ActionCamera";
@@ -368,6 +371,11 @@ inline void ApplyAlwaysRunOwner(NSUserDefaults* d) {
 inline void ApplyAutoClimbLaddersOwner(NSUserDefaults* d) {
   if ([d boolForKey:kAutoClimbLaddersInGameKey]) setenv("GTAIV_AUTO_LADDERS_OWNER", "menu", 1);
   else unsetenv("GTAIV_AUTO_LADDERS_OWNER");
+}
+
+inline void ApplyAltDialogueOwner(NSUserDefaults* d) {
+  if ([d boolForKey:kAltDialogueInGameKey]) setenv("GTAIV_ALT_DIALOGUE_OWNER", "menu", 1);
+  else unsetenv("GTAIV_ALT_DIALOGUE_OWNER");
 }
 
 inline void ApplyCameraShakeOwner(NSUserDefaults* d) {

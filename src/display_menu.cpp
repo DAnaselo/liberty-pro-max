@@ -140,6 +140,9 @@ constexpr DisplaySpec kExtraNightShadows{0xBF, "PREF_EXTRANIGHTSHADOWS", "Night 
 constexpr DisplaySpec kSeasonalEvents{0xC0, "PREF_TIMEDEVENTS", "Seasonal Events", "seasonal-events",
                                      "GTAIV_SEASONAL_EVENTS_OWNER", kToggleChoices, false, "Game menu"};
 
+constexpr DisplaySpec kAltDialogue{0xC1, "PREF_ALTDIALOGUE", "Alt. Dialogues", "alternative-dialogues",
+                                   "GTAIV_ALT_DIALOGUE_OWNER", kToggleChoices, false, "Audio menu"};
+
 constexpr gaddr kWindowed = 0x01745F23;  // grcWindow::ms_bWindowed
 constexpr gaddr kGameWindow = 0x01752060;
 constexpr gaddr kModeChangePending = 0x01745579;
@@ -365,6 +368,11 @@ DisplaySetting& SeasonalEvents() {
   return setting;
 }
 
+DisplaySetting& AlternativeDialogues() {
+  static DisplaySetting setting{kAltDialogue, OptionOn("GTAIV_ALT_DIALOGUE", false)};
+  return setting;
+}
+
 DisplaySetting& NightShadowPreset() {
   static const DisplaySpec spec = [] {
     DisplaySpec available = kExtraNightShadows;
@@ -466,6 +474,7 @@ DisplaySetting* CustomSetting(uint32_t id) {
   if (id == kBorderless.id) return &Borderless();
   if (id == kExtraNightShadows.id) return &NightShadowPreset();
   if (id == kSeasonalEvents.id) return &SeasonalEvents();
+  if (id == kAltDialogue.id) return &AlternativeDialogues();
   return nullptr;
 }
 
@@ -590,6 +599,7 @@ bool GtaivInstantStopTaxi() { return InstantStopTaxi().Value() != 0; }
 bool GtaivDisableWardrobeTransition() { return DisableWardrobeTransition().Value() != 0; }
 bool GtaivCenteredCarCamera() { return CarCamera().Value() != 0; }
 bool GtaivCenteredFootCamera() { return FootCamera().Value() != 0; }
+bool GtaivAlternativeDialogues() { return AlternativeDialogues().Value() != 0; }
 bool GtaivAlwaysRun() { return AlwaysRun().Value() != 0; }
 bool GtaivAutoClimbLadders() { return AutoClimbLadders().Value() != 0; }
 bool GtaivScopedMovement() { return ScopedMovement().Value() != 0; }
@@ -698,7 +708,8 @@ std::string DisplayMenuRedirect(const std::string& guest_path, const std::string
       !BulletTracers().menu_owned && !SkipIntro().menu_owned && !SkipMenu().menu_owned &&
       !FocusPause().menu_owned && !Letterbox().menu_owned && !Pillarbox().menu_owned &&
       !TransparentMap().menu_owned && !FpsCounter().menu_owned && !WindowMode().menu_owned &&
-      !Borderless().menu_owned && !NightShadowPreset().menu_owned && !SeasonalEvents().menu_owned)
+      !Borderless().menu_owned && !NightShadowPreset().menu_owned && !SeasonalEvents().menu_owned &&
+      !AlternativeDialogues().menu_owned)
     return {};
   // Resolve the real source through the normal install/overlay logic. The
   // nested redirect must not enter this function again.
@@ -737,6 +748,12 @@ std::string DisplayMenuRedirect(const std::string& guest_path, const std::string
   const bool window_mode = WindowMode().menu_owned && InsertGameToggle(xml, kWindowMode);
   const bool borderless = Borderless().menu_owned && InsertGameToggle(xml, kBorderless);
   const bool seasonal = SeasonalEvents().menu_owned && InsertGameToggle(xml, kSeasonalEvents);
+  bool dialogue = false;
+  if (AlternativeDialogues().menu_owned) {
+    const bool pause = InsertMenuRow(xml, "SCR_AUDIO", kAltDialogue, "MENU_DISPLAY_ON_OFF");
+    const bool title = InsertMenuRow(xml, "SCR_TAUDIO", kAltDialogue, "MENU_DISPLAY_ON_OFF");
+    dialogue = pause || title;
+  }
   const auto& night_preset = NightShadowPreset();
   const bool night_shadows = night_preset.menu_owned &&
       InsertChoiceRows(xml, night_preset.spec, "SCR_GAME", "SCR_TGAME", night_preset.spec.choices);
@@ -753,7 +770,7 @@ std::string DisplayMenuRedirect(const std::string& guest_path, const std::string
   if (!bloom && !filter && !taxi && !wardrobe && !car && !foot && !run && !ladders &&
       !scoped && !sniper && !indicators && !traces && !skip_intro && !skip_menu && !focus_pause &&
       !letterbox && !pillarbox && !transparent_map && !fps_counter && !window_mode && !borderless &&
-      !seasonal && !night_shadows && !shake && !action_camera && !stunt_jump && !fov && !fps)
+      !seasonal && !dialogue && !night_shadows && !shake && !action_camera && !stunt_jump && !fov && !fps)
     return {};
 
   if (files.directory.empty()) {
@@ -816,7 +833,7 @@ void f_0049BD90(Ctx& c) {
                           &ActionCamera(), &StuntJumpCamera(), &TurnIndicators(), &BulletTracers(),
                           &SkipIntro(), &SkipMenu(), &FocusPause(), &Letterbox(), &Pillarbox(),
                           &TransparentMap(), &FpsCounter(), &WindowMode(), &Borderless(),
-                          &NightShadowPreset(), &SeasonalEvents()}) {
+                          &NightShadowPreset(), &SeasonalEvents(), &AlternativeDialogues()}) {
       if (setting->menu_owned && strcasecmp(key, setting->spec.key) == 0) {
         c.eax = setting->spec.id;
         c.esp += 4;

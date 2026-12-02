@@ -721,6 +721,26 @@ void TestWindowModeOwnership() {
   [d removeVolatileDomainForName:NSArgumentDomain];
 }
 
+void TestAlternativeDialoguesOwnership() {
+  auto* d = [NSUserDefaults standardUserDefaults];
+  [d setVolatileDomain:@{kAltDialogueKey:@YES, kAltDialogueInGameKey:@YES}
+                forName:NSArgumentDomain];
+  ApplyOptions(d);
+  ApplyAltDialogueOwner(d);
+  EXPECT(ControlsToggleSelection(d, kAltDialogueKey, kAltDialogueInGameKey) == 2);
+  EXPECT(std::string(std::getenv("GTAIV_ALT_DIALOGUE") ?: "") == "1");
+  EXPECT(std::string(std::getenv("GTAIV_ALT_DIALOGUE_OWNER") ?: "") == "menu");
+
+  [d setVolatileDomain:@{kAltDialogueKey:@YES} forName:NSArgumentDomain];
+  ApplyOptions(d);
+  ApplyAltDialogueOwner(d);
+  EXPECT(ControlsToggleSelection(d, kAltDialogueKey, kAltDialogueInGameKey) == 1);
+  EXPECT(std::string(std::getenv("GTAIV_ALT_DIALOGUE") ?: "") == "1");
+  EXPECT(std::getenv("GTAIV_ALT_DIALOGUE_OWNER") == nullptr);
+  [d removeVolatileDomainForName:NSArgumentDomain];
+  unsetenv("GTAIV_ALT_DIALOGUE");
+}
+
 void TestSeasonalEventsOwnership() {
   auto* d = [NSUserDefaults standardUserDefaults];
   [d setVolatileDomain:@{} forName:NSArgumentDomain];
@@ -912,6 +932,7 @@ int main() {
     TestWindowModeOwnership();
     TestBorderlessOwnership();
     TestSeasonalEventsOwnership();
+    TestAlternativeDialoguesOwnership();
     TestExtraNightShadowOwnership();
     TestCameraShakeOwnership();
     TestActionCameraOwnership();
