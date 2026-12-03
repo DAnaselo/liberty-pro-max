@@ -100,7 +100,7 @@ Audio in Control Center) and have no switch for it.
 <summary>All fixes and options</summary>
 
 <!-- fixes:begin -->
-109 switches in the launcher (Advanced and Extras tabs; the iPad and iPhone have them on their settings screen, and Apple TV has Fixes and Extras tabs). Each one is also an environment variable, `GTAIV_` and the name in capitals in `src/launcher_options.h`. The shader choices there, motion blur among them, are not listed: no launcher shows them, as the extended shaders they belong to are not finished. The launcher sets them to their defaults too; another value takes effect only in a game started without it (see If something goes wrong).
+110 switches in the launcher (Advanced and Extras tabs; the iPad and iPhone have them on their settings screen, and Apple TV has Fixes and Extras tabs). Each one is also an environment variable, `GTAIV_` and the name in capitals in `src/launcher_options.h`. The shader choices there, motion blur among them, are not listed: no launcher shows them, as the extended shaders they belong to are not finished. The launcher sets them to their defaults too; another value takes effect only in a game started without it (see If something goes wrong).
 
 #### High frame rates
 
@@ -220,6 +220,7 @@ Its mission and model fixes need its update folder in the game folder. Its shade
 | Parked vehicles keep their wheels turned | off |
 | Always run (tap sprint: run or jog, hold: sprint) | off |
 | Sniper rifles aim over the shoulder; Jump toggles the scope | off |
+| Lighter recoil during Extended Scope shoulder aim | off |
 | Distant traffic on every road at any height | on |
 | Missions play the alternative car banter | off |
 
@@ -275,6 +276,9 @@ For **Extended scope**, choose **Use in-game setting (Controls)** (**Controls**
 on iPad and iPhone) to show **Extended Scope** in the game's title and pause
 Controls menus. With Extended Scope on, aim over the shoulder and press Jump
 to enter or leave the scope. The game saves the choice for the current profile.
+**Lighter recoil during Extended Scope shoulder aim** is a separate launcher
+switch. It defaults to Off and applies only when Extended Scope is on and the
+player is aiming over the shoulder with a scoped weapon.
 
 With turn indicators on, flick the left stick to set an indicator before a
 turn; flick the same way to turn it off.

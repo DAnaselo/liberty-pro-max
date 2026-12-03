@@ -813,6 +813,7 @@ hook 00998938 0099893F   # no sprinting in interiors flag read as 0 (GTAIV_ALWAY
 hook 00A5C14B 00A5C152   # the same, network path of the player's move task
 hook 00C0E758 00C0E75F   # the same, another network path
 hook 009DF78E 009DF792   # camera factory: the type of the last camera made noted (scope = 27)
+hook 009D1FC2 009D1FC8   # extended scope: lighter shoulder-aim recoil
 hook 00A77180 00A77183   # aiming camera: weapon's FIRST_PERSON flag dropped unless the scope was asked for (GTAIV_EXTENDED_SNIPER)
 hook 00A77286 00A77289   # aiming camera: the same, second read
 hook 004A8DCA 004A8DCD   # reticle: the same
