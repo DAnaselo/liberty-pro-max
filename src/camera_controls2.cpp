@@ -19,6 +19,7 @@
 //     (its constants have no other reader), the one ZolikaPatch's "too
 //     high above ground level" points at.
 
+#include <atomic>
 #include <algorithm>
 #include <cstdint>
 #include <cstring>
@@ -184,20 +185,25 @@ void hook_00C0E758(Ctx& c) { CmpFlags<1>(c, NoSprintIndoors(), 0); }
 // The game reads that bit to pick the scope camera (00A77180, 00A77286)
 // and its reticle (004A8DCA); with the option it is taken away there
 // unless the player asked for the scope.
+bool GtaivExtendedSniper();
 namespace {
 
 constexpr uint32_t kTaskAimGun = 0x411; // CTaskSimpleAimGun (1041)
-
-bool ExtendedSniper() {
-  static const bool on = OptionOn("GTAIV_EXTENDED_SNIPER", false);
-  return on;
-}
 
 struct Sniper {
   bool want_scope = false;
   bool cancel = false;          // scope taken down: no aiming till it is gone
   bool cancel_started = false;
 } g_sniper;
+
+std::atomic<bool> g_sniper_reset_pending{false};
+
+bool ExtendedSniper() {
+  if (g_sniper_reset_pending.load(std::memory_order_relaxed) &&
+      g_sniper_reset_pending.exchange(false, std::memory_order_acquire))
+    g_sniper = {};
+  return GtaivExtendedSniper();
+}
 
 // A live scope camera (type 27): the camera manager's own lookup
 // (009DF560, thiscall on 00F488E8; finished cameras skipped), as the
@@ -279,6 +285,12 @@ void WantsToAim(Ctx& c) {
 }
 
 }  // namespace
+
+void GtaivResetExtendedSniper() {
+  // Either live transition starts a new aiming state, even if the player
+  // switches away and back without leaving the pause menu.
+  g_sniper_reset_pending.store(true, std::memory_order_release);
+}
 
 // The camera factory (009DF770, thiscall: type, ...): mov eax, [esp+0C],
 // the type, nothing else (the scope is asked of the camera manager,

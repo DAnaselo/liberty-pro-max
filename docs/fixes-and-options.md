@@ -271,6 +271,11 @@ Choose **Use in-game setting (Controls)** (**Controls** on iPad and iPhone) to p
 this choice for the current profile. **Off** and **On** use the launcher's
 choice. The separate on-foot camera still has its own switch.
 
+For **Extended scope**, choose **Use in-game setting (Controls)** (**Controls**
+on iPad and iPhone) to show **Extended Scope** in the game's title and pause
+Controls menus. With Extended Scope on, aim over the shoulder and press Jump
+to enter or leave the scope. The game saves the choice for the current profile.
+
 With turn indicators on, flick the left stick to set an indicator before a
 turn; flick the same way to turn it off.
 

@@ -158,6 +158,19 @@ inline void StoreCenteredCarCameraSelection(NSUserDefaults* d, NSInteger selecti
   if (selection < 2) [d setBool:selection == 1 forKey:kCenteredCarCameraKey];
 }
 
+NSString* const kExtendedScopeKey = @"ExtendedSniper";
+NSString* const kExtendedScopeInGameKey = @"ExtendedSniperInGame";
+
+inline NSInteger ExtendedScopeSelection(NSUserDefaults* d) {
+  if ([d boolForKey:kExtendedScopeInGameKey]) return 2;
+  return [d boolForKey:kExtendedScopeKey] ? 1 : 0;
+}
+
+inline void StoreExtendedScopeSelection(NSUserDefaults* d, NSInteger selection) {
+  [d setBool:selection == 2 forKey:kExtendedScopeInGameKey];
+  if (selection < 2) [d setBool:selection == 1 forKey:kExtendedScopeKey];
+}
+
 // Advanced, the community's fixes (community_fixes.cpp, widescreen.cpp):
 // each a checkbox, on unless the player turns it off. Extras, the port's
 // own additions: a tab (Mac) and a section (iPad, iPhone) of their own,
@@ -525,6 +538,10 @@ void ApplyOptions(NSUserDefaults* d) {
     setenv("GTAIV_CENTERED_CAR_CAMERA_OWNER", "menu", 1);
   else
     unsetenv("GTAIV_CENTERED_CAR_CAMERA_OWNER");
+  if ([d boolForKey:kExtendedScopeInGameKey])
+    setenv("GTAIV_EXTENDED_SNIPER_OWNER", "menu", 1);
+  else
+    unsetenv("GTAIV_EXTENDED_SNIPER_OWNER");
   setenv("GTAIV_ACHIEVEMENT_STYLE",
          AchievementStyleKeys()[AchievementStyleIndex([d stringForKey:kAchievementStyleKey])].UTF8String, 1);
   setenv("GTAIV_ACHIEVEMENT_POSITION",

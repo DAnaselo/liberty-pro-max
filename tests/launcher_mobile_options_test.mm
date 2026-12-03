@@ -92,6 +92,28 @@ int main() {
       check(getenv("GTAIV_CENTERED_CAR_CAMERA_OWNER") == nullptr,"Off clears Controls ownership");
       check(std::strcmp(getenv("GTAIV_CENTERED_CAR_CAMERA"),"0") == 0,"Off reaches the game");
     }
+    [d removeObjectForKey:kExtendedScopeKey];
+    setenv("GTAIV_SNIPER_MOVEMENT_OWNER","test",1);
+    for (bool tv : {false,true}) {
+      check(ExtendedScopeSelection(d) == 0,"extended scope defaults Off in the launcher");
+      StoreExtendedScopeSelection(d, 1);
+      StoreExtendedScopeSelection(d, 2);
+      ApplyMobileOptions(d,tv,60);
+      check(ExtendedScopeSelection(d) == 2,"launcher remembers Extended Scope ownership");
+      check(getenv("GTAIV_EXTENDED_SNIPER_OWNER") &&
+            std::strcmp(getenv("GTAIV_EXTENDED_SNIPER_OWNER"),"menu") == 0,
+            "Extended Scope ownership reaches the game");
+      check(std::strcmp(getenv("GTAIV_EXTENDED_SNIPER"),"1") == 0,
+            "delegating Extended Scope preserves the earlier On value");
+      const char* movementOwner = getenv("GTAIV_SNIPER_MOVEMENT_OWNER");
+      check(movementOwner && std::strcmp(movementOwner,"test") == 0,
+            "Extended Scope does not set the Scoped Movement owner");
+      StoreExtendedScopeSelection(d, 0);
+      ApplyMobileOptions(d,tv,60);
+      check(getenv("GTAIV_EXTENDED_SNIPER_OWNER") == nullptr,"Off clears Extended Scope ownership");
+      check(std::strcmp(getenv("GTAIV_EXTENDED_SNIPER"),"0") == 0,"Extended Scope Off reaches the game");
+    }
+    unsetenv("GTAIV_SNIPER_MOVEMENT_OWNER");
     [d removePersistentDomainForName:suite];
     NSString* install = [NSTemporaryDirectory() stringByAppendingPathComponent:NSUUID.UUID.UUIDString];
     [NSFileManager.defaultManager createDirectoryAtPath:install withIntermediateDirectories:YES attributes:nil error:nil];

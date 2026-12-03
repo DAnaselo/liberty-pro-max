@@ -23,6 +23,7 @@
 #include "runtime/log.h"
 
 namespace recomp::gen {
+void GtaivResetExtendedSniper();
 namespace {
 namespace fs = std::filesystem;
 
@@ -42,6 +43,11 @@ bool MenuOwnsBloom() {
 
 bool MenuOwnsCenteredCarCamera() {
   static const bool enabled = MenuOwns("GTAIV_CENTERED_CAR_CAMERA_OWNER");
+  return enabled;
+}
+
+bool MenuOwnsExtendedScope() {
+  static const bool enabled = MenuOwns("GTAIV_EXTENDED_SNIPER_OWNER");
   return enabled;
 }
 
@@ -109,21 +115,33 @@ MenuToggle& CenteredCarCamera() {
   return setting;
 }
 
+MenuToggle& ExtendedScope() {
+  static MenuToggle setting(MenuOwnsExtendedScope(),
+                            OptionOn("GTAIV_EXTENDED_SNIPER", false), "extended-sniper");
+  return setting;
+}
+
 constexpr uint32_t kBloomPreference = 0xA5;
 // CenteredVehCam / PREF_CENTEREDCAMERA in FusionFix (ThirteenAG and contributors).
 constexpr uint32_t kCenteredCarCameraPreference = 0xAA;
 constexpr char kCenteredCarCameraName[] = "PREF_CENTEREDCAMERA";
+// ExtendedSniperControls / PREF_EXTENDEDSNIPERCONTROLS in FusionFix (ThirteenAG and contributors).
+constexpr uint32_t kExtendedScopePreference = 0xB0;
+constexpr char kExtendedScopeName[] = "PREF_EXTENDEDSNIPERCONTROLS";
 constexpr uint32_t kPreferences = 0x010FC0B8;
 constexpr uint32_t kScalers = 0x010FC3A8;
 
 bool IsMenuToggle(uint32_t id) {
-  return id == kBloomPreference || id == kCenteredCarCameraPreference;
+  return id == kBloomPreference || id == kCenteredCarCameraPreference ||
+         id == kExtendedScopePreference;
 }
 
 uint32_t ReadPreference(uint32_t id) {
   if (id == kBloomPreference) return Bloom().enabled.load(std::memory_order_relaxed);
   if (id == kCenteredCarCameraPreference)
     return CenteredCarCamera().enabled.load(std::memory_order_relaxed);
+  if (id == kExtendedScopePreference)
+    return ExtendedScope().enabled.load(std::memory_order_relaxed);
   return Rd32(kPreferences + id * 4);
 }
 
@@ -132,6 +150,8 @@ void WritePreference(uint32_t id, uint32_t value) {
     if (Bloom().Set(value != 0, "Bloom")) Bloom().reload.store(true, std::memory_order_release);
   } else if (id == kCenteredCarCameraPreference) {
     CenteredCarCamera().Set(value != 0, "Center Car Cam");
+  } else if (id == kExtendedScopePreference) {
+    if (ExtendedScope().Set(value != 0, "Extended Scope")) GtaivResetExtendedSniper();
   } else {
     Wr32(kPreferences + id * 4, value);
   }
@@ -177,9 +197,14 @@ bool GtaivCenteredCarCamera() {
   return CenteredCarCamera().enabled.load(std::memory_order_relaxed);
 }
 
+bool GtaivExtendedSniper() {
+  return ExtendedScope().enabled.load(std::memory_order_relaxed);
+}
+
 std::string FrontendMenuRedirect(const std::string& guest_path, const std::string& redirected) {
   static thread_local bool resolving = false;
-  if (resolving || (!MenuOwnsBloom() && !MenuOwnsCenteredCarCamera())) return {};
+  if (resolving || (!MenuOwnsBloom() && !MenuOwnsCenteredCarCamera() && !MenuOwnsExtendedScope()))
+    return {};
   constexpr std::string_view suffix = "\\common\\data\\frontend_menus.xml";
   if (guest_path.size() < suffix.size() ||
       strcasecmp(guest_path.c_str() + guest_path.size() - suffix.size(), suffix.data()) != 0)
@@ -206,6 +231,10 @@ std::string FrontendMenuRedirect(const std::string& guest_path, const std::strin
   if (MenuOwnsCenteredCarCamera()) {
     changed |= InsertToggleRow(xml, "SCR_CONTROLS", "Center Car Cam", kCenteredCarCameraName);
     changed |= InsertToggleRow(xml, "SCR_TCONTROL", "Center Car Cam", kCenteredCarCameraName);
+  }
+  if (MenuOwnsExtendedScope()) {
+    changed |= InsertToggleRow(xml, "SCR_CONTROLS", "Extended Scope", kExtendedScopeName);
+    changed |= InsertToggleRow(xml, "SCR_TCONTROL", "Extended Scope", kExtendedScopeName);
   }
   if (!changed) return {};
 
@@ -248,6 +277,11 @@ void f_0049BD90(Ctx& c) {
     }
     if (MenuOwnsCenteredCarCamera() && strcasecmp(name, kCenteredCarCameraName) == 0) {
       c.eax = kCenteredCarCameraPreference;
+      c.esp += 4;
+      return;
+    }
+    if (MenuOwnsExtendedScope() && strcasecmp(name, kExtendedScopeName) == 0) {
+      c.eax = kExtendedScopePreference;
       c.esp += 4;
       return;
     }
