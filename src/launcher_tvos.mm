@@ -211,14 +211,14 @@ static NSInteger AaValue(NSInteger seg) { return seg == 1 ? 1 : seg == 2 ? 3 : 0
   }
   if (self.displayedSection == kGraphics) return GraphicsRows()[ip.row];
   const Fix& f = self.displayedSection == kExtrasSection ? ExtraAt(ip.row) : MobileFix(ip.row,true);
-  if ([f.key isEqual:kCenteredCarCameraKey])
-    return @[f.title,f.key,@[@"Off",@"On",@"Use in-game setting (Controls)"]];
+  if (const auto* camera = CenteredCameraForKey(f.key))
+    return @[camera->title,f.key,@[@"Off",@"On",@"Use in-game setting (Controls)"]];
   return @[f.title,f.key,@[]];
 }
 - (NSInteger)tvValue:(NSString*)key {
   if ([key isEqual:kAntiAliasingKey]) return AaSegment([_d integerForKey:key]);
   if ([key isEqual:kHudKey]) return [_d boolForKey:key] ? 1 : 0;
-  if ([key isEqual:kCenteredCarCameraKey]) return CenteredCarCameraSelection(_d);
+  if (const auto* camera = CenteredCameraForKey(key)) return camera->Selection(_d);
   return [_d integerForKey:key];
 }
 - (void)updateTvCellColors:(UITableViewCell*)cell focused:(BOOL)focused {
@@ -326,7 +326,7 @@ static NSInteger AaValue(NSInteger seg) { return seg == 1 ? 1 : seg == 2 ? 3 : 0
     [choices addAction:[UIAlertAction actionWithTitle:title style:UIAlertActionStyleDefault handler:^(UIAlertAction*) {
       LpmLauncher* controller = weakSelf;
       if (!controller) return;
-      if ([key isEqual:kCenteredCarCameraKey]) StoreCenteredCarCameraSelection(controller->_d,i);
+      if (const auto* camera = CenteredCameraForKey(key)) camera->StoreSelection(controller->_d,i);
       else if ([key isEqual:kHudKey]) [controller->_d setBool:i == 1 forKey:key];
       else [controller->_d setInteger:[key isEqual:kAntiAliasingKey] ? AaValue(i) : i forKey:key];
       [controller refreshTvRows];

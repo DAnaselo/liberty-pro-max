@@ -440,6 +440,7 @@ static NSString* AchievementGameTitle(gtaiv::achievements::Game game) {
 @property(strong) NSPopUpButton* fov;
 @property(strong) NSPopUpButton* bloom;
 @property(strong) NSPopUpButton* centeredCarCamera;
+@property(strong) NSPopUpButton* centeredFootCamera;
 @property(strong) NSButton* fastLoading;
 @property(strong) NSButton* stunPunch;
 @property(strong) NSButton* executions;
@@ -658,10 +659,12 @@ constexpr CGFloat kWindowWidth = 760, kNoteWidth = 520;
       [rows addObject:@[[self label:@"Bloom:"], self.bloom]];
       continue;
     }
-    if ([f.key isEqual:kCenteredCarCameraKey]) {
-      self.centeredCarCamera = [self popup:@[@"Off", @"On", @"Use in-game setting (Controls)"]
-                                  selected:CenteredCarCameraSelection(d)];
-      [rows addObject:@[[self label:@"Centred car camera:"], self.centeredCarCamera]];
+    if (const auto* camera = CenteredCameraForKey(f.key)) {
+      NSPopUpButton* popup = [self popup:@[@"Off", @"On", @"Use in-game setting (Controls)"]
+                                selected:camera->Selection(d)];
+      if (camera == &kCenteredCarCamera) self.centeredCarCamera = popup;
+      else self.centeredFootCamera = popup;
+      [rows addObject:@[[self label:[camera->title stringByAppendingString:@":"]], popup]];
       continue;
     }
     if (f.extra) {
@@ -884,14 +887,17 @@ constexpr CGFloat kWindowWidth = 760, kNoteWidth = 520;
   Store(d, kStunPunchKey, @(self.stunPunch.state == NSControlStateValueOn));
   Store(d, kExecutionsKey, @(self.executions.state == NSControlStateValueOn));
   for (NSUInteger i = 0; i < self.fixes.count; i++)
-    if (![kFixes[i].key isEqual:kBloomKey] && ![kFixes[i].key isEqual:kCenteredCarCameraKey])
+    if (![kFixes[i].key isEqual:kBloomKey] && !CenteredCameraForKey(kFixes[i].key))
       Store(d, kFixes[i].key, @(self.fixes[i].state == NSControlStateValueOn));
   const NSInteger bloom = self.bloom.indexOfSelectedItem;
   Store(d, kBloomInGameKey, @(bloom == 2));
   if (bloom < 2) Store(d, kBloomKey, @(bloom == 1));
-  const NSInteger centeredCarCamera = self.centeredCarCamera.indexOfSelectedItem;
-  Store(d, kCenteredCarCameraInGameKey, @(centeredCarCamera == 2));
-  if (centeredCarCamera < 2) Store(d, kCenteredCarCameraKey, @(centeredCarCamera == 1));
+  for (const auto& [camera, popup] : {std::pair{&kCenteredCarCamera, self.centeredCarCamera},
+                                     std::pair{&kCenteredFootCamera, self.centeredFootCamera}}) {
+    const NSInteger selection = popup.indexOfSelectedItem;
+    Store(d, camera->inGameKey, @(selection == 2));
+    if (selection < 2) Store(d, camera->key, @(selection == 1));
+  }
   if (self.achievementsTab.style)
     Store(d, kAchievementStyleKey, AchievementStyleKeys()[self.achievementsTab.style.indexOfSelectedItem]);
   if (self.achievementsTab.place)
