@@ -73,24 +73,34 @@ int main() {
         check(getenv(f.env) && std::strcmp(getenv(f.env),on ? "1" : "0") == 0,f.env);
       }
     }
-    [d removeObjectForKey:kCenteredCarCameraKey];
-    // Both launchers preserve an earlier Off/On choice and clear delegation
-    // when the player gives the setting back to the launcher.
+    [d removeObjectForKey:kCenteredCarCamera.key];
+    [d removeObjectForKey:kCenteredFootCamera.key];
     for (bool tv : {false,true}) {
-      check(CenteredCarCameraSelection(d) == 0,"centred car camera defaults off");
-      StoreCenteredCarCameraSelection(d, 1);
-      check(CenteredCarCameraSelection(d) == 1,"launcher remembers On");
-      StoreCenteredCarCameraSelection(d, 2);
+      check(kCenteredCarCamera.Selection(d) == 0 && kCenteredFootCamera.Selection(d) == 0,
+            "both centred camera settings default Off");
+      kCenteredCarCamera.StoreSelection(d, 1);
+      kCenteredFootCamera.StoreSelection(d, 1);
+      kCenteredFootCamera.StoreSelection(d, 2);
       ApplyMobileOptions(d,tv,60);
-      check(CenteredCarCameraSelection(d) == 2,"launcher remembers Controls ownership");
-      check([d boolForKey:kCenteredCarCameraKey],"Controls preserves the earlier On choice");
-      check(getenv("GTAIV_CENTERED_CAR_CAMERA_OWNER") &&
-            std::strcmp(getenv("GTAIV_CENTERED_CAR_CAMERA_OWNER"),"menu") == 0,
-            "Controls ownership reaches the game");
-      StoreCenteredCarCameraSelection(d, 0);
+      check(kCenteredFootCamera.Selection(d) == 2,"launcher remembers on-foot Controls ownership");
+      check([d boolForKey:kCenteredFootCamera.key],"Controls preserves the earlier on-foot On choice");
+      check(getenv(kCenteredFootCamera.ownerEnv) &&
+            std::strcmp(getenv(kCenteredFootCamera.ownerEnv),"menu") == 0,
+            "on-foot Controls ownership reaches the game");
+      check(kCenteredCarCamera.Selection(d) == 1 && !getenv(kCenteredCarCamera.ownerEnv),
+            "delegating on-foot centring leaves car centring with the launcher");
+      kCenteredCarCamera.StoreSelection(d, 2);
+      kCenteredFootCamera.StoreSelection(d, 0);
       ApplyMobileOptions(d,tv,60);
-      check(getenv("GTAIV_CENTERED_CAR_CAMERA_OWNER") == nullptr,"Off clears Controls ownership");
-      check(std::strcmp(getenv("GTAIV_CENTERED_CAR_CAMERA"),"0") == 0,"Off reaches the game");
+      check(!getenv(kCenteredFootCamera.ownerEnv),"Off clears on-foot Controls ownership");
+      check(std::strcmp(getenv("GTAIV_CENTERED_FOOT_CAMERA"),"0") == 0,"on-foot Off reaches the game");
+      check(getenv(kCenteredCarCamera.ownerEnv) &&
+            std::strcmp(getenv(kCenteredCarCamera.ownerEnv),"menu") == 0,
+            "clearing on-foot ownership preserves car Controls ownership");
+      kCenteredCarCamera.StoreSelection(d, 0);
+      ApplyMobileOptions(d,tv,60);
+      check(!getenv(kCenteredCarCamera.ownerEnv),"Off clears car Controls ownership");
+      check(std::strcmp(getenv("GTAIV_CENTERED_CAR_CAMERA"),"0") == 0,"car Off reaches the game");
     }
     [d removePersistentDomainForName:suite];
     NSString* install = [NSTemporaryDirectory() stringByAppendingPathComponent:NSUUID.UUID.UUIDString];

@@ -144,18 +144,38 @@ inline void ApplyBloomOwner(NSUserDefaults* d) {
   else unsetenv("GTAIV_BLOOM_OWNER");
 }
 
-// Preserve the existing launcher override while Controls owns the setting.
-NSString* const kCenteredCarCameraKey = @"CenteredCarCamera";
-NSString* const kCenteredCarCameraInGameKey = @"CenteredCarCameraInGame";
+// Preserve each launcher override while Controls owns that camera.
+struct CenteredCameraChoice {
+  NSString* key;
+  NSString* inGameKey;
+  NSString* title;
+  const char* ownerEnv;
 
-inline NSInteger CenteredCarCameraSelection(NSUserDefaults* d) {
-  if ([d boolForKey:kCenteredCarCameraInGameKey]) return 2;
-  return [d boolForKey:kCenteredCarCameraKey] ? 1 : 0;
-}
+  NSInteger Selection(NSUserDefaults* d) const {
+    if ([d boolForKey:inGameKey]) return 2;
+    return [d boolForKey:key] ? 1 : 0;
+  }
 
-inline void StoreCenteredCarCameraSelection(NSUserDefaults* d, NSInteger selection) {
-  [d setBool:selection == 2 forKey:kCenteredCarCameraInGameKey];
-  if (selection < 2) [d setBool:selection == 1 forKey:kCenteredCarCameraKey];
+  void StoreSelection(NSUserDefaults* d, NSInteger selection) const {
+    [d setBool:selection == 2 forKey:inGameKey];
+    if (selection < 2) [d setBool:selection == 1 forKey:key];
+  }
+
+  void ApplyOwner(NSUserDefaults* d) const {
+    if ([d boolForKey:inGameKey]) setenv(ownerEnv, "menu", 1);
+    else unsetenv(ownerEnv);
+  }
+};
+
+const CenteredCameraChoice kCenteredCarCamera = {
+    @"CenteredCarCamera", @"CenteredCarCameraInGame", @"Centred car camera", "GTAIV_CENTERED_CAR_CAMERA_OWNER"};
+const CenteredCameraChoice kCenteredFootCamera = {
+    @"CenteredFootCamera", @"CenteredFootCameraInGame", @"Centred on-foot camera", "GTAIV_CENTERED_FOOT_CAMERA_OWNER"};
+
+inline const CenteredCameraChoice* CenteredCameraForKey(NSString* key) {
+  if ([key isEqualToString:kCenteredCarCamera.key]) return &kCenteredCarCamera;
+  if ([key isEqualToString:kCenteredFootCamera.key]) return &kCenteredFootCamera;
+  return nullptr;
 }
 
 // Advanced, the community's fixes (community_fixes.cpp, widescreen.cpp):
@@ -521,10 +541,8 @@ void ApplyOptions(NSUserDefaults* d) {
   setenv("GTAIV_STUN_PUNCH", [d boolForKey:kStunPunchKey] ? "1" : "0", 1);
   setenv("GTAIV_EXECUTIONS", [d boolForKey:kExecutionsKey] ? "1" : "0", 1);
   for (const Fix& f : kFixes) setenv(f.env, [d boolForKey:f.key] ? "1" : "0", 1);
-  if ([d boolForKey:kCenteredCarCameraInGameKey])
-    setenv("GTAIV_CENTERED_CAR_CAMERA_OWNER", "menu", 1);
-  else
-    unsetenv("GTAIV_CENTERED_CAR_CAMERA_OWNER");
+  kCenteredCarCamera.ApplyOwner(d);
+  kCenteredFootCamera.ApplyOwner(d);
   setenv("GTAIV_ACHIEVEMENT_STYLE",
          AchievementStyleKeys()[AchievementStyleIndex([d stringForKey:kAchievementStyleKey])].UTF8String, 1);
   setenv("GTAIV_ACHIEVEMENT_POSITION",

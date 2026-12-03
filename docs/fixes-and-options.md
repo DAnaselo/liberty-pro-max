@@ -266,10 +266,10 @@ This port's own additions, on the launcher's Extras tab (a section of their own 
 
 </details>
 
-Choose **Use in-game setting (Controls)** (**Controls** on iPad and iPhone) to put
-**Center Car Cam** in the game's title and pause Controls menus. The game saves
-this choice for the current profile. **Off** and **On** use the launcher's
-choice. The separate on-foot camera still has its own switch.
+Choose **Use in-game setting (Controls)** (**Controls** on iPad and iPhone) for
+the car or on-foot camera to add **Center Car Cam** or **Center Foot Cam** to the
+game's title and pause Controls menus. The game saves each choice separately for
+the current profile. **Off** and **On** use the launcher's choice.
 
 With turn indicators on, flick the left stick to set an indicator before a
 turn; flick the same way to turn it off.
