@@ -271,6 +271,11 @@ Choose **Use in-game setting (Controls)** (**Controls** on iPad and iPhone) to p
 this choice for the current profile. **Off** and **On** use the launcher's
 choice. The separate on-foot camera still has its own switch.
 
+For **Scoped movement**, choose **Use in-game setting (Controls)** (**Controls**
+on iPad and iPhone) to adjust walking while zoomed from the game's title and
+pause Controls menus. The game saves the choice for the current profile. When
+scoped movement is on, a controller's D-pad up and down adjust zoom.
+
 With turn indicators on, flick the left stick to set an indicator before a
 turn; flick the same way to turn it off.
 

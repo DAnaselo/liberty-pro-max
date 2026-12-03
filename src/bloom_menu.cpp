@@ -45,6 +45,11 @@ bool MenuOwnsCenteredCarCamera() {
   return enabled;
 }
 
+bool MenuOwnsScopedMovement() {
+  static const bool enabled = MenuOwns("GTAIV_SNIPER_MOVEMENT_OWNER");
+  return enabled;
+}
+
 bool LogTimecycle() {
   const char* log = std::getenv("GTAIV_LOAD_LOG");
   return log && *log && *log != '0';
@@ -109,21 +114,33 @@ MenuToggle& CenteredCarCamera() {
   return setting;
 }
 
+MenuToggle& ScopedMovement() {
+  static MenuToggle setting(MenuOwnsScopedMovement(),
+                            OptionOn("GTAIV_SNIPER_MOVEMENT", true), "scoped-movement");
+  return setting;
+}
+
 constexpr uint32_t kBloomPreference = 0xA5;
 // CenteredVehCam / PREF_CENTEREDCAMERA in FusionFix (ThirteenAG and contributors).
 constexpr uint32_t kCenteredCarCameraPreference = 0xAA;
 constexpr char kCenteredCarCameraName[] = "PREF_CENTEREDCAMERA";
+// ZoomedMovement / PREF_ZOOMEDMOVEMENT in FusionFix (ThirteenAG and contributors).
+constexpr uint32_t kScopedMovementPreference = 0xAF;
+constexpr char kScopedMovementName[] = "PREF_ZOOMEDMOVEMENT";
 constexpr uint32_t kPreferences = 0x010FC0B8;
 constexpr uint32_t kScalers = 0x010FC3A8;
 
 bool IsMenuToggle(uint32_t id) {
-  return id == kBloomPreference || id == kCenteredCarCameraPreference;
+  return id == kBloomPreference || id == kCenteredCarCameraPreference ||
+         id == kScopedMovementPreference;
 }
 
 uint32_t ReadPreference(uint32_t id) {
   if (id == kBloomPreference) return Bloom().enabled.load(std::memory_order_relaxed);
   if (id == kCenteredCarCameraPreference)
     return CenteredCarCamera().enabled.load(std::memory_order_relaxed);
+  if (id == kScopedMovementPreference)
+    return ScopedMovement().enabled.load(std::memory_order_relaxed);
   return Rd32(kPreferences + id * 4);
 }
 
@@ -132,6 +149,8 @@ void WritePreference(uint32_t id, uint32_t value) {
     if (Bloom().Set(value != 0, "Bloom")) Bloom().reload.store(true, std::memory_order_release);
   } else if (id == kCenteredCarCameraPreference) {
     CenteredCarCamera().Set(value != 0, "Center Car Cam");
+  } else if (id == kScopedMovementPreference) {
+    ScopedMovement().Set(value != 0, "Scoped Movement");
   } else {
     Wr32(kPreferences + id * 4, value);
   }
@@ -177,9 +196,14 @@ bool GtaivCenteredCarCamera() {
   return CenteredCarCamera().enabled.load(std::memory_order_relaxed);
 }
 
+bool GtaivScopedMovement() {
+  return ScopedMovement().enabled.load(std::memory_order_relaxed);
+}
+
 std::string FrontendMenuRedirect(const std::string& guest_path, const std::string& redirected) {
   static thread_local bool resolving = false;
-  if (resolving || (!MenuOwnsBloom() && !MenuOwnsCenteredCarCamera())) return {};
+  if (resolving || (!MenuOwnsBloom() && !MenuOwnsCenteredCarCamera() && !MenuOwnsScopedMovement()))
+    return {};
   constexpr std::string_view suffix = "\\common\\data\\frontend_menus.xml";
   if (guest_path.size() < suffix.size() ||
       strcasecmp(guest_path.c_str() + guest_path.size() - suffix.size(), suffix.data()) != 0)
@@ -206,6 +230,10 @@ std::string FrontendMenuRedirect(const std::string& guest_path, const std::strin
   if (MenuOwnsCenteredCarCamera()) {
     changed |= InsertToggleRow(xml, "SCR_CONTROLS", "Center Car Cam", kCenteredCarCameraName);
     changed |= InsertToggleRow(xml, "SCR_TCONTROL", "Center Car Cam", kCenteredCarCameraName);
+  }
+  if (MenuOwnsScopedMovement()) {
+    changed |= InsertToggleRow(xml, "SCR_CONTROLS", "Scoped Movement", kScopedMovementName);
+    changed |= InsertToggleRow(xml, "SCR_TCONTROL", "Scoped Movement", kScopedMovementName);
   }
   if (!changed) return {};
 
@@ -248,6 +276,11 @@ void f_0049BD90(Ctx& c) {
     }
     if (MenuOwnsCenteredCarCamera() && strcasecmp(name, kCenteredCarCameraName) == 0) {
       c.eax = kCenteredCarCameraPreference;
+      c.esp += 4;
+      return;
+    }
+    if (MenuOwnsScopedMovement() && strcasecmp(name, kScopedMovementName) == 0) {
+      c.eax = kScopedMovementPreference;
       c.esp += 4;
       return;
     }
