@@ -12,6 +12,9 @@ inline bool OptionOn(const char* name, bool def) {
 }
 
 namespace recomp::gen {
+enum class CutsceneAudioSync { Off, Alternative, On, Smooth, Default };
+CutsceneAudioSync GtaivCutsceneAudioSync();  // bloom_menu.cpp
+
 // The episodes' option, GTAIV_EPISODES, with its fallback: the one reader
 // (src/episodes.cpp).
 bool EpisodesOn();

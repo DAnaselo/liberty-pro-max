@@ -144,6 +144,25 @@ inline void ApplyBloomOwner(NSUserDefaults* d) {
   else unsetenv("GTAIV_BLOOM_OWNER");
 }
 
+NSString* const kCutsceneClockKey = @"CutsceneClock";
+NSString* const kCutsceneAudioSyncKey = @"CutsceneAudioSync";
+constexpr NSInteger kCutsceneAudioSyncInGame = 5;
+
+inline NSInteger CutsceneAudioSyncSelection(NSUserDefaults* d) {
+  const NSInteger selection = [d integerForKey:kCutsceneAudioSyncKey];
+  return selection >= 0 && selection <= kCutsceneAudioSyncInGame ? selection : 0;
+}
+
+inline void ApplyCutsceneAudioSync(NSUserDefaults* d) {
+  const NSInteger selection = CutsceneAudioSyncSelection(d);
+  if (selection == kCutsceneAudioSyncInGame) setenv("GTAIV_CUTSCENE_SYNC_OWNER", "menu", 1);
+  else unsetenv("GTAIV_CUTSCENE_SYNC_OWNER");
+  if (selection > 0 && selection < kCutsceneAudioSyncInGame)
+    setenv("GTAIV_CUTSCENE_SYNC_MODE", std::to_string(selection - 1).c_str(), 1);
+  else
+    unsetenv("GTAIV_CUTSCENE_SYNC_MODE");
+}
+
 NSString* const kAltDialogueKey = @"AltDialogue";
 NSString* const kAltDialogueInGameKey = @"AltDialogueInGame";
 

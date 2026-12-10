@@ -28,6 +28,7 @@
 //     cutscene fixes; FusionFix's cutscene camera).
 
 #include <algorithm>
+#include <atomic>
 #include <cctype>
 #include <chrono>
 #include <cmath>
@@ -38,6 +39,13 @@
 #include <string>
 #include <thread>
 #include <unordered_map>
+
+#if defined(__APPLE__)
+#include <TargetConditionals.h>
+#endif
+#if TARGET_OS_OSX
+#include "runtime/hle/user32_window.h"
+#endif
 
 #include "hook_util.h"
 #include "option.h"
@@ -364,6 +372,43 @@ void hook_004B2CB7(Ctx& c) { SetLane0(c.xmm[1], Lane0(c.xmm[1]) - RadarZoomStep(
 // the game's; TLAD has none.
 namespace {
 
+constexpr gaddr kCutsceneState = 0x011515D0;
+
+#if TARGET_OS_OSX
+using CutsceneFocusClock = std::chrono::steady_clock;
+std::atomic<SDL_WindowID> g_cutscene_window{0};
+std::atomic<CutsceneFocusClock::duration::rep> g_resync_until{0};
+
+bool SDLCALL CutsceneFocusEvent(void*, SDL_Event* event) {
+  if ((event->type == SDL_EVENT_WINDOW_FOCUS_LOST || event->type == SDL_EVENT_WINDOW_FOCUS_GAINED) &&
+      event->window.windowID == g_cutscene_window.load(std::memory_order_relaxed)) {
+    const auto until = event->type == SDL_EVENT_WINDOW_FOCUS_GAINED
+        ? (CutsceneFocusClock::now() + std::chrono::seconds(1)).time_since_epoch().count()
+        : 0;
+    g_resync_until.store(until, std::memory_order_relaxed);
+  }
+  return true;
+}
+
+void WatchCutsceneFocus() {
+  constexpr gaddr kGameWindow = 0x01752060;
+  if (SDL_Window* window = SdlWindowFor(Rd32(kGameWindow))) {
+    g_cutscene_window.store(SDL_GetWindowID(window), std::memory_order_relaxed);
+    static const bool watching = SDL_AddEventWatch(CutsceneFocusEvent, nullptr);
+    (void)watching;
+  }
+}
+#endif
+
+bool CutsceneResyncing() {
+#if TARGET_OS_OSX
+  return CutsceneFocusClock::now().time_since_epoch().count() <
+         g_resync_until.load(std::memory_order_relaxed);
+#else
+  return false;
+#endif
+}
+
 struct CutsceneClock {
   bool locked = false;
   double clock = 0, last_now = 0, step = 0;
@@ -407,7 +452,12 @@ struct CutsceneClock {
 
 void f_007F16B0(Ctx& c) {
   static const bool on = OptionOn("GTAIV_CUTSCENE_CLOCK", true);
-  if (!on || Rd32(0x0112D754) == 2) return f_007F16B0_lifted(c);  // not in TBoGT
+  const auto mode = GtaivCutsceneAudioSync();
+#if TARGET_OS_OSX
+  if (mode == CutsceneAudioSync::Off || mode == CutsceneAudioSync::Alternative) WatchCutsceneFocus();
+#endif
+  const bool smooth = mode == CutsceneAudioSync::Smooth || (mode == CutsceneAudioSync::Default && on);
+  if (!smooth || Rd32(0x0112D754) == 2) return f_007F16B0_lifted(c);  // keep TBoGT drift ramps
   static CutsceneClock clock;
   const uint32_t out = Rd32(c.esp + 4);
   const float in = RdF32(out);
@@ -416,7 +466,7 @@ void f_007F16B0(Ctx& c) {
   const int32_t play = int32_t(CallGuest(c, 0x00809EF0, {}));  // the audio's position, ms (or -1)
   c.ecx = self;
   float t;
-  if (Rd32(0x011515D0) != 8) {  // not playing yet, or between sections: the game's step
+  if (Rd32(kCutsceneState) != 8) {  // not playing yet, or between sections: the game's step
     clock.locked = false;
     t = RdF32(0x010FCB74) * 1000.0f + in;
   } else if (play == -1) {  // no audio: the unscaled frame time
@@ -427,6 +477,20 @@ void f_007F16B0(Ctx& c) {
   }
   WrF32(out, t);
   c.esp += 4;  // ret
+}
+
+// The original 1.0.8.0 function has already read the audio position in
+// esi and applied the two TBoGT drift ramps in eax. Choose its clock here
+// so its timer calculations and no-audio fallback stay in the game.
+void hook_007F18DB(Ctx& c) {
+  const bool playing = Rd32(kCutsceneState) == 8;
+  const auto mode = GtaivCutsceneAudioSync();
+  bool use_audio = playing;
+  if (mode == CutsceneAudioSync::Alternative && !CutsceneResyncing())
+    use_audio = !playing;
+  if (mode == CutsceneAudioSync::Off && !CutsceneResyncing())
+    use_audio = (c.eax | c.esi) == 0;
+  CmpFlags<4>(c, use_audio ? 8 : 0, 8);
 }
 
 // CHeli::ApplyCollisionInternal: the damage a collision does to the main

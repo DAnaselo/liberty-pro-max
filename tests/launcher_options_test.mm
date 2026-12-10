@@ -343,6 +343,37 @@ void TestBloomOwnership() {
   [d removeVolatileDomainForName:NSArgumentDomain];
 }
 
+void TestCutsceneAudioSyncOwnership() {
+  auto* d = [NSUserDefaults standardUserDefaults];
+  [d setVolatileDomain:@{kCutsceneClockKey:@NO} forName:NSArgumentDomain];
+  ApplyOptions(d);
+  ApplyCutsceneAudioSync(d);
+  EXPECT(CutsceneAudioSyncSelection(d) == 0);
+  EXPECT(std::string(std::getenv("GTAIV_CUTSCENE_CLOCK") ?: "") == "0");
+  EXPECT(std::getenv("GTAIV_CUTSCENE_SYNC_MODE") == nullptr);
+  EXPECT(std::getenv("GTAIV_CUTSCENE_SYNC_OWNER") == nullptr);
+
+  [d setVolatileDomain:@{kCutsceneAudioSyncKey:@(kCutsceneAudioSyncInGame)} forName:NSArgumentDomain];
+  ApplyCutsceneAudioSync(d);
+  EXPECT(CutsceneAudioSyncSelection(d) == kCutsceneAudioSyncInGame);
+  EXPECT(std::string(std::getenv("GTAIV_CUTSCENE_SYNC_OWNER") ?: "") == "menu");
+  EXPECT(std::getenv("GTAIV_CUTSCENE_SYNC_MODE") == nullptr);
+
+  for (NSInteger choice = 1; choice < kCutsceneAudioSyncInGame; ++choice) {
+    [d setVolatileDomain:@{kCutsceneAudioSyncKey:@(choice)} forName:NSArgumentDomain];
+    ApplyCutsceneAudioSync(d);
+    EXPECT(CutsceneAudioSyncSelection(d) == choice);
+    EXPECT(std::string(std::getenv("GTAIV_CUTSCENE_SYNC_MODE") ?: "") == std::to_string(choice - 1));
+    EXPECT(std::getenv("GTAIV_CUTSCENE_SYNC_OWNER") == nullptr);
+  }
+  [d setVolatileDomain:@{kCutsceneAudioSyncKey:@99} forName:NSArgumentDomain];
+  ApplyCutsceneAudioSync(d);
+  EXPECT(CutsceneAudioSyncSelection(d) == 0);
+  EXPECT(std::getenv("GTAIV_CUTSCENE_SYNC_MODE") == nullptr);
+  [d removeVolatileDomainForName:NSArgumentDomain];
+  unsetenv("GTAIV_CUTSCENE_CLOCK");
+}
+
 void TestAltDialogueOwnership() {
   auto* d = [NSUserDefaults standardUserDefaults];
   RegisterDefaults(d);
@@ -383,6 +414,7 @@ int main() {
     TestConsoleGamma();
     TestBloomOwnership();
     TestAltDialogueOwnership();
+    TestCutsceneAudioSyncOwnership();
     TestColourFilter();
     TestEpisodesNote();
     TestTvDefaults();

@@ -24,6 +24,12 @@ conversations at mission start in GTA IV, TLAD and TBoGT.
 **Use in-game setting (Audio)** lets the title and pause Audio menus
 save their own choice. Explicit launcher choices take effect at launch.
 
+**Cutscene Audio Sync** in Mac Advanced offers Default, Off, Alternative,
+On, Smooth, and **Use in-game setting (Audio)**. Default keeps the
+existing cutscene clock preference. In-game control adds Off, Alternative,
+and On in title and pause Audio. Up Arrow or D-pad Up cycles the saved
+choice during a cutscene.
+
 On the iPad and iPhone the settings screen has the same in sections: **Game**
 (touch controls, continuing the last save, skipping the start screens, the
 game's language, mods, fast loading, stun punch and executions on anyone), **Extras**, **Graphics**
