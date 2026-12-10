@@ -12,6 +12,7 @@
 #include <string>
 
 #include "episode_files.h"
+#include "option.h"
 
 namespace {
 
@@ -174,6 +175,33 @@ inline NSInteger CameraChoiceIndex(NSUserDefaults* d, const CameraChoice& choice
   return std::clamp<NSInteger>([d integerForKey:choice.key], 0, NSInteger(choice.items.count) - 1);
 }
 
+
+NSString* const kRadarZoomDelayMsKey = @"RadarZoomDelayMs";
+inline int LauncherRadarZoomDelayMs(NSUserDefaults* d) {
+  return recomp::gen::ParseRadarZoomDelayMs([d stringForKey:kRadarZoomDelayMsKey].UTF8String);
+}
+
+NSString* const kCustomCameraSensitivityKey = @"CustomCameraSensitivity";
+NSString* const kPadLookSensitivityKey = @"PadLookSensitivity";
+NSString* const kPadAimSensitivityKey = @"PadAimSensitivity";
+NSString* const kMouseAimSensitivityKey = @"MouseAimSensitivity";
+
+inline NSArray<NSString*>* CameraSensitivitySteps() {
+  return @[
+    @"0", @"1", @"2", @"3", @"4", @"5", @"6", @"7", @"8", @"9", @"10",
+    @"11", @"12", @"13", @"14", @"15", @"16", @"17", @"18", @"19", @"20",
+  ];
+}
+inline NSInteger CameraSensitivityIndex(NSUserDefaults* d, NSString* key) {
+  return std::clamp<NSInteger>([d integerForKey:key], 0, 20);
+}
+inline NSArray* CameraSensitivityRows() {
+  return @[
+    @[ @"Controller look sensitivity:", kPadLookSensitivityKey, CameraSensitivitySteps() ],
+    @[ @"Controller aim sensitivity:", kPadAimSensitivityKey, CameraSensitivitySteps() ],
+    @[ @"Mouse aim sensitivity:", kMouseAimSensitivityKey, CameraSensitivitySteps() ],
+  ];
+}
 NSString* const kFovKey = @"ExtraFieldOfView";  // 0-4: +0, +5, +10, +15, +20 degrees
 NSString* const kFovInGameKey = @"ExtraFieldOfViewInGame";
 constexpr NSInteger kFovInGame = 5;
@@ -215,6 +243,21 @@ inline NSArray<NSString*>* AchievementPositionKeys() {
 }
 inline NSInteger AchievementPositionIndex(NSString* key) {
   const NSUInteger i = [AchievementPositionKeys() indexOfObject:key.lowercaseString ?: @""];
+  return i == NSNotFound ? 0 : NSInteger(i);
+}
+// GTAIV_PAD_ICONS_STYLE: automatic (first connected gamepad) or a fixed art set.
+NSString* const kPadIconsStyleKey = @"PadIconsStyle";
+inline NSArray<NSString*>* PadIconsStyleTitles() {
+  return @[
+    @"Automatic (connected pad)", @"Xbox 360", @"Xbox One / Series", @"PlayStation 3", @"PlayStation 4",
+    @"PlayStation 5", @"Nintendo Switch", @"Steam Deck", @"Steam Controller"
+  ];
+}
+inline NSArray<NSString*>* PadIconsStyleKeys() {
+  return @[ @"auto", @"xbox360", @"xbone", @"ps3", @"ps4", @"ps5", @"switch", @"steamdeck", @"steamcontroller" ];
+}
+inline NSInteger PadIconsStyleIndex(NSString* key) {
+  const NSUInteger i = [PadIconsStyleKeys() indexOfObject:key.lowercaseString ?: @""];
   return i == NSNotFound ? 0 : NSInteger(i);
 }
 
@@ -338,8 +381,7 @@ struct ControlsToggleChoice {
   const char* ownerEnv;
 
   NSInteger Selection(NSUserDefaults* d) const {
-    if ([d boolForKey:inGameKey]) return 2;
-    return [d boolForKey:key] ? 1 : 0;
+    return ControlsToggleSelection(d, key, inGameKey);
   }
 
   void StoreSelection(NSUserDefaults* d, NSInteger selection) const {
@@ -354,15 +396,15 @@ struct ControlsToggleChoice {
 };
 
 const ControlsToggleChoice kCenteredCarCamera = {
-    @"CenteredCarCamera", @"CenteredCarCameraInGame", @"Centred car camera", "GTAIV_CENTERED_CAR_CAMERA_OWNER"};
+    kCenteredCarCameraKey, kCenteredCarCameraInGameKey, @"Centred car camera", "GTAIV_CENTERED_CAR_CAMERA_OWNER"};
 const ControlsToggleChoice kCenteredFootCamera = {
-    @"CenteredFootCamera", @"CenteredFootCameraInGame", @"Centred on-foot camera", "GTAIV_CENTERED_FOOT_CAMERA_OWNER"};
+    kCenteredFootCameraKey, kCenteredFootCameraInGameKey, @"Centred on-foot camera", "GTAIV_CENTERED_FOOT_CAMERA_OWNER"};
 
 const ControlsToggleChoice kScopedMovement = {
-    @"SniperMovement", @"SniperMovementInGame", @"Scoped movement", "GTAIV_SNIPER_MOVEMENT_OWNER"};
+    kScopedMovementKey, kScopedMovementInGameKey, @"Scoped movement", "GTAIV_SNIPER_MOVEMENT_OWNER"};
 
 const ControlsToggleChoice kExtendedScope = {
-    @"ExtendedSniper", @"ExtendedSniperInGame", @"Extended scope", "GTAIV_EXTENDED_SNIPER_OWNER"};
+    kExtendedSniperKey, kExtendedSniperInGameKey, @"Extended scope", "GTAIV_EXTENDED_SNIPER_OWNER"};
 
 inline const ControlsToggleChoice* ControlsToggleForKey(NSString* key) {
   if ([key isEqualToString:kExtendedScope.key]) return &kExtendedScope;
@@ -494,17 +536,13 @@ inline void ApplyBulletTracersOwner(NSUserDefaults* d) {
 }
 
 inline void ApplySniperOwners(NSUserDefaults* d) {
-  if ([d boolForKey:kScopedMovementInGameKey]) setenv("GTAIV_SNIPER_MOVEMENT_OWNER", "menu", 1);
-  else unsetenv("GTAIV_SNIPER_MOVEMENT_OWNER");
-  if ([d boolForKey:kExtendedSniperInGameKey]) setenv("GTAIV_EXTENDED_SNIPER_OWNER", "menu", 1);
-  else unsetenv("GTAIV_EXTENDED_SNIPER_OWNER");
+  kScopedMovement.ApplyOwner(d);
+  kExtendedScope.ApplyOwner(d);
 }
 
 inline void ApplyCenteredCameraOwners(NSUserDefaults* d) {
-  if ([d boolForKey:kCenteredCarCameraInGameKey]) setenv("GTAIV_CENTERED_CAR_CAMERA_OWNER", "menu", 1);
-  else unsetenv("GTAIV_CENTERED_CAR_CAMERA_OWNER");
-  if ([d boolForKey:kCenteredFootCameraInGameKey]) setenv("GTAIV_CENTERED_FOOT_CAMERA_OWNER", "menu", 1);
-  else unsetenv("GTAIV_CENTERED_FOOT_CAMERA_OWNER");
+  kCenteredCarCamera.ApplyOwner(d);
+  kCenteredFootCamera.ApplyOwner(d);
 }
 
 // Advanced, the community's fixes (community_fixes.cpp, widescreen.cpp):
@@ -525,6 +563,7 @@ const Fix kFixes[] = {
     {@"FixDrawDistance", "GTAIV_DRAW_DISTANCE_FIX", @"Draw distance settings apply from the start (costs fps)", false},
     {@"FixRadio", "GTAIV_RADIO_FIX", @"Radio keeps playing after cutscenes"},
     {@"InstantMenus", "GTAIV_INSTANT_MENUS", @"Pause menu opens and closes without delay"},
+    {@"SkipLoadingSpinner", "GTAIV_SKIP_LOADING_SPINNER", @"Skip the loading spinner", false},
     {@"VehicleBudget", "GTAIV_VEHICLE_BUDGET", @"More kinds of cars in traffic (no streets full of taxis)"},
     {@"BiggerPools", "GTAIV_BIGGER_POOLS", @"Twice the game's limits for people's actions and object lists"},
     {@"DrawableLimit", "GTAIV_DRAWABLE_LIMIT", @"No crash in \"In the Crosshairs\" at long draw distance"},
@@ -544,7 +583,7 @@ const Fix kFixes[] = {
     {@"SaveHealthCap", "GTAIV_SAVE_HEALTH_CAP", @"Health from a save at most a full bar (trainer saves)"},
     {@"SaveLiveChecksum", "GTAIV_SAVE_LIVE_CHECKSUM", @"Saves made with Games for Windows Live can be loaded (checked by their own sum)"},
     {@"SaveSync", "GTAIV_SAVE_SYNC", @"Saves synced with your iPad, iPhone and Apple TV at start and quit (Apple TV: needs Xcode)"},
-    {@"RadarZoomDelay", "GTAIV_RADAR_ZOOM_DELAY", @"Radar stays zoomed out for 3 seconds"},
+    {@"RadarZoomDelay", "GTAIV_RADAR_ZOOM_DELAY", @"Keep the radar zoomed out after release"},
     {@"TrainLanes", "GTAIV_TRAIN_LANES", @"Cars do not swerve under trains"},
     {@"DateFix", "GTAIV_DATE_FIX", @"Date does not go back after dying or arrest"},
     {@"NoMemRestrict", "GTAIV_NO_MEM_RESTRICT", @"City not held back from loading by the game's memory limit"},
@@ -563,6 +602,7 @@ const Fix kFixes[] = {
     {@"RadarEveryFrame", "GTAIV_RADAR_EVERY_FRAME", @"Radar moves smoothly at high frame rates"},
     {@"HoodCamera", "GTAIV_HOOD_CAMERA", @"Bonnet camera sway smooth at high frame rates"},
     {@"CarCameraReturn", "GTAIV_CAR_CAMERA_RETURN", @"Car camera swings back faster with keyboard and mouse"},
+    {@"TladIvBikeCamera", "GTAIV_TLAD_IV_BIKE_CAMERA", @"Use the GTA IV motorcycle camera in TLAD", false},
     {@"FusionFixData", "GTAIV_FF_DATA", @"Use FusionFix's mission and model fixes if installed (update folder)"},
     {@"BundledFusionFix", "GTAIV_FF_BUNDLE", @"Use FusionFix data imported by the Builder", false},
     {@"RunInBackground", "GTAIV_RUN_IN_BACKGROUND", @"Keep running when the window is not in front", false},
@@ -594,6 +634,7 @@ const Fix kFixes[] = {
     {@"CustomOnFootCameraDelay", "GTAIV_CUSTOM_ON_FOOT_CAMERA_DELAY", @"Custom on-foot camera delays", false},
     {@"CustomVehicleCameraDelay", "GTAIV_CUSTOM_VEHICLE_CAMERA_DELAY", @"Custom vehicle camera delays", false},
     {@"CustomVehicleCameraReturnSpeed", "GTAIV_CUSTOM_VEHICLE_CAMERA_RETURN_SPEED", @"Custom vehicle camera return speeds", false},
+    {@"CustomCameraSensitivity", "GTAIV_CUSTOM_CAMERA_SENSITIVITY", @"Custom look and aim sensitivity", false},
     {@"AimZoomMemory", "GTAIV_AIM_ZOOM_MEMORY", @"Aiming zoom remembered between aims (as on Xbox)", false},
     {@"HeliPadReticle", "GTAIV_HELI_PAD_RETICLE", @"First-person helicopter reticle with a gamepad", true},
     {@"AutoLadders", "GTAIV_AUTO_LADDERS", @"Climb ladders by walking into them", false},
@@ -639,13 +680,15 @@ const Fix kFixes[] = {
     {@"OutOfCommissionFix", "GTAIV_OUT_OF_COMMISSION_FIX", @"Final mission: helicopter climb not harder at high frame rates"},
     {@"AltDialogue", "GTAIV_ALT_DIALOGUE", @"Missions play the alternative car banter", false},
     {@"AimProjectileFix", "GTAIV_AIM_PROJECTILE_FIX", @"No crash when someone other than the player aims a thrown weapon"},
+    {@"RawInput", "GTAIV_RAW_INPUT", @"Raw mouse input (bypass 8-bit quantization and deadzone)", false},
+    {@"CrouchCameraTiming", "GTAIV_CROUCH_CAMERA_TIMING", @"Crouch camera height transition smooth at high frame rates", false},
     // Extras (Fix::extra), in the order shown.
     {@"Episodes", "GTAIV_EPISODES", @"The episodes, when their folders are in the game's", false, true},
     {@"EpisodeRadioOwn", "GTAIV_EPISODE_RADIO_OWN", @"Episodes' radio songs only in their own episode, not in IV", true, true},
     {@"TurnIndicators", "GTAIV_TURN_INDICATORS", @"Turn indicators when steering, hazard lights after a crash", false, true},
     {@"TurnIndicatorsManual", "GTAIV_TURN_INDICATORS_MANUAL", @"Turn indicators by hand: [ and ] or bumpers, both for hazards (needs Turn indicators)", false, true},
     {@"RouteIndicators", "GTAIV_TURN_INDICATORS_ROUTE", @"Route indicators: with a GPS route, the turn indicator comes on before the turn and towards the kerb on arriving (needs Turn indicators, not by hand)", false, true},
-    {@"PadIcons", "GTAIV_PAD_ICONS", @"Pad icons: PlayStation, Xbox One and Switch buttons on screen, for the first connected pad (needs their textures in the update folder)", false, true},
+    {@"PadIcons", "GTAIV_PAD_ICONS", @"Pad icons: PlayStation, Xbox, Switch and Steam buttons on screen (needs their textures in the update folder)", false, true},
     {@"PadFeedback", "GTAIV_PAD_FEEDBACK", @"DualSense: adaptive triggers when driving and with a gun in hand, light bar flashes red and blue while wanted", false, true},
     {@"SpatialAudio", "GTAIV_SPATIAL_AUDIO", @"Spatial Audio: the game's 5.1 sound around your head, with head tracking on AirPods", true, true},
     {@"PhoneCheats", "GTAIV_PHONE_CHEATS", @"Phone cheats: beta gloves (458-555-0100), beta hair (288-555-0100)", false, true},
@@ -794,8 +837,13 @@ void RegisterDefaults(NSUserDefaults* d) {
   NSMutableDictionary* defaults =
       [NSMutableDictionary dictionaryWithDictionary:@{kHudKey : @YES, kTouchKey : @YES, kSkipIntroKey : @YES, kFastLoadingKey : @YES, kModsKey : @YES, kStunPunchKey : @YES, kExecutionsKey : @YES, kContinueKey : @YES, kSystemLanguageKey : @YES, kMetalFXScaleKey : @1, kTaaSharpeningKey : @2, kAntiAliasingKey : @3, kAchievementStyleKey : @"classic", kAchievementPositionKey : @"default"}];
   for (const CameraChoice& choice : CameraChoices()) defaults[choice.key] = @(choice.initial);
+  defaults[kPadLookSensitivityKey] = @10;
+  defaults[kPadAimSensitivityKey] = @10;
+  defaults[kMouseAimSensitivityKey] = @10;
+  defaults[kPadIconsStyleKey] = @"auto";
   for (const Fix& f : kFixes) defaults[f.key] = @(f.on);
   for (const ShaderChoice& sc : kShaderChoices) defaults[sc.key] = @(sc.def);
+  defaults[kRadarZoomDelayMsKey] = @(recomp::gen::kDefaultRadarZoomDelayMs);
   [d registerDefaults:defaults];
 }
 
@@ -867,6 +915,12 @@ void ApplyOptions(NSUserDefaults* d) {
   setenv("GTAIV_SKIP_INTRO", [d boolForKey:kSkipIntroKey] ? "1" : "0", 1);
   for (const CameraChoice& choice : CameraChoices())
     setenv(choice.env, std::to_string(CameraChoiceIndex(d, choice)).c_str(), 1);
+  setenv("GTAIV_PAD_LOOK_SENSITIVITY",
+         std::to_string(CameraSensitivityIndex(d, kPadLookSensitivityKey)).c_str(), 1);
+  setenv("GTAIV_PAD_AIM_SENSITIVITY",
+         std::to_string(CameraSensitivityIndex(d, kPadAimSensitivityKey)).c_str(), 1);
+  setenv("GTAIV_MOUSE_AIM_SENSITIVITY",
+         std::to_string(CameraSensitivityIndex(d, kMouseAimSensitivityKey)).c_str(), 1);
   // Render targets made larger (RECOMP_RT_BOOST): the shadow maps (the
   // cascades' atlas 8192x2048, 2048 and 1024 maps), the reflections (512
   // and 256).
@@ -890,10 +944,13 @@ void ApplyOptions(NSUserDefaults* d) {
   setenv("GTAIV_STUN_PUNCH", [d boolForKey:kStunPunchKey] ? "1" : "0", 1);
   setenv("GTAIV_EXECUTIONS", [d boolForKey:kExecutionsKey] ? "1" : "0", 1);
   for (const Fix& f : kFixes) setenv(f.env, [d boolForKey:f.key] ? "1" : "0", 1);
+  setenv("GTAIV_RADAR_ZOOM_DELAY_MS", std::to_string(LauncherRadarZoomDelayMs(d)).c_str(), 1);
   setenv("GTAIV_ACHIEVEMENT_STYLE",
          AchievementStyleKeys()[AchievementStyleIndex([d stringForKey:kAchievementStyleKey])].UTF8String, 1);
   setenv("GTAIV_ACHIEVEMENT_POSITION",
          AchievementPositionKeys()[AchievementPositionIndex([d stringForKey:kAchievementPositionKey])].UTF8String, 1);
+  setenv("GTAIV_PAD_ICONS_STYLE",
+         PadIconsStyleKeys()[PadIconsStyleIndex([d stringForKey:kPadIconsStyleKey])].UTF8String, 1);
   for (const ShaderChoice& sc : kShaderChoices) {
     const NSInteger v = std::clamp<NSInteger>([d integerForKey:sc.key], 0, NSInteger(sc.items.count) - 1);
     setenv(sc.env, std::to_string(v).c_str(), 1);

@@ -53,7 +53,7 @@ if(TARGET gtaiv_lifted)
     src/ff_shaders.cpp
     src/coronas.cpp
     src/camera_controls.cpp src/shadows_lights.cpp src/render_misc.cpp src/gameplay_misc.cpp src/stability.cpp src/vehicles_misc.cpp
-    src/camera_controls2.cpp src/tree_shadows.cpp src/render_misc2.cpp src/ff_timecycext.cpp src/gameplay_misc2.cpp src/stability2.cpp
+    src/camera_controls2.cpp src/raw_input.cpp src/tree_shadows.cpp src/render_misc2.cpp src/ff_timecycext.cpp src/gameplay_misc2.cpp src/stability2.cpp
     $<TARGET_OBJECTS:gtaiv_lifted>)
   if(RECOMP_LTO)
     # (The lifted code's -mcpu travels in its bitcode.)
@@ -157,6 +157,9 @@ if(GTAIV_TESTS AND NOT RECOMP_IOS)
   add_executable(gtaiv_vehicle_camera_return_speed_test tests/vehicle_camera_return_speed_test.cpp)
   target_include_directories(gtaiv_vehicle_camera_return_speed_test PRIVATE src)
   add_test(NAME vehicle_camera_return_speed COMMAND gtaiv_vehicle_camera_return_speed_test)
+  add_executable(gtaiv_camera_sensitivity_test tests/camera_sensitivity_test.cpp)
+  target_include_directories(gtaiv_camera_sensitivity_test PRIVATE src)
+  add_test(NAME camera_sensitivity COMMAND gtaiv_camera_sensitivity_test)
   if(APPLE)
     add_executable(gtaiv_launcher_shader_preparation_test tests/launcher_shader_preparation_test.mm)
     target_include_directories(gtaiv_launcher_shader_preparation_test PRIVATE src)
@@ -298,6 +301,18 @@ if(GTAIV_TESTS AND NOT RECOMP_IOS)
   add_executable(gtaiv_siren_lights_test tests/siren_lights_test.cpp)
   target_include_directories(gtaiv_siren_lights_test PRIVATE src)
   add_test(NAME siren_lights COMMAND gtaiv_siren_lights_test)
+  # Pad icon style selection and script-sprite matching (src/pad_icons_style.h).
+  add_executable(gtaiv_pad_icons_style_test tests/pad_icons_style_test.cpp)
+  target_include_directories(gtaiv_pad_icons_style_test PRIVATE src)
+  add_test(NAME pad_icons_style COMMAND gtaiv_pad_icons_style_test)
+  # Raw mouse input math (src/raw_input.h).
+  add_executable(gtaiv_raw_input_test tests/raw_input_test.cpp)
+  target_include_directories(gtaiv_raw_input_test PRIVATE src)
+  add_test(NAME raw_input COMMAND gtaiv_raw_input_test)
+  # Crouch camera Z timing at high frame rates (src/crouch_camera_timing.h).
+  add_executable(gtaiv_crouch_camera_timing_test tests/crouch_camera_timing_test.cpp)
+  target_include_directories(gtaiv_crouch_camera_timing_test PRIVATE src)
+  add_test(NAME crouch_camera_timing COMMAND gtaiv_crouch_camera_timing_test)
   # The tools' Python tests (tests/test_*.py), so that ctest runs them too.
   find_package(Python3 COMPONENTS Interpreter)
   if(Python3_FOUND)

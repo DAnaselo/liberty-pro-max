@@ -47,15 +47,15 @@ def parse(src):
 GROUPS = [
     ('High frame rates', 'The game was made for 30 fps; these keep it right at any frame rate.',
      'LADDER_FIX TIMER_FLOOR PHYSICS_STEP SLIDE_OBJECT SHAKE_FIX HELI_ROTOR_DAMAGE LOADING_ANIMATION '
-     'MINIGAME_30FPS RADAR_EVERY_FRAME HOOD_CAMERA OUT_OF_COMMISSION_FIX CUTSCENE_CLOCK WATER_FLIP'),
-    ('Cameras', 'Custom on-foot and vehicle camera delays set independent mouse and controller hold times from 0 to 4.5 seconds. Custom vehicle return speeds set separate mouse and controller values from 0 to 7. The delay still applies before return speed.',
-     'COVER_CAMERA CAMERA_SHAKE CUTSCENE_CAMERA CAR_CAMERA_RETURN ACTION_CAMERA STUNT_JUMP_CAMERA '
+     'MINIGAME_30FPS RADAR_EVERY_FRAME HOOD_CAMERA OUT_OF_COMMISSION_FIX CUTSCENE_CLOCK WATER_FLIP CROUCH_CAMERA_TIMING'),
+    ('Cameras', 'Custom on-foot and vehicle camera delays set independent mouse and controller hold times from 0 to 4.5 seconds. Custom vehicle return speeds set separate mouse and controller values from 0 to 7. The delay still applies before return speed. Controller look, controller aim and mouse aim sensitivity each have 21 steps.',
+     'COVER_CAMERA CAMERA_SHAKE CUTSCENE_CAMERA CAR_CAMERA_RETURN TLAD_IV_BIKE_CAMERA ACTION_CAMERA STUNT_JUMP_CAMERA '
      'MOUSE_CAMERA_DELAY CENTERED_CAR_CAMERA CENTERED_FOOT_CAMERA PAD_CAMERA_DELAY CAR_CAMERA_DELAY '
      'CUSTOM_ON_FOOT_CAMERA_DELAY CUSTOM_VEHICLE_CAMERA_DELAY CUSTOM_VEHICLE_CAMERA_RETURN_SPEED '
-     'AIM_ZOOM_MEMORY HELI_PAD_RETICLE WHEEL_STUNT_CAMERA EDITOR_FREE_CAMERA DRIVEBY_FOV_FIX SHAKE_BLUR_FIX'),
+     'CUSTOM_CAMERA_SENSITIVITY AIM_ZOOM_MEMORY HELI_PAD_RETICLE WHEEL_STUNT_CAMERA EDITOR_FREE_CAMERA DRIVEBY_FOV_FIX SHAKE_BLUR_FIX RAW_INPUT'),
     ('Wide screens and the interface', '',
      'FPS_COUNTER FPS_COUNTER_MEMORY PAUSE_MAP_ASPECT TRANSPARENT_MAP CUTSCENE_PILLARS WEB_PAGES CURSOR_SIZE HIDE_CURSOR_ON_PAD RETICLE_HEALTH RADAR_ZOOM_DELAY '
-     'INSTANT_MENUS MENU_RIGHT_CLICK MENU_EXTRA_INFO PAUSE_INFO_SPACING LONG_MENU_LISTS'),
+     'INSTANT_MENUS SKIP_LOADING_SPINNER MENU_RIGHT_CLICK MENU_EXTRA_INFO PAUSE_INFO_SPACING LONG_MENU_LISTS'),
     ("FusionFix", "Its mission and model fixes need its update folder in the game folder. Its shaders do not "
      "work in the port yet, so their options are not listed.",
      'FF_DATA FF_BUNDLE'),

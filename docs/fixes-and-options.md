@@ -99,6 +99,12 @@ turn them on. The list and the toast style are on the **Achievements** tab.
 a switch. Most fixes follow FusionFix's and ZolikaPatch's (by what they do;
 their code is not used), some are this port's own.
 
+In Mac Advanced, **Radar zoom hold (ms)** sets how long the radar stays
+zoomed out after release. The default is 3000 ms. Enter a value from 0
+to 60000 ms. Zero gives the game its usual hold-to-zoom behavior, as does
+turning the checkbox off. When starting without the launcher, set the
+duration with `GTAIV_RADAR_ZOOM_DELAY_MS`.
+
 On the iPad and iPhone the settings screen has the same in sections: **Game**
 (touch controls, continuing the last save, skipping the start screens, the
 game's language, mods, fast loading, stun punch and executions on anyone), **Extras**, **Graphics**
@@ -193,7 +199,7 @@ selects the port's smoother clock for GTA IV and TLAD.
 <summary>All fixes and options</summary>
 
 <!-- fixes:begin -->
-124 switches in the launcher (Advanced and Extras tabs; the iPad and iPhone have them on their settings screen, and Apple TV has Fixes and Extras tabs). Each one is also an environment variable, `GTAIV_` and the name in capitals in `src/launcher_options.h`. The shader choices there, motion blur among them, are not listed: no launcher shows them, as the extended shaders they belong to are not finished. The launcher sets them to their defaults too; another value takes effect only in a game started without it (see If something goes wrong).
+129 switches in the launcher (Advanced and Extras tabs; the iPad and iPhone have them on their settings screen, and Apple TV has Fixes and Extras tabs). Each one is also an environment variable, `GTAIV_` and the name in capitals in `src/launcher_options.h`. The shader choices there, motion blur among them, are not listed: no launcher shows them, as the extended shaders they belong to are not finished. The launcher sets them to their defaults too; another value takes effect only in a game started without it (see If something goes wrong).
 
 #### High frame rates
 
@@ -214,10 +220,11 @@ The game was made for 30 fps; these keep it right at any frame rate.
 | Final mission: helicopter climb not harder at high frame rates | on |
 | Cutscene animations smooth and in sync with their audio | on |
 | No water flicker | on |
+| Crouch camera height transition smooth at high frame rates | off |
 
 #### Cameras
 
-Custom on-foot and vehicle camera delays set independent mouse and controller hold times from 0 to 4.5 seconds. Custom vehicle return speeds set separate mouse and controller values from 0 to 7. The delay still applies before return speed.
+Custom on-foot and vehicle camera delays set independent mouse and controller hold times from 0 to 4.5 seconds. Custom vehicle return speeds set separate mouse and controller values from 0 to 7. The delay still applies before return speed. Controller look, controller aim and mouse aim sensitivity each have 21 steps.
 
 | Option | Default |
 |---|---|
@@ -225,6 +232,7 @@ Custom on-foot and vehicle camera delays set independent mouse and controller ho
 | Keep camera shake (hand-held, drunk, vehicles) | on |
 | Cutscene cameras steady, without sudden zooms or flicker at cuts | on |
 | Car camera swings back faster with keyboard and mouse | on |
+| Use the GTA IV motorcycle camera in TLAD | off |
 | Cinematic camera when vaulting walls and jacking cars | on |
 | Cinematic camera and slow motion on stunt jumps | on |
 | On foot, the camera waits 2 s after the mouse before recentring | on |
@@ -235,12 +243,14 @@ Custom on-foot and vehicle camera delays set independent mouse and controller ho
 | Custom on-foot camera delays | off |
 | Custom vehicle camera delays | off |
 | Custom vehicle camera return speeds | off |
+| Custom look and aim sensitivity | off |
 | Aiming zoom remembered between aims (as on Xbox) | off |
 | First-person helicopter reticle with a gamepad | on |
 | Stunt jumps: mouse wheel sets the slow motion | on |
 | Video editor: free camera without bounds | on |
 | Drive-by shots land in the crosshair when high up | on |
 | No motion blur flicker while the camera shakes (drunk) | on |
+| Raw mouse input (bypass 8-bit quantization and deadzone) | off |
 
 #### Wide screens and the interface
 
@@ -255,8 +265,9 @@ Custom on-foot and vehicle camera delays set independent mouse and controller ho
 | Mouse cursor scaled to the screen | on |
 | Menu cursor hidden while playing with a gamepad | on |
 | Target health on the reticle with the mouse | on |
-| Radar stays zoomed out for 3 seconds | on |
+| Keep the radar zoomed out after release | on |
 | Pause menu opens and closes without delay | on |
+| Skip the loading spinner | off |
 | Right click goes back in menus and steps an option down | on |
 | Pause menu shows the game's version, the archives open and memory use | off |
 | Pause menu time and money spaced as on consoles | on |
@@ -358,7 +369,7 @@ This port's own additions, on the launcher's Extras tab (a section of their own 
 | Turn indicators when steering, hazard lights after a crash | off |
 | Turn indicators by hand: [ and ] or bumpers, both for hazards (needs Turn indicators) | off |
 | Route indicators: with a GPS route, the turn indicator comes on before the turn and towards the kerb on arriving (needs Turn indicators, not by hand) | off |
-| Pad icons: PlayStation, Xbox One and Switch buttons on screen, for the first connected pad (needs their textures in the update folder) | off |
+| Pad icons: PlayStation, Xbox, Switch and Steam buttons on screen (needs their textures in the update folder) | off |
 | DualSense: adaptive triggers when driving and with a gun in hand, light bar flashes red and blue while wanted | off |
 | Spatial Audio: the game's 5.1 sound around your head, with head tracking on AirPods | on |
 | Phone cheats: beta gloves (458-555-0100), beta hair (288-555-0100) | off |

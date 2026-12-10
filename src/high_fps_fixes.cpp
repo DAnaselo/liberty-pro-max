@@ -47,6 +47,7 @@
 #include "runtime/hle/user32_window.h"
 #endif
 
+#include "crouch_camera_timing.h"
 #include "hook_util.h"
 #include "option.h"
 #include "runtime/lifted.h"
@@ -621,6 +622,29 @@ void f_00A7CFC0(Ctx& c) {
     WrF32(out + 4 * uint32_t(i), RdF32(out + 4 * uint32_t(i)) + v * k);
   }
   c.esp += 4 + 16;  // ret 10h
+}
+
+// CCamFollowPed::GetCrouchZOffset (00A849CD) and CCamAimWeapon::GetCrouchZOffset
+// (00A98C5D): xmm2 holds the per-frame lerp factor tuned for 30 fps (1.0 snaps).
+// When GTAIV_CROUCH_CAMERA_TIMING is on (off by default), scale xmm2 by
+// CTimer::fCamTimeStep ([010FCBE4]) so crouch height transitions take the same
+// time at any frame rate (FusionFix 5.1.2 frameratevigilante.ixx, GPL-3.0).
+namespace {
+void ApplyCrouchZRate(Ctx& c) {
+  static const bool on = OptionOn("GTAIV_CROUCH_CAMERA_TIMING", false);
+  if (!on) return;
+  SetLane0(c.xmm[2], gtaiv::ScaleCrouchZRate(Lane0(c.xmm[2]), RdF32(0x010FCBE4)));
+}
+}  // namespace
+
+void hook_00A849CD(Ctx& c) {  // movss xmm1, dword ptr [esi+0x2C8]
+  ApplyCrouchZRate(c);
+  LoadSs(c.xmm[1], RdF32(c.esi + 0x2C8));
+}
+
+void hook_00A98C5D(Ctx& c) {  // movss xmm1, dword ptr [eax+0x1F4]
+  ApplyCrouchZRate(c);
+  LoadSs(c.xmm[1], RdF32(c.eax + 0x1F4));
 }
 
 }  // namespace recomp::gen

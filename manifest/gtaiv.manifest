@@ -571,6 +571,7 @@ hook 007F1448 007F144D   # radio not retuned after a cutscene
 hook 0047C735 0047C73A   # pause menu: delay opening
 hook 0047D3F0 0047D3F5   # pause menu: delay resuming
 hook 008578A5 008578AB   # pause menu: delay at start
+hook 0085785C 00857861   # save/load status update: optionally omit the loading HUD message
 hook 00A41310 00A41316   # vehicle model budget (taxis everywhere)
 hook 00A41FED 00A41FF2
 hook 007F3DBC 007F3DC1   # atPool: some pools twice the size
@@ -748,6 +749,7 @@ hook 00A7D08A 00A7D092   # its inverse time step: 30
 hook 00A813F9 00A81403   # car camera swing back: faster with keyboard and mouse
 hook 00A81108 00A81115
 # Camera and controls (src/camera_controls.cpp).
+hook 00A79B88 00A79B8E   # TLAD motorcycle camera profile override (option)
 hook 00A8A6DA 00A8A6DE   # on-foot camera: no recentring 2 s after the right stick (option)
 hook 00A813F1 00A813F9   # car camera across: no recentring 2 s after mouse/stick (option)
 hook 00A81104 00A81108   # car camera up: the same
@@ -769,6 +771,21 @@ hook 0080EDAE 0080EDB4   # radio next station: not while the wheel steers a stun
 hook 0080EDD6 0080EDDC   # radio previous station: the same
 hook 00CC3ED4 00CC3ED9   # stunt jump help text for the mouse (FusionFix's, if loaded)
 hook 00CC3F10 00CC3F15
+# Custom controller look and controller/mouse aim sensitivities (FusionFix 5.1.2, option).
+hook 00A8A80A 00A8A810   # on-foot controller look, horizontal
+hook 00A8A81E 00A8A822   # on-foot controller look, vertical
+hook 00A7CF90 00A7CF94   # in-vehicle controller look
+hook 00A7DAC0 00A7DAC9   # in-vehicle first-person look: native sensitivity multiplier
+hook 00A7DB1C 00A7DB25
+hook 00A7D993 00A7D999   # in-vehicle first-person look: apply controller look sensitivity
+hook 00A9C051 00A9C058   # allow aim sensitivity path for all weapons
+hook 00A9C124 00A9C127   # third-person mouse aim
+hook 00A82123 00A82126   # scoped mouse aim
+hook 00A9C13A 00A9C142   # third-person controller aim
+hook 00A8204A 00A82053   # scoped controller aim: native sensitivity multipliers
+hook 00A8206B 00A82074
+hook 00A820CA 00A820D3
+hook 00A82142 00A8214A   # scoped controller aim: apply controller aim sensitivity
 # Shadows and lights (src/shadows_lights.cpp).
 hook 008CB242 008CB244   # vehicle night shadows: register "wd_local" after "wd" (FF shaders only)
 hook 0095AEE9 0095AEEE   # vehicle night shadows: lists 0, 1 into local lights' shadow maps
@@ -901,7 +918,11 @@ replace 008905E0 ExtraContent_Load   # an episode's radio only in that episode (
 replace 008906B0 ExtraContent_LoadAudio   #   the same, the audio lists alone
 # The icons of the pad in use (src/pad_icons.cpp).
 hook 0088798D 0088798E   # the game's button textures loaded (push ebp): the other pads' sets beside them (GTAIV_PAD_ICONS)
+hook 007C5B03 007C5B08   # Controller Configuration diagram loaded (call 0x0085DF40): keep stock slot and report alternate sets
+hook 007C2465 007C246A   # Controller Configuration diagram drawn (call 0x0085CF20): substitute active set's diagram
 replace 00887E80 MenuManager_ReleaseButtonTextures   # the other pad sets released, the game's own given back
+replace 00B4DB30 PadIcons_GetControlValue   # GET_CONTROL_VALUE(99, 98/99): FusionFix script art-set query
+replace 00B09D60 PadIcons_GetTexture   # GET_TEXTURE: prefixed script button prompts (A/B/X/LT/RT)
 hook 007BC38E 007BC393   # the speaker setting the game mixes by: a surround placement for headphones or stereo while its output is 5.1 (GTAIV_SPATIAL_AUDIO)
 
 # The optional Display preferences (src/display_menu.cpp). Custom values live
@@ -932,3 +953,16 @@ hook 0088A1ED 0088A1F3   # mov cl,[font]: a CJK string drawn with font 2, before
 hook 00884BC0 00884BC3   # sub esp,0x24: the string-width function, the same font
 hook 00884121 00884128   # mov cl,[slot font]: the menus' per-character width, font 2 for CJK
 hook 00858DE6 00858DF7   # the loading screen's save name: copied wide in Chinese, not through bytes
+
+# Raw mouse input (src/raw_input.cpp, GTAIV_RAW_INPUT, off by default).
+replace 008A9E10 RawInput_GetMouseAxisData              # bypass 8-bit XOR ioValue quantization and deadzone
+replace 008AA190 RawInput_GetMouseAxisValue_PlayerCam   # raw integer axis for player camera (honoring game-cam block bit)
+hook 00A9BFC0 00A9BFC5   # CCamAimWeapon X mouse axis call (call 0x008A9E10)
+hook 00A9BFD8 00A9BFDD   # CCamAimWeapon Y mouse axis call (call 0x008A9F00)
+hook 00B4D263 00B4D268   # GET_MOUSE_INPUT X axis call (call 0x008AA190)
+hook 00B4D28A 00B4D28F   # GET_MOUSE_INPUT Y axis call (call 0x008AA190)
+hook 00A822EA 00A822F2   # CCamFpsWeapon (sniper scope): unsmoothed raw mouse delta scaled by zoom
+hook 00A7DD38 00A7DD40   # CCamFollowVehicle (first-person / hood): unsmoothed raw mouse delta
+# Crouch camera Z smoothing at high frame rates (src/high_fps_fixes.cpp, GTAIV_CROUCH_CAMERA_TIMING, off by default).
+hook 00A849CD 00A849D5   # CCamFollowPed::GetCrouchZOffset: scale 30 fps lerp rate in xmm2
+hook 00A98C5D 00A98C65   # CCamAimWeapon::GetCrouchZOffset: scale 30 fps lerp rate in xmm2

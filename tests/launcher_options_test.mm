@@ -922,6 +922,117 @@ void TestWardrobeTransitionOwnership() {
   [d removeVolatileDomainForName:NSArgumentDomain];
 }
 
+void TestRadarZoomDelay() {
+  NSUserDefaults* d = [[NSUserDefaults alloc] initWithSuiteName:@"launcher_options_test.radarZoom"];
+  RegisterDefaults(d);
+  EXPECT([[[d volatileDomainForName:NSRegistrationDomain] objectForKey:kRadarZoomDelayMsKey] isEqual:@3000]);
+  EXPECT(LauncherRadarZoomDelayMs(d) == 3000);
+  ApplyOptions(d);
+  EXPECT(std::string(std::getenv("GTAIV_RADAR_ZOOM_DELAY") ?: "") == "1");
+  EXPECT(std::string(std::getenv("GTAIV_RADAR_ZOOM_DELAY_MS") ?: "") == "3000");
+
+  [d setVolatileDomain:@{@"RadarZoomDelay": @NO, kRadarZoomDelayMsKey: @1734} forName:NSArgumentDomain];
+  ApplyOptions(d);
+  EXPECT(std::string(std::getenv("GTAIV_RADAR_ZOOM_DELAY") ?: "") == "0");
+  EXPECT(std::string(std::getenv("GTAIV_RADAR_ZOOM_DELAY_MS") ?: "") == "1734");
+  [d setVolatileDomain:@{kRadarZoomDelayMsKey: @0} forName:NSArgumentDomain];
+  ApplyOptions(d);
+  EXPECT(std::string(std::getenv("GTAIV_RADAR_ZOOM_DELAY_MS") ?: "") == "0");
+  [d setVolatileDomain:@{kRadarZoomDelayMsKey: @"invalid"} forName:NSArgumentDomain];
+  EXPECT(LauncherRadarZoomDelayMs(d) == 3000);
+  [d removeVolatileDomainForName:NSArgumentDomain];
+
+  using recomp::gen::ParseRadarZoomDelayMs;
+  EXPECT(ParseRadarZoomDelayMs("-5") == 0);
+  EXPECT(ParseRadarZoomDelayMs("60001") == 60000);
+  EXPECT(ParseRadarZoomDelayMs("99999999999999999999999") == 60000);
+  EXPECT(ParseRadarZoomDelayMs("1200ms") == 3000);
+}
+
+void TestCameraSensitivityOptions() {
+  auto* d = [NSUserDefaults standardUserDefaults];
+  RegisterDefaults(d);
+  [d removeVolatileDomainForName:NSArgumentDomain];
+  EXPECT(![d boolForKey:kCustomCameraSensitivityKey]);
+  EXPECT(CameraSensitivityIndex(d, kPadLookSensitivityKey) == 10);
+  EXPECT(CameraSensitivityIndex(d, kPadAimSensitivityKey) == 10);
+  EXPECT(CameraSensitivityIndex(d, kMouseAimSensitivityKey) == 10);
+  ApplyOptions(d);
+  EXPECT(std::string(std::getenv("GTAIV_CUSTOM_CAMERA_SENSITIVITY") ?: "") == "0");
+  EXPECT(std::string(std::getenv("GTAIV_PAD_LOOK_SENSITIVITY") ?: "") == "10");
+  EXPECT(std::string(std::getenv("GTAIV_PAD_AIM_SENSITIVITY") ?: "") == "10");
+  EXPECT(std::string(std::getenv("GTAIV_MOUSE_AIM_SENSITIVITY") ?: "") == "10");
+
+  [d setVolatileDomain:@{
+    kCustomCameraSensitivityKey : @YES,
+    kPadLookSensitivityKey : @20,
+    kPadAimSensitivityKey : @0,
+    kMouseAimSensitivityKey : @99,
+  }
+               forName:NSArgumentDomain];
+  ApplyOptions(d);
+  EXPECT(std::string(std::getenv("GTAIV_CUSTOM_CAMERA_SENSITIVITY") ?: "") == "1");
+  EXPECT(std::string(std::getenv("GTAIV_PAD_LOOK_SENSITIVITY") ?: "") == "20");
+  EXPECT(std::string(std::getenv("GTAIV_PAD_AIM_SENSITIVITY") ?: "") == "0");
+  EXPECT(std::string(std::getenv("GTAIV_MOUSE_AIM_SENSITIVITY") ?: "") == "20");
+  [d removeVolatileDomainForName:NSArgumentDomain];
+}
+
+void TestPadIconsStyle() {
+  NSString* suite = [@"launcher_options_test.pad_icons." stringByAppendingString:NSUUID.UUID.UUIDString];
+  NSUserDefaults* d = [[NSUserDefaults alloc] initWithSuiteName:suite];
+  RegisterDefaults(d);
+  EXPECT([kPadIconsStyleKey isEqualToString:@"PadIconsStyle"]);
+  EXPECT([[d stringForKey:kPadIconsStyleKey] isEqualToString:@"auto"]);
+  EXPECT(PadIconsStyleTitles().count == 9);
+  EXPECT(PadIconsStyleKeys().count == 9);
+  EXPECT(PadIconsStyleIndex(nil) == 0);
+  EXPECT(PadIconsStyleIndex(@"unknown") == 0);
+  for (NSUInteger i = 0; i < PadIconsStyleKeys().count; ++i) {
+    NSString* key = PadIconsStyleKeys()[i];
+    EXPECT(PadIconsStyleIndex(key) == NSInteger(i));
+    EXPECT(PadIconsStyleIndex(key.uppercaseString) == NSInteger(i));
+    [d setObject:key forKey:kPadIconsStyleKey];
+    ApplyOptions(d);
+    const char* got = std::getenv("GTAIV_PAD_ICONS_STYLE");
+    EXPECT(got && std::strcmp(got, key.UTF8String) == 0);
+  }
+  [d removePersistentDomainForName:suite];
+}
+
+void TestRawInputOption() {
+  NSString* suite = [@"launcher_options_test.raw_input." stringByAppendingString:NSUUID.UUID.UUIDString];
+  NSUserDefaults* d = [[NSUserDefaults alloc] initWithSuiteName:suite];
+  RegisterDefaults(d);
+  EXPECT(Find(@"RawInput") != nullptr);
+  EXPECT(Find(@"RawInput") && !Find(@"RawInput")->on && !Find(@"RawInput")->extra && !Find(@"RawInput")->hidden);
+  EXPECT(![d boolForKey:@"RawInput"]);
+  ApplyOptions(d);
+  EXPECT(std::getenv("GTAIV_RAW_INPUT") && std::strcmp(std::getenv("GTAIV_RAW_INPUT"), "0") == 0);
+  [d setBool:YES forKey:@"RawInput"];
+  ApplyOptions(d);
+  EXPECT(std::getenv("GTAIV_RAW_INPUT") && std::strcmp(std::getenv("GTAIV_RAW_INPUT"), "1") == 0);
+  [d removePersistentDomainForName:suite];
+}
+
+void TestCrouchCameraTimingOption() {
+  NSString* suite = [@"launcher_options_test.crouch_cam." stringByAppendingString:NSUUID.UUID.UUIDString];
+  NSUserDefaults* d = [[NSUserDefaults alloc] initWithSuiteName:suite];
+  RegisterDefaults(d);
+  EXPECT(Find(@"CrouchCameraTiming") != nullptr);
+  EXPECT(Find(@"CrouchCameraTiming") && !Find(@"CrouchCameraTiming")->on && !Find(@"CrouchCameraTiming")->extra &&
+         !Find(@"CrouchCameraTiming")->hidden);
+  EXPECT(![d boolForKey:@"CrouchCameraTiming"]);
+  ApplyOptions(d);
+  EXPECT(std::getenv("GTAIV_CROUCH_CAMERA_TIMING") &&
+         std::strcmp(std::getenv("GTAIV_CROUCH_CAMERA_TIMING"), "0") == 0);
+  [d setBool:YES forKey:@"CrouchCameraTiming"];
+  ApplyOptions(d);
+  EXPECT(std::getenv("GTAIV_CROUCH_CAMERA_TIMING") &&
+         std::strcmp(std::getenv("GTAIV_CROUCH_CAMERA_TIMING"), "1") == 0);
+  [d removePersistentDomainForName:suite];
+}
+
 }  // namespace
 
 int main() {
@@ -942,6 +1053,7 @@ int main() {
     TestSharpening();
     TestConsoleGamma();
     TestBloomOwnership();
+    TestCameraSensitivityOptions();
     TestColourFilter();
     TestScreenFilterOwnership();
     TestInstantStopTaxiOwnership();
@@ -974,6 +1086,10 @@ int main() {
     TestTvDefaults();
     TestLauncherLanguage();
     TestRayTracing();
+    TestRadarZoomDelay();
+    TestPadIconsStyle();
+    TestRawInputOption();
+    TestCrouchCameraTimingOption();
   }
   if (g_failures) return 1;
   std::puts("launcher_options_test: ok");

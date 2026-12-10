@@ -490,12 +490,16 @@ static NSString* AchievementGameTitle(gtaiv::achievements::Game game) {
 @property(strong) NSPopUpButton* stuntJumpCamera;
 @property(strong) NSPopUpButton* turnIndicators;
 @property(strong) NSPopUpButton* bulletTracers;
+@property(strong) NSButton* padIconsCheck;
+@property(strong) NSPopUpButton* padIconsStyle;
 @property(strong) NSButton* fastLoading;
+@property(strong) NSTextField* radarZoomDelay;
 @property(strong) NSButton* stunPunch;
 @property(strong) NSButton* executions;
 @property(strong) NSMutableArray<NSButton*>* fixes;
 @property(strong) NSMutableArray<NSPopUpButton*>* shaderChoices;
 @property(strong) NSMutableArray<NSPopUpButton*>* cameraChoices;
+@property(strong) NSMutableArray<NSPopUpButton*>* sensitivityChoices;
 @property(strong) NSButton* skip;
 @property(strong) NSButton* play;
 @property(strong) NSTextField* preparing;
@@ -704,6 +708,7 @@ constexpr CGFloat kWindowWidth = 760, kNoteWidth = 520;
   [rows addObject:@[[self label:@"Cutscene Letterbox:"], self.letterbox]];
   [rows addObject:@[[self label:@"Seasonal Events:"], self.seasonalEvents]];
   self.cameraChoices = [NSMutableArray new];
+  self.sensitivityChoices = [NSMutableArray new];
   self.shaderChoices = [NSMutableArray new];
   self.instantStopTaxi = [self popup:@[@"Off", @"On", @"Use in-game setting (Controls)"]
                             selected:InstantStopTaxiSelection(d)];
@@ -845,6 +850,19 @@ constexpr CGFloat kWindowWidth = 760, kNoteWidth = 520;
         where.preferredMaxLayoutWidth = kNoteWidth;
         [extraRows addObject:@[ where ]];
       }
+      if ([f.key isEqualToString:@"PadIcons"]) {
+        self.padIconsCheck = b;
+        b.target = self;
+        b.action = @selector(padIconsChanged:);
+        self.padIconsStyle = [self popup:PadIconsStyleTitles()
+                                selected:PadIconsStyleIndex([d stringForKey:kPadIconsStyleKey])];
+        self.padIconsStyle.enabled = b.state == NSControlStateValueOn;
+        NSTextField* styleLabel = [NSTextField labelWithString:@"Icon layout:"];
+        NSStackView* styleRow = [NSStackView stackViewWithViews:@[ styleLabel, self.padIconsStyle ]];
+        styleRow.spacing = 8;
+        styleRow.edgeInsets = NSEdgeInsetsMake(0, 20, 0, 0);
+        [extraRows addObject:@[ styleRow ]];
+      }
       if ([f.key isEqualToString:@"Episodes"]) [extraRows addObject:@[ self.episodesNote ]];
     } else if (AdvancedFixShown(f)) {
       [rows addObject:@[ fixesLabelled ? NSGridCell.emptyContentView : [self label:@"Fixes:"], b ]];
@@ -856,6 +874,19 @@ constexpr CGFloat kWindowWidth = 760, kNoteWidth = 520;
         [self.cameraChoices addObject:popup];
         [rows addObject:@[ [self label:choice.title], popup ]];
       }
+      if ([f.key isEqualToString:@"RadarZoomDelay"]) {
+        self.radarZoomDelay = [NSTextField textFieldWithString:@(LauncherRadarZoomDelayMs(d)).stringValue];
+        self.radarZoomDelay.toolTip = @"0 to 60000 ms. The default is 3000 ms.";
+        [self.radarZoomDelay setAccessibilityLabel:@"Radar zoom hold in milliseconds"];
+        [self.radarZoomDelay.widthAnchor constraintEqualToConstant:86].active = YES;
+        [rows addObject:@[ [self label:@"Radar zoom hold (ms):"], self.radarZoomDelay ]];
+      }
+      if ([f.key isEqual:kCustomCameraSensitivityKey])
+        for (NSArray* row in CameraSensitivityRows()) {
+          NSPopUpButton* p = [self popup:row[2] selected:CameraSensitivityIndex(d, row[1])];
+          [self.sensitivityChoices addObject:p];
+          [rows addObject:@[ [self label:row[0]], p ]];
+        }
     }
   }
   NSGridView* extras = [NSGridView gridViewWithViews:extraRows];
@@ -870,6 +901,7 @@ constexpr CGFloat kWindowWidth = 760, kNoteWidth = 520;
   adv.rowSpacing = 10;
   adv.columnSpacing = 10;
   [adv columnAtIndex:0].xPlacement = NSGridCellPlacementTrailing;
+  [adv cellForView:self.radarZoomDelay].xPlacement = NSGridCellPlacementLeading;
   adv.rowAlignment = NSGridRowAlignmentFirstBaseline;
   const bool rays = recomp::gfx::RtSupportedHere();
   [adv cellForView:self.rayTracing].row.hidden = !rays;
@@ -1076,6 +1108,12 @@ constexpr CGFloat kWindowWidth = 760, kNoteWidth = 520;
   Store(d, kFastLoadingKey, @(self.fastLoading.state == NSControlStateValueOn));
   for (NSPopUpButton* popup in self.cameraChoices)
     Store(d, popup.identifier, @(popup.indexOfSelectedItem));
+
+  NSString* radarDelay = self.radarZoomDelay.currentEditor.string ?: self.radarZoomDelay.stringValue;
+  Store(d, kRadarZoomDelayMsKey, @(recomp::gen::ParseRadarZoomDelayMs(radarDelay.UTF8String)));
+  NSArray* sensitivities = CameraSensitivityRows();
+  for (NSUInteger i = 0; i < self.sensitivityChoices.count; ++i)
+    Store(d, sensitivities[i][1], @(self.sensitivityChoices[i].indexOfSelectedItem));
   Store(d, kStunPunchKey, @(self.stunPunch.state == NSControlStateValueOn));
   Store(d, kExecutionsKey, @(self.executions.state == NSControlStateValueOn));
   for (NSUInteger i = 0; i < self.fixes.count; i++)
@@ -1129,6 +1167,8 @@ constexpr CGFloat kWindowWidth = 760, kNoteWidth = 520;
     Store(d, kAchievementStyleKey, AchievementStyleKeys()[self.achievementsTab.style.indexOfSelectedItem]);
   if (self.achievementsTab.place)
     Store(d, kAchievementPositionKey, AchievementPositionKeys()[self.achievementsTab.place.indexOfSelectedItem]);
+  if (self.padIconsStyle)
+    Store(d, kPadIconsStyleKey, PadIconsStyleKeys()[self.padIconsStyle.indexOfSelectedItem]);
   for (NSUInteger i = 0; i < self.shaderChoices.count; i++)
     Store(d, kShaderChoices[i].key, @(self.shaderChoices[i].indexOfSelectedItem));
   Store(d, kSkipKey, @(self.skip.state == NSControlStateValueOn));
@@ -1139,6 +1179,10 @@ constexpr CGFloat kWindowWidth = 760, kNoteWidth = 520;
 // Sharpening follows TAA and MetalFX only: greyed with the others.
 - (void)antialiasingChanged:(id)sender {
   self.sharpening.enabled = SharpeningApplies(self.antialiasing.indexOfSelectedItem);
+}
+
+- (void)padIconsChanged:(id)sender {
+  self.padIconsStyle.enabled = self.padIconsCheck.state == NSControlStateValueOn;
 }
 
 - (void)tabView:(NSTabView*)tabView didSelectTabViewItem:(NSTabViewItem*)item {
