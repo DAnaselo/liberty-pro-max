@@ -36,6 +36,8 @@
 //     in The Ballad of Gay Tony, not 350 m;
 //   GTAIV_RUN_IN_BACKGROUND (off by default): the game keeps running when
 //     its window is not in front;
+//   GTAIV_IGNORE_UNFOCUSED_INPUT (off by default): windowed gameplay
+//     input follows Mac focus;
 //   GTAIV_MENU_RIGHT_CLICK: the right mouse button goes back in menus;
 //   GTAIV_ACTION_CAMERA=0: no cinematic camera when vaulting a wall or
 //     jacking a car;
@@ -78,18 +80,25 @@
 //   GTAIV_MOUSE_CAMERA_DELAY: on foot the camera does not swing back behind
 //     Niko for 2 s after the mouse moved it.
 
+#include <atomic>
 #include <cmath>
 #include <cstdlib>
 #include <cstdint>
 #include <cstring>
 #include <string_view>
 
+#if defined(__APPLE__)
+#include <TargetConditionals.h>
+#endif
+
 #include "colour_filter.h"
+#include "screen_filter_palettes.h"
 #include "runtime/gfx/device.h"
 #include "hook_util.h"
 #include "option.h"
 #include "runtime/lifted.h"
 #include "runtime/runtime.h"
+#include "runtime/hle/user32_window.h"
 #include "script_natives.h"
 #include "water_surface.h"
 
@@ -317,10 +326,77 @@ void hook_008F0071(Ctx& c) {
 // Whether the game blocks while its window is not in front
 // (grcDevice::ms_bNoBlockOnLostFocus, [00FE80D3], set from the settings at
 // the start, just before and ax, 3FF). Kept running with the option.
+bool GtaivApplyMenuFocusPause();  // display_menu.cpp
+
+namespace {
+constexpr gaddr kNoBlockOnLostFocus = 0x00FE80D3;
+std::atomic<bool> g_keep_running_minimized{false};
+}  // namespace
+
+void GtaivSetPauseOnFocusLoss(bool pause) {
+  g_keep_running_minimized.store(!pause, std::memory_order_relaxed);
+  Wr8(kNoBlockOnLostFocus, !pause);
+}
+
+namespace {
+bool ApplyFocusPauseOverride() {
+  if (GtaivApplyMenuFocusPause()) return true;
+  static const bool keep_running = OptionOn("GTAIV_RUN_IN_BACKGROUND", false);
+#if TARGET_OS_OSX
+  static const bool has_launcher_choice = [] {
+    const char* choice = std::getenv("GTAIV_RUN_IN_BACKGROUND");
+    return choice && *choice;
+  }();
+  if (!has_launcher_choice) return false;
+#else
+  if (!keep_running) return false;
+#endif
+  GtaivSetPauseOnFocusLoss(!keep_running);
+  return true;
+}
+}  // namespace
+
 void hook_004063D2(Ctx& c) {
-  static const bool on = OptionOn("GTAIV_RUN_IN_BACKGROUND", false);
   c.eax = (c.eax & 0xFFFF0000u) | (c.eax & 0x3FF);
-  if (on) Wr8(0x00FE80D3, 1);
+  ApplyFocusPauseOverride();
+}
+
+// Display initialization can set the same bit again when its first mode flag is off.
+void hook_004067C5(Ctx&) {
+  if (!ApplyFocusPauseOverride()) Wr8(kNoBlockOnLostFocus, 1);
+}
+
+// These paths have already decided to pause for the window state. Both still
+// apply the game's user and script pause flags immediately after the hook.
+void hook_004AD0F3(Ctx& c) { c.eax = !g_keep_running_minimized.load(std::memory_order_relaxed); }
+void hook_009E1287(Ctx& c) { c.eax = !g_keep_running_minimized.load(std::memory_order_relaxed); }
+
+// FusionFix's windowed input guard. The original window procedure can leave
+// ms_bFocusLost clear because the Mac activation message has no other HWND.
+// GetActiveWindow is the runtime's translation of the host focus events.
+void hook_0086A5AC(Ctx& c) {
+  uint32_t suppress_input = Rd32(c.esp);
+#if TARGET_OS_OSX
+  constexpr gaddr kWindowed = 0x01745F23;        // grcWindow::ms_bWindowed
+  constexpr gaddr kGameWindow = 0x01752060;      // grcWindow's HWND
+  constexpr gaddr kGetActiveWindow = 0x00D6B3C8;  // user32 import slot
+  static const bool ignore_unfocused_input = OptionOn("GTAIV_IGNORE_UNFOCUSED_INPUT", false);
+  const auto game_window = Rd32(kGameWindow);
+  if (ignore_unfocused_input && game_window && Rd8(kWindowed) && !Background()) {
+    const Ctx saved = c;
+    const auto active = CallGuest(c, Rd32(kGetActiveWindow), {});
+    c = saved;
+    if (active != game_window) {
+      // The nonzero flag neutralizes mouse and pad input but skips the
+      // keyboard poll at 005B6990. Clear its two samples and fallback key
+      // map so a held key cannot leak across focus loss or back on return.
+      constexpr gaddr kKeyboardMaps = 0x01794610;
+      std::memset(GPtr(kKeyboardMaps), 0, 3 * 256);
+      suppress_input = 1;
+    }
+  }
+#endif
+  CallGuest(c, 0x005B6C30, {suppress_input});
 }
 
 // Menus take a click of the left button (test reg, 1) to choose and to go
@@ -353,19 +429,15 @@ void hook_0086648D(Ctx& c) {  // add esp, 1C (then test al, al: "back")
 
 // The cinematic action camera's triggers (thiscall, returning whether to
 // cut to it): CIntermezzoEventVaultWall and ...PlayerJackVehicle.
-namespace {
-bool ActionCamera() {
-  static const bool on = OptionOn("GTAIV_ACTION_CAMERA", true);
-  return on;
-}
-}  // namespace
+bool GtaivActionCamera();  // display_menu.cpp
+
 void f_00A8DCF0(Ctx& c) {
-  if (ActionCamera()) return f_00A8DCF0_lifted(c);
+  if (GtaivActionCamera()) return f_00A8DCF0_lifted(c);
   c.eax = 0;
   c.esp += 4;  // ret
 }
 void f_00A8C920(Ctx& c) {
-  if (ActionCamera()) return f_00A8C920_lifted(c);
+  if (GtaivActionCamera()) return f_00A8C920_lifted(c);
   c.eax = 0;
   c.esp += 4;  // ret
 }
@@ -373,20 +445,16 @@ void f_00A8C920(Ctx& c) {
 // CStuntJumpManager::Update on a unique stunt jump: the cinematic camera
 // (push ecx; mov ecx, 011CAEC0; call 850890) and then the slow motion
 // unless (call 6C1A10; test al, al; jne) says not. Both skipped when off.
-namespace {
-bool StuntJumpCamera() {
-  static const bool on = OptionOn("GTAIV_STUNT_JUMP_CAMERA", true);
-  return on;
-}
-}  // namespace
+bool GtaivStuntJumpCamera();  // display_menu.cpp
+
 void hook_00CC3F3A(Ctx& c) {
-  if (!StuntJumpCamera()) return;
+  if (!GtaivStuntJumpCamera()) return;
   const uint32_t arg = c.ecx;
   c.ecx = 0x011CAEC0;
   CallGuest(c, 0x00850890, {arg});
 }
 void hook_00CC3F45(Ctx& c) {
-  TestFlags8(c, StuntJumpCamera() ? uint8_t(CallGuest(c, 0x006C1A10, {})) : 1);
+  TestFlags8(c, GtaivStuntJumpCamera() ? uint8_t(CallGuest(c, 0x006C1A10, {})) : 1);
 }
 
 // Reflections: the environment's are scaled by 0.6 on the PC (movss xmm1,
@@ -506,15 +574,10 @@ void hook_00BCB925(Ctx& c) { CmpFlags<4>(c, BikeFeet() ? c.eax : Rd32(0x0112D754
 // pad's zoom axis (call 8A5150 with the stick's input, a float in st0)
 // comes from the d-pad instead (the pad at ebx, its d-pad down / up
 // bytes at +27EE / +27FE), with the stick's dead zone of a quarter.
-namespace {
-bool SniperMovement() {
-  static const bool on = OptionOn("GTAIV_SNIPER_MOVEMENT", true);
-  return on;
-}
-}  // namespace
-void hook_00A612D4(Ctx& c) { CmpFlags<4>(c, SniperMovement() ? 0 : Rd32(c.eax + 4), 6); }
+bool GtaivScopedMovement();  // display_menu.cpp
+void hook_00A612D4(Ctx& c) { CmpFlags<4>(c, GtaivScopedMovement() ? 0 : Rd32(c.eax + 4), 6); }
 void hook_00A81E06(Ctx& c) {
-  if (!SniperMovement()) {
+  if (!GtaivScopedMovement()) {
     CallGuest(c, 0x008A5150, {Rd32(c.esp)});
     return;
   }
@@ -594,31 +657,30 @@ void f_008C31B0(Ctx& c) {
 // side when ms_bAllowSideOffset ([00F4B56F]; cmp byte, 0; je); CCamFollowPed
 // looks past the player's shoulder by ms_targetOffset (0.2; movss xmm4,
 // [00F4C2E0]).
+bool GtaivCenteredCarCamera();  // display_menu.cpp
+bool GtaivCenteredFootCamera();
 void hook_00A7BF8D(Ctx& c) {
-  static const bool on = OptionOn("GTAIV_CENTERED_CAR_CAMERA", false);
-  CmpFlags<1>(c, on ? 0 : Rd8(0x00F4B56F), 0);
+  CmpFlags<1>(c, GtaivCenteredCarCamera() ? 0 : Rd8(0x00F4B56F), 0);
 }
 void hook_00A89930(Ctx& c) {
-  static const bool on = OptionOn("GTAIV_CENTERED_FOOT_CAMERA", false);
-  LoadSs(c.xmm[4], on ? 0.0f : RdF32(0x00F4C2E0));
+  LoadSs(c.xmm[4], GtaivCenteredFootCamera() ? 0.0f : RdF32(0x00F4C2E0));
 }
 
 // timecyc.dat: each line is read by one sscanf (call CF874F; cdecl: line,
 // format, then a pointer per column). Its bloom intensity (column 38) and
 // near and far depth of field blur (123, 124) zeroed after it when the
 // options turn them off.
-// And its colour filter with ray tracing (GTAIV_COLOUR_FILTER=natural, the
-// default while rays are traced; game: as the game has it, the default
-// without them; cool: neutral leaning cool, never the default):
-// colour_filter.h, the colour correction only.
-bool GtaivBloomEnabled();  // bloom_menu.cpp
+// Screen Filter presets and the ray tracing colour filter both use the
+// three colour correction channels. Default preserves the existing filter.
+bool GtaivBloomEnabled();  // display_menu.cpp
+uint32_t GtaivScreenFilter();
 void hook_00A3B995(Ctx& c) {
   static const bool dof = OptionOn("GTAIV_DEPTH_OF_FIELD", true);
   // (Natural only with ray tracing, whose picture it was made for; without
   // it the game's own, as before. GTAIV_COLOUR_FILTER=natural|cool|game
   // says which whatever the rays.)
   enum Filter { kGame, kNatural, kCool };
-  static const Filter filter = [] {
+  static const Filter colour_filter = [] {
     if (const char* e = std::getenv("GTAIV_COLOUR_FILTER"); e && *e)
       return std::strcmp(e, "natural") == 0 ? kNatural : std::strcmp(e, "cool") == 0 ? kCool : kGame;
     const char* rt = std::getenv("GTAIV_RT");
@@ -626,13 +688,30 @@ void hook_00A3B995(Ctx& c) {
   }();
   c.eax = uint32_t(CallGuest(c, 0x00CF874F, {}));  // the arguments are already pushed
   auto column = [&](uint32_t k) { return Rd32(c.esp + 8 + 4 * k); };
-  if (filter != kGame && c.eax >= gtaiv_colour_filter::kColumns) {
-    namespace cf = gtaiv_colour_filter;
-    cf::Line l{};
-    for (uint32_t k = 0; k < 3; k++) l.cc[k] = int32_t(Rd32(column(cf::kColourCorrect + k)));
-    if (filter == kCool) cf::Cool(&l);
-    else cf::Natural(&l);
-    for (uint32_t k = 0; k < 3; k++) Wr32(column(cf::kColourCorrect + k), uint32_t(l.cc[k]));
+  namespace cf = gtaiv_colour_filter;
+  if (c.eax >= cf::kColumns) {
+    const uint32_t filter = GtaivScreenFilter();
+    if (filter) {
+      // The guest stores timecycle keyframes by hour, then weather. FusionFix's
+      // palette tables group the same three channels by weather, then hour.
+      constexpr uint32_t kFirstKeyframe = 0x013F1238, kKeyframeStride = 0x210;
+      const uint32_t slot = (c.esi - kFirstKeyframe) / kKeyframeStride;
+      const uint32_t hour = slot / cf::kWeatherCount;
+      const uint32_t weather = slot % cf::kWeatherCount;
+      const uint32_t episode = Rd32(0x0112D788);
+      if (episode < std::size(cf::kScreenFilters) && hour < cf::kHourCount) {
+        if (const auto* palette = cf::kScreenFilters[episode][filter]) {
+          for (uint32_t k = 0; k < 3; ++k)
+            Wr32(column(cf::kColourCorrect + k), (*palette)[k][weather * cf::kHourCount + hour]);
+        }
+      }
+    } else if (colour_filter != kGame) {
+      cf::Line line{};
+      for (uint32_t k = 0; k < 3; ++k) line.cc[k] = int32_t(Rd32(column(cf::kColourCorrect + k)));
+      if (colour_filter == kCool) cf::Cool(&line);
+      else cf::Natural(&line);
+      for (uint32_t k = 0; k < 3; ++k) Wr32(column(cf::kColourCorrect + k), uint32_t(line.cc[k]));
+    }
   }
   if (!GtaivBloomEnabled()) WrF32(column(38), 0.0f);
   if (!dof) {

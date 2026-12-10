@@ -50,6 +50,7 @@ hook 00D44C99 00D44CA1   # frontend width
 hook 004A1729 004A172E   # loading-screen art: 16:9, centred, pillars
 hook 004A179E 004A17A3
 hook 004A1840 004A1845
+hook 007BED5C 007BED5F   # pause Map: opacity of the black background quad
 hook 004B1248 004B1250   # pause map: the screen's aspect
 hook 008739AC 008739B3   # pause map: tile columns for the width
 hook 00870B0E 00870B14   # pause map: round area blips
@@ -74,6 +75,21 @@ replace 00CF7930 crt_tan
 
 # Benchmark scene (src/bench.cpp): runs after the main loop's render wait.
 replace 008A1860 MainLoop_WaitRender
+
+# Winter precipitation uses the 1.0.8.0 rain/storm parameter builders.
+replace 00A64E50 WinterParticleRenderParams
+replace 00A64D90 WinterParticleEmitterParams
+hook 0081FDCC 0081FDD2   # rain audio: load CWeather's rain intensity
+hook 009A0F49 009A0F4B   # weather effects: wetness writes join here
+# Winter vehicle textures from the rain texture dictionary.
+hook 00A65194 00A6519A   # fx_rain is the game's current texture dictionary
+hook 00A654F3 00A654F8   # release fx_rain
+hook 0041A876 0041A879   # a texture reference forwards to the concrete texture
+# Winter surface effects: observe material table reloads and filter particle rules.
+replace 00BE3F30 WinterMaterialLoad
+replace 00964BA0 WinterParticleRule
+replace 00909E50 ShockingEventsLoad
+replace 00A955B0 BeforeDeferredLights
 
 # GTAIV_PERF counters (src/perf.cpp): the frame handoff, job waits, polls
 # and thread starts.
@@ -129,6 +145,12 @@ hook 004A346B 004A3475   # start screens' times: GTAIV_SKIP_INTRO skips the shor
 replace 00A777C0 CamGame_PostProcessHeightBasedFOV   # GTAIV_FOV: wider field of view
 hook 00401854 00401859   # startup sleep 5000 ms: none with GTAIV_FAST_LOADING (default)
 hook 004F2036 004F203D   # physics pair list: main takes pairs too before waiting (GTAIV_PHYSICS_HELP)
+hook 008559B1 008559B8   # windowed menu: seed the startup mode
+hook 00403079 00403080   # windowed menu: persist Alt+Enter's requested mode
+hook 00402F09 00402F0B   # windowed menu: fit the host window inside the desktop
+hook 00406802 00406807   # borderless window: apply the saved style to the main window
+hook 00402F11 00402F15   # borderless window: fit after windowed placement
+hook 00407586 0040758C   # borderless window: fit after the display reset
 hook 00855D82 00855D8C   # gtaDefSched worker mask: GTAIV_JOB_WORKERS workers (game: 3)
 hook 0079BADB 0079BAE2   # audio engine buffer wait: a 250 us sleep, not Sleep(0) (GTAIV_AUDIO_SPIN)
 hook 006D4F92 006D4F97   # population removal: due-record allowance 20 (GTAIV_DESPAWN_NEED; game: 5)
@@ -586,6 +608,7 @@ hook 00C9FF04 00C9FF0B   # distant lights: TBoGT halves them too (CmpFlags in co
 hook 009AD73B 009AD740   # water buffers: the flip held until the render wait
 hook 008A187C 008A1883   # CMainLoop::Synchronise after its wait: the held flip
 hook 00B4F179 00B4F180   # SET_MINIGAME_IN_PROGRESS: which script
+hook 00407F35 00407F37   # FPS counter: successful swap-chain Present
 hook 00855651 00855656   # once a frame: 30 fps in those minigames
 hook 004B2C45 004B2C48   # radar: every frame, not every 30 ms
 hook 004B2CAA 004B2CB2   # radar zoom in: per time
@@ -606,6 +629,10 @@ hook 007C9685 007C968A   # the profile's language read back: one the game can us
 hook 007C7A29 007C7A5A   # language menu step: Russian in the cycle with Russian on
 hook 004A20E3 004A20E6   # Russian text scale: by the loaded text's region letter with Russian on
 hook 004063D2 004063D6   # keep running without focus (option, off)
+hook 004067C5 004067CC   # keep the Game focus setting through display initialization
+hook 004AD0F3 004AD0F8   # ignore window-only clock pause when Keep Running is selected
+hook 009E1287 009E128C   # same for the second window-only pause check
+hook 0086A5AC 0086A5B1   # gameplay input poll while windowed and unfocused
 hook 00865ADE 00865AE1   # menus: right click goes back
 hook 008661B9 008661BC
 hook 00866235 00866238
@@ -677,8 +704,10 @@ hook 00A6F2F7 00A6F2FE
 hook 00A6F2FE 00A6F306
 hook 00A6F306 00A6F30E
 hook 00A6F4AD 00A6F4B5
-replace 007F16B0 CutsceneManager_GetTimeStep   # cutscene time: smooth, locked to the audio
-replace 007F2630 Camera_DrawWidescreenBorders   # cutscene pillars on wide screens
+replace 007F16B0 CutsceneManager_GetTimeStep   # retain the existing smooth cutscene option
+hook 007F18DB 007F18E2   # select the clock after 1.0.8.0 applies the TBoGT audio drift ramps
+replace 007F2630 Camera_DrawWidescreenBorders   # cutscene letterbox and pillarbox
+replace 007F2890 Cutscene_DrawCameraOverlay     # the overlay supplies its own letterbox framing
 hook 009C9CD0 009C9CD6   # helicopter main rotor damage: per time
 hook 009C9E03 009C9E09   # helicopter tail damage: per time
 hook 009C9F14 009C9F1A   # helicopter tail rotor damage: per time
@@ -744,9 +773,14 @@ hook 00CC3F10 00CC3F15
 hook 008CB242 008CB244   # vehicle night shadows: register "wd_local" after "wd" (FF shaders only)
 hook 0095AEE9 0095AEEE   # vehicle night shadows: lists 0, 1 into local lights' shadow maps
 replace 008C32B0 NightShadowPriority   # the night shadows' ranking order (night_shadow_slots.h Priority)
+hook 008C3370 008C3377   # extra night shadows: outdoor shadow slot lookup
+hook 008C481B 008C481D   # extra night shadows: outdoor shadow candidates
+hook 00C53406 00C5340C   # extra night shadows: outdoor shadow phase
+hook 008F705F 008F7060   # extra night shadows: underbody shadow with headlight shadows
 hook 008C45CA 008C45D2   # night shadow slots: ranked from the camera, not 8 m ahead (issue #50)
 hook 008C499A 008C499E   # night shadow slots: a light that held a slot keeps it unless clearly beaten
 hook 0095A41B 0095A41E   # vehicle night shadows: peds in vehicles not left out
+hook 0095A420 0095A427   # extra night shadows: exclude the player car from local shadow draws while its headlights cast shadows
 hook 008F71E1 008F71E6   # vehicle night shadows: player's headlight without shadows
 hook 008F73EB 008F73F0   # vehicle night shadows: player's headlight without shadows
 hook 008F722D 008F7232   # vehicle night shadows: others' headlights without shadows
@@ -818,6 +852,7 @@ hook 00A77286 00A77289   # aiming camera: the same, second read
 hook 004A8DCA 004A8DCD   # reticle: the same
 hook 00A60463 00A60468   # player wants to aim: Jump toggles the scope; no aiming while a dropped scope is still up
 hook 00A607AC 00A607B1   # the same, second call
+hook 009D1FC2 009D1FC8   # extended sniper: lighter recoil for the local scoped weapon
 # Tree shadows (src/tree_shadows.cpp).
 hook 00AC68D2 00AC68D7   # tree shadows: IDE instance models (trees, bushes) made base models
 # The lights' shadow atlas not drawn while ray-traced shadows replace it (src/shadows_lights.cpp).
@@ -869,9 +904,10 @@ hook 0088798D 0088798E   # the game's button textures loaded (push ebp): the oth
 replace 00887E80 MenuManager_ReleaseButtonTextures   # the other pad sets released, the game's own given back
 hook 007BC38E 007BC393   # the speaker setting the game mixes by: a surround placement for headphones or stereo while its output is 5.1 (GTAIV_SPATIAL_AUDIO)
 
-# The optional Bloom preference (src/bloom_menu.cpp). Custom values live
+# The optional Display preferences (src/display_menu.cpp). Custom values live
 # outside the game's stock preference and scaler arrays.
 replace 0049BD90 BloomPreferenceName
+replace 00B1B350 TaxiScriptPreference  # the optional FusionFix taxi script queries its setting
 hook 0048DB56 0048DB5D
 hook 0048E4B7 0048E4BE
 hook 0049BD38 0049BD3F

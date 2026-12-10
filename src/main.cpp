@@ -27,6 +27,7 @@
 #include "occlusion_tokens.h"
 #include "option.h"
 #include "rt_cascades.h"
+#include "seasonal_events.h"
 #include "title_artwork.h"
 #include "runtime/lifted.h"
 #include "runtime/hle/kernel32_state.h"
@@ -87,8 +88,9 @@ std::string ChineseRedirect(const std::string& guest_path);
 bool GtaivDepthPlanes(float* near_plane, float* far_plane);
 // pad_feedback.cpp: a DualSense's triggers freed as the game exits.
 void GtaivPadFeedbackExit();
-// bloom_menu.cpp: the Display row when the player gives control to the game.
-std::string BloomMenuRedirect(const std::string& guest_path, const std::string& redirected);
+// display_menu.cpp: add the rows whose controls the player delegates to the game.
+std::string DisplayMenuRedirect(const std::string& guest_path, const std::string& redirected);
+void GtaivPrepareFrameLimit();
 }  // namespace recomp::gen
 
 // shadows_lights.cpp: the game's own wrong shader bytecode corrected; the
@@ -107,11 +109,14 @@ bool GtaivRayOcclusionConsumer(const std::vector<uint32_t>& tokens, recomp::gfx:
 
 namespace {
 std::string ReadOverride(const std::string& guest_path) {
-  std::string r = recomp::gen::ChineseRedirect(guest_path);
-  if (r.empty()) r = GtaivModsRedirect(guest_path);
-  if (r.empty()) r = recomp::gen::UpdateFolderRedirect(guest_path);
-  if (auto menu = recomp::gen::BloomMenuRedirect(guest_path, r); !menu.empty()) return menu;
-  return r;
+  std::string seasonal = recomp::gen::GtaivSeasonalTimecyclePath(guest_path);
+  const std::string& path = seasonal.empty() ? guest_path : seasonal;
+  std::string r = recomp::gen::ChineseRedirect(path);
+  if (r.empty()) r = GtaivModsRedirect(path);
+  if (r.empty()) r = recomp::gen::UpdateFolderRedirect(path);
+  if (auto menu = recomp::gen::DisplayMenuRedirect(path, r); !menu.empty()) return menu;
+  if (!r.empty()) return r;
+  return seasonal;
 }
 
 // Probe the install/overlay without re-entering read_redirect. HostDirs
@@ -291,6 +296,7 @@ int main(int argc, char** argv) {
     return 2;
   }
 
+  recomp::gen::GtaivPrepareFrameLimit();
   recomp::GameConfig game;
   game.id = "gtaiv";
   game.guest_dir = "C:\\Program Files\\Rockstar Games\\Grand Theft Auto IV";

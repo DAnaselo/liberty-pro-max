@@ -17,12 +17,51 @@ namespace {
 
 NSString* const kFolderKey = @"GameFolder";
 NSString* const kWindowKey = @"Windowed";
+NSString* const kWindowModeInGameKey = @"WindowModeInGame";
+NSString* const kBorderlessKey = @"BorderlessWindow";
+NSString* const kBorderlessInGameKey = @"BorderlessWindowInGame";
+constexpr NSInteger kWindowModeInGame = 2;
+
+inline NSInteger WindowModeSelection(NSUserDefaults* d) {
+  if ([d boolForKey:kWindowModeInGameKey]) return kWindowModeInGame;
+  return [d boolForKey:kWindowKey] ? 1 : 0;
+}
+
+inline void ApplyWindowModeOwner(NSUserDefaults* d) {
+  if ([d boolForKey:kWindowModeInGameKey]) {
+    setenv("GTAIV_WINDOWED_OWNER", "menu", 1);
+    setenv("GTAIV_WINDOWED", [d boolForKey:kWindowKey] ? "1" : "0", 1);
+    setenv("GTAIV_FULLSCREEN", "desktop", 1);
+  } else {
+    unsetenv("GTAIV_WINDOWED_OWNER");
+    unsetenv("GTAIV_WINDOWED");
+  }
+}
+
+inline void ApplyBorderlessOwner(NSUserDefaults* d) {
+  setenv("GTAIV_WINDOW_BORDERLESS", [d boolForKey:kBorderlessKey] ? "1" : "0", 1);
+  if ([d boolForKey:kBorderlessInGameKey]) setenv("GTAIV_WINDOW_BORDERLESS_OWNER", "menu", 1);
+  else unsetenv("GTAIV_WINDOW_BORDERLESS_OWNER");
+}
+
 NSString* const kTouchKey = @"TouchControls";
 NSString* const kOverNotchKey = @"FullScreenOverNotch";
 NSString* const kVsyncKey = @"VerticalSync";  // 0 the game's setting, 1 on, 2 off
 // The Mac's frame limit (the iPad has its own, launcher_ios.mm): 0 off, 1-3 an entry of kMacFrameLimits.
 NSString* const kFrameLimitKey = @"FrameLimit";
+NSString* const kFrameLimitInGameKey = @"FrameLimitInGame";
 const int kMacFrameLimits[] = {0, 30, 60, 120};
+constexpr NSInteger kFrameLimitInGame = 4;
+
+inline NSInteger FrameLimitSelection(NSUserDefaults* d) {
+  if ([d boolForKey:kFrameLimitInGameKey]) return kFrameLimitInGame;
+  return std::clamp<NSInteger>([d integerForKey:kFrameLimitKey], 0, kFrameLimitInGame - 1);
+}
+
+inline void ApplyFrameLimitOwner(NSUserDefaults* d) {
+  if ([d boolForKey:kFrameLimitInGameKey]) setenv("GTAIV_FPS_LIMIT_OWNER", "menu", 1);
+  else unsetenv("GTAIV_FPS_LIMIT_OWNER");
+}
 NSString* const kMetalFXKey = @"MetalFX";      // earlier versions: on/off
 NSString* const kAntiAliasingKey = @"AntiAliasing";  // 0 off, 1 SMAA, 2 MetalFX, 3 TAA, 4 SMAA + MetalFX spatial
 NSString* const kMetalFXScaleKey = @"MetalFXScale";  // 0 native, 1 quality, 2 balanced, 3 performance
@@ -57,7 +96,11 @@ inline const char* ColourFilterFor(NSInteger mode) {
 NSString* const kHudKey = @"PerformanceOverlay";
 NSString* const kSkipKey = @"SkipLauncher";
 NSString* const kSkipIntroKey = @"SkipIntro";
+NSString* const kSkipIntroInGameKey = @"SkipIntroInGame";
 NSString* const kContinueKey = @"ContinueLastSave";
+NSString* const kContinueInGameKey = @"ContinueLastSaveInGame";
+NSString* const kRunInBackgroundKey = @"RunInBackground";
+NSString* const kRunInBackgroundInGameKey = @"RunInBackgroundInGame";
 // The game in the system's language (YES) or always in English (NO).
 NSString* const kSystemLanguageKey = @"SystemLanguage";
 // The Mac, iPhone and iPad launchers' explicit choice; absent in older versions.
@@ -103,6 +146,22 @@ NSString* const kReflectionsKey = @"ReflectionResolution";
 NSString* const kRayTracingKey = @"RayTracing";
 NSString* const kFastLoadingKey = @"FastLoading";
 NSString* const kFovKey = @"ExtraFieldOfView";  // 0-4: +0, +5, +10, +15, +20 degrees
+NSString* const kFovInGameKey = @"ExtraFieldOfViewInGame";
+constexpr NSInteger kFovInGame = 5;
+
+inline NSInteger LauncherFovIndex(NSUserDefaults* d) {
+  return std::clamp<NSInteger>([d integerForKey:kFovKey], 0, kFovInGame - 1);
+}
+
+inline NSInteger FovSelection(NSUserDefaults* d) {
+  return [d boolForKey:kFovInGameKey] ? kFovInGame : LauncherFovIndex(d);
+}
+
+inline void ApplyFovOwner(NSUserDefaults* d) {
+  if ([d boolForKey:kFovInGameKey]) setenv("GTAIV_FOV_OWNER", "menu", 1);
+  else unsetenv("GTAIV_FOV_OWNER");
+}
+
 NSString* const kStunPunchKey = @"StunPunchAnywhere";
 NSString* const kExecutionsKey = @"ExecutionsAnywhere";
 // GTAIV_ACHIEVEMENT_STYLE. The titles are the launcher's; the keys are the env.
@@ -144,6 +203,239 @@ inline void ApplyBloomOwner(NSUserDefaults* d) {
   else unsetenv("GTAIV_BLOOM_OWNER");
 }
 
+NSString* const kScreenFilterKey = @"ScreenFilter";
+NSString* const kScreenFilterInGameKey = @"ScreenFilterInGame";
+constexpr NSInteger kScreenFilterInGame = 5;
+
+inline NSInteger ScreenFilterPreset(NSUserDefaults* d) {
+  const NSInteger preset = [d integerForKey:kScreenFilterKey];
+  return preset >= 0 && preset < kScreenFilterInGame ? preset : 0;
+}
+
+inline NSInteger ScreenFilterSelection(NSUserDefaults* d) {
+  return [d boolForKey:kScreenFilterInGameKey] ? kScreenFilterInGame : ScreenFilterPreset(d);
+}
+
+inline void ApplyScreenFilter(NSUserDefaults* d) {
+  setenv("GTAIV_FF_SCREEN_FILTER", std::to_string(ScreenFilterPreset(d)).c_str(), 1);
+  if ([d boolForKey:kScreenFilterInGameKey]) setenv("GTAIV_FF_SCREEN_FILTER_OWNER", "menu", 1);
+  else unsetenv("GTAIV_FF_SCREEN_FILTER_OWNER");
+}
+
+NSString* const kInstantStopTaxiKey = @"InstantStopTaxi";
+NSString* const kInstantStopTaxiInGameKey = @"InstantStopTaxiInGame";
+
+inline NSInteger InstantStopTaxiSelection(NSUserDefaults* d) {
+  if ([d boolForKey:kInstantStopTaxiInGameKey]) return 2;
+  return [d boolForKey:kInstantStopTaxiKey] ? 1 : 0;
+}
+
+inline void ApplyInstantStopTaxi(NSUserDefaults* d) {
+  setenv("GTAIV_FF_INSTANT_TAXI_STOP", [d boolForKey:kInstantStopTaxiKey] ? "1" : "0", 1);
+  if ([d boolForKey:kInstantStopTaxiInGameKey]) setenv("GTAIV_FF_INSTANT_TAXI_STOP_OWNER", "menu", 1);
+  else unsetenv("GTAIV_FF_INSTANT_TAXI_STOP_OWNER");
+}
+
+NSString* const kDisableWardrobeTransitionKey = @"DisableWardrobeTransition";
+NSString* const kWardrobeTransitionInGameKey = @"WardrobeTransitionInGame";
+
+inline NSInteger WardrobeTransitionSelection(NSUserDefaults* d) {
+  if ([d boolForKey:kWardrobeTransitionInGameKey]) return 2;
+  return [d boolForKey:kDisableWardrobeTransitionKey] ? 1 : 0;
+}
+
+inline void ApplyWardrobeTransition(NSUserDefaults* d) {
+  setenv("GTAIV_FF_NO_WARDROBE_FADE", [d boolForKey:kDisableWardrobeTransitionKey] ? "1" : "0", 1);
+  if ([d boolForKey:kWardrobeTransitionInGameKey]) setenv("GTAIV_FF_NO_WARDROBE_FADE_OWNER", "menu", 1);
+  else unsetenv("GTAIV_FF_NO_WARDROBE_FADE_OWNER");
+}
+
+NSString* const kCenteredCarCameraKey = @"CenteredCarCamera";
+NSString* const kCenteredFootCameraKey = @"CenteredFootCamera";
+NSString* const kCenteredCarCameraInGameKey = @"CenteredCarCameraInGame";
+NSString* const kCenteredFootCameraInGameKey = @"CenteredFootCameraInGame";
+NSString* const kAlwaysRunKey = @"AlwaysRun";
+NSString* const kAlwaysRunInGameKey = @"AlwaysRunInGame";
+NSString* const kAutoClimbLaddersKey = @"AutoLadders";
+NSString* const kAutoClimbLaddersInGameKey = @"AutoLaddersInGame";
+NSString* const kScopedMovementKey = @"SniperMovement";
+NSString* const kScopedMovementInGameKey = @"SniperMovementInGame";
+NSString* const kExtendedSniperKey = @"ExtendedSniper";
+NSString* const kExtendedSniperInGameKey = @"ExtendedSniperInGame";
+
+NSString* const kCutsceneClockKey = @"CutsceneClock";
+NSString* const kCutsceneAudioSyncKey = @"CutsceneAudioSync";
+constexpr NSInteger kCutsceneAudioSyncInGame = 5;
+
+inline NSInteger CutsceneAudioSyncSelection(NSUserDefaults* d) {
+  const NSInteger selection = [d integerForKey:kCutsceneAudioSyncKey];
+  return selection >= 0 && selection <= kCutsceneAudioSyncInGame ? selection : 0;
+}
+
+inline void ApplyCutsceneAudioSync(NSUserDefaults* d) {
+  const NSInteger selection = CutsceneAudioSyncSelection(d);
+  if (selection == kCutsceneAudioSyncInGame) setenv("GTAIV_CUTSCENE_SYNC_OWNER", "menu", 1);
+  else unsetenv("GTAIV_CUTSCENE_SYNC_OWNER");
+  if (selection > 0 && selection < kCutsceneAudioSyncInGame)
+    setenv("GTAIV_CUTSCENE_SYNC_MODE", std::to_string(selection - 1).c_str(), 1);
+  else
+    unsetenv("GTAIV_CUTSCENE_SYNC_MODE");
+}
+
+NSString* const kAltDialogueKey = @"AltDialogue";
+NSString* const kAltDialogueInGameKey = @"AltDialogueInGame";
+
+NSString* const kCameraShakeKey = @"CameraShake";
+NSString* const kCameraShakeInGameKey = @"CameraShakeInGame";
+NSString* const kActionCameraKey = @"ActionCamera";
+NSString* const kActionCameraInGameKey = @"ActionCameraInGame";
+NSString* const kStuntJumpCameraKey = @"StuntJumpCamera";
+NSString* const kStuntJumpCameraInGameKey = @"StuntJumpCameraInGame";
+NSString* const kTurnIndicatorsKey = @"TurnIndicators";
+NSString* const kTurnIndicatorsInGameKey = @"TurnIndicatorsInGame";
+NSString* const kBulletTracersKey = @"BulletTracers";
+NSString* const kBulletTracersInGameKey = @"BulletTracersInGame";
+
+inline NSInteger ControlsToggleSelection(NSUserDefaults* d, NSString* key, NSString* in_game_key) {
+  if ([d boolForKey:in_game_key]) return 2;
+  return [d boolForKey:key] ? 1 : 0;
+}
+
+inline void ApplySkipIntroOwner(NSUserDefaults* d) {
+  if ([d boolForKey:kSkipIntroInGameKey]) setenv("GTAIV_SKIP_INTRO_OWNER", "menu", 1);
+  else unsetenv("GTAIV_SKIP_INTRO_OWNER");
+}
+
+inline void ApplySkipMenuOwner(NSUserDefaults* d) {
+  if ([d boolForKey:kContinueInGameKey]) setenv("GTAIV_CONTINUE_OWNER", "menu", 1);
+  else unsetenv("GTAIV_CONTINUE_OWNER");
+}
+
+NSString* const kPillarboxKey = @"CutscenePillars";
+NSString* const kPillarboxInGameKey = @"CutscenePillarsInGame";
+
+inline void ApplyPillarboxOwner(NSUserDefaults* d) {
+  if ([d boolForKey:kPillarboxInGameKey]) setenv("GTAIV_CUTSCENE_PILLARS_OWNER", "menu", 1);
+  else unsetenv("GTAIV_CUTSCENE_PILLARS_OWNER");
+}
+
+NSString* const kTransparentMapKey = @"TransparentMap";
+NSString* const kTransparentMapInGameKey = @"TransparentMapInGame";
+
+inline void ApplyTransparentMapOwner(NSUserDefaults* d) {
+  if ([d boolForKey:kTransparentMapInGameKey]) setenv("GTAIV_TRANSPARENT_MAP_OWNER", "menu", 1);
+  else unsetenv("GTAIV_TRANSPARENT_MAP_OWNER");
+}
+
+NSString* const kFpsCounterKey = @"FpsCounter";
+NSString* const kFpsCounterInGameKey = @"FpsCounterInGame";
+
+inline void ApplyFpsCounterOwner(NSUserDefaults* d) {
+  if ([d boolForKey:kFpsCounterInGameKey]) setenv("GTAIV_FPS_COUNTER_OWNER", "menu", 1);
+  else unsetenv("GTAIV_FPS_COUNTER_OWNER");
+}
+
+NSString* const kSeasonalEventsKey = @"SeasonalEvents";
+NSString* const kSeasonalEventsInGameKey = @"SeasonalEventsInGame";
+
+inline void ApplySeasonalEventsOwner(NSUserDefaults* d) {
+  setenv("GTAIV_SEASONAL_EVENTS", [d boolForKey:kSeasonalEventsKey] ? "1" : "0", 1);
+  if ([d boolForKey:kSeasonalEventsInGameKey]) setenv("GTAIV_SEASONAL_EVENTS_OWNER", "menu", 1);
+  else unsetenv("GTAIV_SEASONAL_EVENTS_OWNER");
+}
+
+NSString* const kLetterboxKey = @"CutsceneLetterbox";
+NSString* const kExtraNightShadowsKey = @"ExtraNightShadows";
+NSString* const kExtraNightShadowsInGameKey = @"ExtraNightShadowsInGame";
+constexpr NSInteger kExtraNightShadowsInGame = 4;
+
+inline NSInteger ExtraNightShadowPreset(NSUserDefaults* d) {
+  const NSInteger preset = [d integerForKey:kExtraNightShadowsKey];
+  return preset >= 0 && preset < kExtraNightShadowsInGame ? preset : 0;
+}
+
+inline NSInteger ExtraNightShadowSelection(NSUserDefaults* d) {
+  return [d boolForKey:kExtraNightShadowsInGameKey] ? kExtraNightShadowsInGame : ExtraNightShadowPreset(d);
+}
+
+inline void ApplyExtraNightShadows(NSUserDefaults* d) {
+  setenv("GTAIV_EXTRA_NIGHT_SHADOWS", std::to_string(ExtraNightShadowPreset(d)).c_str(), 1);
+  if ([d boolForKey:kExtraNightShadowsInGameKey]) setenv("GTAIV_EXTRA_NIGHT_SHADOWS_OWNER", "menu", 1);
+  else unsetenv("GTAIV_EXTRA_NIGHT_SHADOWS_OWNER");
+}
+
+inline NSInteger LetterboxSelection(NSUserDefaults* d) {
+  const NSInteger selection = [d integerForKey:kLetterboxKey];
+  return selection >= 0 && selection <= 3 ? selection : 0;
+}
+
+inline void ApplyLetterbox(NSUserDefaults* d) {
+  const auto selection = LetterboxSelection(d);
+  if (selection == 3) setenv("GTAIV_CUTSCENE_LETTERBOX_OWNER", "menu", 1);
+  else unsetenv("GTAIV_CUTSCENE_LETTERBOX_OWNER");
+  if (selection == 1 || selection == 2) setenv("GTAIV_CUTSCENE_LETTERBOX", selection == 2 ? "1" : "0", 1);
+  else unsetenv("GTAIV_CUTSCENE_LETTERBOX");
+}
+
+inline void ApplyFocusPauseOwner(NSUserDefaults* d) {
+  if ([d boolForKey:kRunInBackgroundInGameKey]) setenv("GTAIV_RUN_IN_BACKGROUND_OWNER", "menu", 1);
+  else unsetenv("GTAIV_RUN_IN_BACKGROUND_OWNER");
+}
+
+inline void ApplyAlwaysRunOwner(NSUserDefaults* d) {
+  if ([d boolForKey:kAlwaysRunInGameKey]) setenv("GTAIV_ALWAYS_RUN_OWNER", "menu", 1);
+  else unsetenv("GTAIV_ALWAYS_RUN_OWNER");
+}
+
+inline void ApplyAutoClimbLaddersOwner(NSUserDefaults* d) {
+  if ([d boolForKey:kAutoClimbLaddersInGameKey]) setenv("GTAIV_AUTO_LADDERS_OWNER", "menu", 1);
+  else unsetenv("GTAIV_AUTO_LADDERS_OWNER");
+}
+
+inline void ApplyAltDialogueOwner(NSUserDefaults* d) {
+  if ([d boolForKey:kAltDialogueInGameKey]) setenv("GTAIV_ALT_DIALOGUE_OWNER", "menu", 1);
+  else unsetenv("GTAIV_ALT_DIALOGUE_OWNER");
+}
+
+inline void ApplyCameraShakeOwner(NSUserDefaults* d) {
+  if ([d boolForKey:kCameraShakeInGameKey]) setenv("GTAIV_CAMERA_SHAKE_OWNER", "menu", 1);
+  else unsetenv("GTAIV_CAMERA_SHAKE_OWNER");
+}
+
+inline void ApplyActionCameraOwner(NSUserDefaults* d) {
+  if ([d boolForKey:kActionCameraInGameKey]) setenv("GTAIV_ACTION_CAMERA_OWNER", "menu", 1);
+  else unsetenv("GTAIV_ACTION_CAMERA_OWNER");
+}
+
+inline void ApplyStuntJumpCameraOwner(NSUserDefaults* d) {
+  if ([d boolForKey:kStuntJumpCameraInGameKey]) setenv("GTAIV_STUNT_JUMP_CAMERA_OWNER", "menu", 1);
+  else unsetenv("GTAIV_STUNT_JUMP_CAMERA_OWNER");
+}
+
+inline void ApplyTurnIndicatorsOwner(NSUserDefaults* d) {
+  if ([d boolForKey:kTurnIndicatorsInGameKey]) setenv("GTAIV_TURN_INDICATORS_OWNER", "menu", 1);
+  else unsetenv("GTAIV_TURN_INDICATORS_OWNER");
+}
+
+inline void ApplyBulletTracersOwner(NSUserDefaults* d) {
+  if ([d boolForKey:kBulletTracersInGameKey]) setenv("GTAIV_BULLET_TRACERS_OWNER", "menu", 1);
+  else unsetenv("GTAIV_BULLET_TRACERS_OWNER");
+}
+
+inline void ApplySniperOwners(NSUserDefaults* d) {
+  if ([d boolForKey:kScopedMovementInGameKey]) setenv("GTAIV_SNIPER_MOVEMENT_OWNER", "menu", 1);
+  else unsetenv("GTAIV_SNIPER_MOVEMENT_OWNER");
+  if ([d boolForKey:kExtendedSniperInGameKey]) setenv("GTAIV_EXTENDED_SNIPER_OWNER", "menu", 1);
+  else unsetenv("GTAIV_EXTENDED_SNIPER_OWNER");
+}
+
+inline void ApplyCenteredCameraOwners(NSUserDefaults* d) {
+  if ([d boolForKey:kCenteredCarCameraInGameKey]) setenv("GTAIV_CENTERED_CAR_CAMERA_OWNER", "menu", 1);
+  else unsetenv("GTAIV_CENTERED_CAR_CAMERA_OWNER");
+  if ([d boolForKey:kCenteredFootCameraInGameKey]) setenv("GTAIV_CENTERED_FOOT_CAMERA_OWNER", "menu", 1);
+  else unsetenv("GTAIV_CENTERED_FOOT_CAMERA_OWNER");
+}
+
 // Advanced, the community's fixes (community_fixes.cpp, widescreen.cpp):
 // each a checkbox, on unless the player turns it off. Extras, the port's
 // own additions: a tab (Mac) and a section (iPad, iPhone) of their own,
@@ -167,6 +459,9 @@ const Fix kFixes[] = {
     {@"DrawableLimit", "GTAIV_DRAWABLE_LIMIT", @"No crash in \"In the Crosshairs\" at long draw distance"},
     {@"SaveInVehicle", "GTAIV_SAVE_IN_VEHICLE", @"Saving from the phone works in vehicles"},
     {@"PauseMapAspect", "GTAIV_PAUSE_MAP_ASPECT", @"Pause menu map fits wide screens"},
+    {@"FpsCounter", "GTAIV_FPS_COUNTER", @"Episode-colored FPS counter", false},
+    {@"FpsCounterMemory", "GTAIV_FPS_COUNTER_MEMORY", @"Show memory usage with the FPS counter", false},
+    {@"TransparentMap", "GTAIV_TRANSPARENT_MAP", @"Draw the paused scene behind the map", false},
     {@"CutscenePillars", "GTAIV_CUTSCENE_PILLARS", @"Cutscenes framed 16:9 with side bars on wide screens"},
     {@"WebPages", "GTAIV_WEB_PAGES", @"In-game internet and police computer fit wide screens"},
     {@"MouseRecoil", "GTAIV_MOUSE_RECOIL", @"Weapon recoil with the mouse as with a gamepad"},
@@ -200,6 +495,7 @@ const Fix kFixes[] = {
     {@"FusionFixData", "GTAIV_FF_DATA", @"Use FusionFix's mission and model fixes if installed (update folder)"},
     {@"BundledFusionFix", "GTAIV_FF_BUNDLE", @"Use FusionFix data imported by the Builder", false},
     {@"RunInBackground", "GTAIV_RUN_IN_BACKGROUND", @"Keep running when the window is not in front", false},
+    {@"IgnoreUnfocusedInput", "GTAIV_IGNORE_UNFOCUSED_INPUT", @"Ignore gameplay input when a windowed game loses focus (Mac)", false},
     {@"MenuRightClick", "GTAIV_MENU_RIGHT_CLICK", @"Right click goes back in menus and steps an option down"},
     {@"ActionCamera", "GTAIV_ACTION_CAMERA", @"Cinematic camera when vaulting walls and jacking cars"},
     {@"StuntJumpCamera", "GTAIV_STUNT_JUMP_CAMERA", @"Cinematic camera and slow motion on stunt jumps"},
@@ -278,6 +574,13 @@ const Fix kFixes[] = {
     {@"PadFeedback", "GTAIV_PAD_FEEDBACK", @"DualSense: adaptive triggers when driving and with a gun in hand, light bar flashes red and blue while wanted", false, true},
     {@"SpatialAudio", "GTAIV_SPATIAL_AUDIO", @"Spatial Audio: the game's 5.1 sound around your head, with head tracking on AirPods", true, true},
     {@"PhoneCheats", "GTAIV_PHONE_CHEATS", @"Phone cheats: beta gloves (458-555-0100), beta hair (288-555-0100)", false, true},
+    {@"SeasonalCheats", "GTAIV_SEASONAL_CHEATS", @"Seasonal cheats", false, true},
+    {@"WinterWeather", "GTAIV_WINTER_WEATHER", @"Falling snow during the winter event", true, true},
+    {@"WinterVehicleTextures", "GTAIV_WINTER_VEHICLE_TEXTURES", @"Snow on vehicles during the winter event", true, true},
+    {@"WinterSurfaceEffects", "GTAIV_WINTER_SURFACE_EFFECTS", @"Winter surface effects", true, true},
+    {@"WinterGroundSnow", "GTAIV_WINTER_GROUND_SNOW", @"Snow on world surfaces during the winter event", true, true},
+    {@"WinterLightVolumes", "GTAIV_WINTER_LIGHT_VOLUMES", @"Light shafts from streetlamps during winter", true, true},
+    {@"WinterPedestrianReactions", "GTAIV_WINTER_PEDESTRIAN_REACTIONS", @"Quieter pedestrian reactions to driving during winter", true, true},
     {@"PlayerFullDamage", "GTAIV_PLAYER_FULL_DAMAGE", @"Full damage: the player takes bullet damage ×3, explosion, fire and thrown object damage ×1.5", false, true},
     {@"Achievements", "GTAIV_ACHIEVEMENTS", @"Achievements (local)", false, true},
 };
@@ -296,7 +599,8 @@ inline bool AdvancedFixShown(const Fix& f) {
 // Mac's own, keeping running behind other windows (iOS suspends an app
 // that is not in front).
 inline bool IpadFixShown(const Fix& f) {
-  return AdvancedFixShown(f) && ![f.key isEqualToString:@"RunInBackground"] &&
+  return AdvancedFixShown(f) && ![f.key isEqualToString:kRunInBackgroundKey] &&
+         ![f.key isEqualToString:@"IgnoreUnfocusedInput"] &&
          ![f.key isEqualToString:@"BundledFusionFix"];
 }
 inline NSInteger ShownFixCount() {
@@ -455,7 +759,8 @@ void ApplyOptions(NSUserDefaults* d) {
   }
   // At most this many frames a second (the runtime's limiter); off, the
   // variable is left as it is.
-  if (const int limit = kMacFrameLimits[std::clamp<NSInteger>([d integerForKey:kFrameLimitKey], 0, 3)])
+  if (const int limit = kMacFrameLimits[std::clamp<NSInteger>([d integerForKey:kFrameLimitKey], 0,
+                                                            kFrameLimitInGame - 1)])
     setenv("GTAIV_FPS_LIMIT", std::to_string(limit).c_str(), 1);
   // The Metal renderer (its anti-aliasing, upscalers and fixes): without
   // GTAIV_GFX the runtime takes its generic SDL GPU path, much slower.
@@ -491,7 +796,7 @@ void ApplyOptions(NSUserDefaults* d) {
   if ([d integerForKey:kShadowsKey] == 1) boost += "8192x2048:2,2048x2048:2,1024x1024:2,";
   if ([d integerForKey:kReflectionsKey] == 1) boost += "512x512:2,256x256:2,";
   setenv("GTAIV_FAST_LOADING", [d boolForKey:kFastLoadingKey] ? "1" : "0", 1);
-  const NSInteger fov = std::clamp<NSInteger>([d integerForKey:kFovKey], 0, 4);
+  const NSInteger fov = LauncherFovIndex(d);
   if (fov) setenv("GTAIV_FOV", std::to_string(fov * 5).c_str(), 1);
   else unsetenv("GTAIV_FOV");
   if (boost.empty()) unsetenv("RECOMP_RT_BOOST");

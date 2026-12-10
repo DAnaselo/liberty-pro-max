@@ -50,6 +50,8 @@ namespace recomp::gen {
 
 using namespace hook;
 
+bool GtaivTurnIndicators();  // display_menu.cpp
+
 namespace {
 
 constexpr gaddr kClock = 0x010FCB6C;        // the game's clock, ms
@@ -112,11 +114,6 @@ void SetHazard(uint32_t veh, bool on) {
 // 008FC025): on for 512 ms, off for 512.
 bool BlinkOn(uint32_t veh, uint32_t clock) {
   return ((Rd16(veh + kBlinkOffset) + clock) >> 9) & 1;
-}
-
-bool TurnIndicatorsOn() {
-  static const bool on = OptionOn("GTAIV_TURN_INDICATORS", false);
-  return on;
 }
 
 bool ManualIndicators() {
@@ -226,11 +223,13 @@ struct Indicators {
 struct Crash {
   uint32_t car;
   bool wait_exit;
+  bool owns_hazard;
 };
 
 std::mutex g_mu;
 Indicators g_ind;
 std::vector<Crash> g_crashes;
+std::vector<uint32_t> g_manual_hazards;
 uint32_t g_frame = kNone, g_clock = 0;
 bool g_clock_set = false;
 
@@ -768,7 +767,10 @@ void Manual(Ctx& c, uint32_t veh, float dt) {
     s.both = false;
     if (s.left_ms <= kTapMs && s.right_ms <= kTapMs) {
       DropCrash(s.car);
-      SetHazard(veh, !(Rd8(veh + kLightFlags) & 2));
+      const bool on = !(Rd8(veh + kLightFlags) & 2);
+      std::erase(g_manual_hazards, s.car);
+      if (on && s.car != kNone) g_manual_hazards.push_back(s.car);
+      SetHazard(veh, on);
       s.side = 0;
       s.stopping = false;
     }
@@ -778,6 +780,7 @@ void Manual(Ctx& c, uint32_t veh, float dt) {
   if (!tap) return;
   if (Rd8(veh + kLightFlags) & 2) {  // a side ends the hazard lights
     DropCrash(s.car);
+    std::erase(g_manual_hazards, s.car);
     SetHazard(veh, false);
   }
   s.side = s.side == tap ? 0 : tap;
@@ -814,6 +817,11 @@ void Update(Ctx& c) {
     }
     i++;
   }
+
+  std::erase_if(g_manual_hazards, [](uint32_t h) {
+    const uint32_t v = VehicleAt(h);
+    return !v || !(Rd8(v + kLightFlags) & 2);
+  });
 
   Indicators& s = g_ind;
   if (!veh) {
@@ -947,6 +955,28 @@ void PollEnteredVehicle(Ctx& c) {
 
 void GtaivAchievementVehicleFrame(Ctx& c) { PollEnteredVehicle(c); }
 
+bool GtaivIsPlayerVehicleOrOccupant(uint32_t entity) {
+  const uint32_t vehicle = PlayerVehicle(PlayerPed());
+  if (!vehicle || !entity) return false;
+  if (entity == vehicle) return true;
+  for (uint32_t i = 0; i < 9; ++i)  // driver, then eight passenger slots
+    if (Rd32(vehicle + kDriver + 4 * i) == entity) return true;
+  return false;
+}
+
+void GtaivClearTurnIndicators() {
+  std::lock_guard<std::mutex> lock(g_mu);
+  for (const uint32_t h : g_manual_hazards)
+    if (const uint32_t v = VehicleAt(h)) SetHazard(v, false);
+  for (const Crash& crash : g_crashes)
+    if (const uint32_t v = VehicleAt(crash.car); v && crash.owns_hazard) SetHazard(v, false);
+  g_manual_hazards.clear();
+  g_crashes.clear();
+  g_ind = Indicators{};
+  g_frame = kNone;
+  g_clock_set = false;
+}
+
 // The vehicle light pass (008FB0B0, ebx the vehicle; run for each vehicle
 // from its PreRender) has just set which side's indicators are lit
 // ([esp+22] left, [esp+21] right: from the AI's turn flags) and reads the
@@ -954,18 +984,19 @@ void GtaivAchievementVehicleFrame(Ctx& c) { PollEnteredVehicle(c); }
 // side is lit with the game's blink phase (al), and only with the engine
 // on, as the game lights the AI's turn flags.
 void hook_008FC09A(Ctx& c) {
-  c.ecx = (c.ecx & ~0xFFu) | Rd8(c.ebx + kLightFlags);
-  if (!TurnIndicatorsOn()) return;
   int side = 0;
-  {
-    std::lock_guard<std::mutex> l(g_mu);
-    const uint32_t frame = Rd32(kFrame);
-    if (frame != g_frame) {
-      g_frame = frame;
-      Update(c);
+  if (GtaivTurnIndicators()) {
+    std::lock_guard<std::mutex> lock(g_mu);
+    if (GtaivTurnIndicators()) {
+      const uint32_t frame = Rd32(kFrame);
+      if (frame != g_frame) {
+        g_frame = frame;
+        Update(c);
+      }
+      if (g_ind.ptr == c.ebx) side = g_ind.side;
     }
-    if (g_ind.ptr == c.ebx) side = g_ind.side;
   }
+  c.ecx = (c.ecx & ~0xFFu) | Rd8(c.ebx + kLightFlags);
   if (side && (c.eax & 1) && (Rd8(c.ebx + kEngineFlags) & 8)) Wr8(c.esp + (side == 1 ? 0x22 : 0x21), 1);
 }
 
@@ -976,24 +1007,27 @@ void hook_008FC09A(Ctx& c) {
 // 004C5030: [ped+218] clear and [ped+219] set).
 void hook_00AA0F75(Ctx& c) {
   Wr32(c.eax, 6);
-  if (!TurnIndicatorsOn() || !c.edi) return;
+  if (!GtaivTurnIndicators() || !c.edi) return;
   if (Rd8(c.esi + 0x218) || !Rd8(c.esi + 0x219)) return;
-  std::lock_guard<std::mutex> l(g_mu);
+  std::lock_guard<std::mutex> lock(g_mu);
+  if (!GtaivTurnIndicators()) return;
   const uint32_t h = Handle(c.edi);
   if (h == kNone) return;
   const uint32_t me = PlayerPed();
   const bool player = c.esi == me || (me && PlayerVehicle(me) == c.edi);  // the player was in it
+  const bool was_on = (Rd8(c.edi + kLightFlags) & 2) != 0;
   SetHazard(c.edi, true);
   for (Crash& k : g_crashes)
     if (k.car == h) {
       k.wait_exit = k.wait_exit || player;
+      k.owns_hazard = k.owns_hazard || !was_on;
       return;
     }
   if (g_crashes.size() >= 8) {  // the oldest goes off
     if (const uint32_t v = VehicleAt(g_crashes.front().car)) SetHazard(v, false);
     g_crashes.erase(g_crashes.begin());
   }
-  g_crashes.push_back({h, player});
+  g_crashes.push_back({h, player, !was_on});
 }
 
 // The places a vehicle without a driver has its front wheels set

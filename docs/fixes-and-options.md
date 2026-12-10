@@ -9,6 +9,86 @@ with the MetalFX resolution and sharpening, the console gamma (off, the
 Xbox 360's or the PS3's contrast), the performance overlay,
 skipping the logo screens, continuing the last save, the game's language,
 mods (**Open Mods Folder**) and the saves' folder (**Open Saves Folder**).
+The Mac launcher can give the title and pause **Game** menus control of
+**Windowed**. Menu changes and Alt+Enter use the game's display reset and
+save that choice for the next launch. In Windowed mode the window fits
+inside the desktop. The game's render resolution is kept. Explicit game
+arguments can choose the starting mode for a launch.
+**Borderless window** in Mac General is Off by default. On removes the
+window frame from the game window. **Use in-game setting (Game)** gives
+title and pause menus a **Borderless** choice. It is saved independently
+of **Windowed** and takes effect again when returning from fullscreen.
+A window that would extend off its display is fitted to the display.
+**Extra Night Shadows** in Mac Advanced defaults to **Stock**. **Off**
+turns off outdoor night shadows and keeps indoor lamp shadows. **Lamps**
+keeps the game's lamp shadows and frees the slots normally used by traffic
+headlights. **Lamps + Headlights** also lets the player's headlights cast
+shadows. The game's **Night Shadows** quality setting still applies.
+**Use in-game setting (Game)** puts **Night Shadows+** in the title and
+pause menus. With the experimental extended vehicle shaders installed and
+enabled, the menu also offers **Lamps+Beams+Car**. It adds vehicle shadows
+from local lights while keeping the player's own car and its occupants out
+of local shadow maps while its headlights cast shadows. Ray tracing uses
+its own light and shadow settings.
+**Seasonal Events** in Mac Advanced is Off by default. On uses the local date
+to load FusionFix's Halloween lighting from October 30 through November 1 or
+winter lighting from December 30 through January 2. The matching base and
+extended timecycle files must be present in the FusionFix update folder.
+**Use in-game setting (Game)** gives the title and pause menus control of the
+switch. Changes take effect in the loaded world. The installed FusionFix
+text files supply the event notices.
+**Falling snow during the winter event** in Extras replaces rain and storm
+particles with snow, suppresses rain surface audio, and keeps surfaces dry
+during the event. Turn it off to keep the winter lighting with the game's
+usual precipitation.
+**Snow on vehicles during the winter event** in Extras uses the snow
+variants for windows, glass dirt, tyre sidewalls, and car and truck mud.
+It requires the textures in FusionFix's `update/pc/textures/fx_rain.wtd`.
+A missing variant falls back to the original texture.
+**Winter surface effects** in Extras gives selected roads and other
+surfaces grass and dirt effect groups during winter. It also suppresses
+six sand, mud, and tyre particle effects. The original material effects
+return at the end of the event.
+**Snow on world surfaces during the winter event** in Extras adds FusionFix's
+snow to scene materials before lighting. The Builder extracts the snow texture
+from the selected FusionFix archive. With a manual install, place the tagged
+FusionFix `source/resources/snow/snow.dds` at
+`update/pc/textures/fusionfix-ground-snow.dds`. A missing texture skips the
+ground effect.
+**Light shafts from streetlamps during winter** in Extras adds shafts to
+eligible spotlights in windy, cloudy, rainy, drizzly, foggy, and stormy
+weather. Their strength blends with weather changes and fades with distance.
+**Quieter pedestrian reactions to driving during winter** in Extras suppresses
+pedestrian reactions to driving on the pavement and erratic driving during
+the winter event. Both reactions return when the event ends.
+**Seasonal cheats** in Extras enables `SCARYFACE` or `266-555-0100` for
+Halloween and `LETITSNOW` or `766-555-0100` for winter. Enter the same
+code again to turn that event off. A manual choice suspends calendar
+switching until the game restarts without changing the saved Game setting.
+To start with a manual event, set `HalloweenCheat = 1` or
+`SnowCheat = 1` under `[CHEATS]` in `plugins/GTAIV.EFLC.FusionFix.ini`.
+**Skip Intro** can use the launcher's On or Off choice, or the title and
+pause **Game** menus. A choice made in the game takes effect on the next launch.
+**Skip Menu** uses the same ownership choices for continuing from the last save.
+Hold Shift through startup to keep the menu for that launch. With episodes enabled
+and no save, the episode chooser still opens.
+The Mac Advanced tab can delegate **Focus Loss** to the in-game **Game** menu.
+On pauses the simulation when the game window is minimized.
+**Cutscene Letterbox** in Mac Advanced defaults to **Stock**. **On** frames
+cutscenes at 16:9 on narrower displays, and **Off** removes their top and
+bottom borders. **Use in-game setting** gives the title and pause **Game**
+menus control of **Letterbox**, with a separate saved choice.
+**Pillarbox** in Mac Advanced keeps the existing cutscene switch. **Use
+in-game setting** gives the title and pause **Game** menus control of the
+side borders in both cutscenes and loading screens. Loading art stays centred.
+**Transparent Map Menu** is Off by default. Mac Advanced can delegate it to
+**Transparent Map** in the title and pause **Game** menus. On shows the blurred
+paused scene behind the map.
+**FPS Counter** is Off by default. Mac Advanced can give the title and pause
+**Game** menus control of the episode-colored counter. With in-game control,
+the counter previews on its settings row and on **Display**. **Show memory usage
+with the FPS counter** adds the streaming and virtual heap sizes and the
+game process footprint when the counter is visible.
 **Extras**: this port's own additions, the episodes, turn indicators, pad
 icons, the DualSense's triggers and light bar, phone cheats and full damage,
 each off until you turn it on, and the episodes' radio songs kept to their
@@ -96,11 +176,24 @@ keep your setting, and it applies again with the option off. The iPad and
 iPhone already put the game's stereo around you on their own (Spatial
 Audio in Control Center) and have no switch for it.
 
+**Alternative Dialogues** plays alternate car banter in supported missions. On
+the Mac, choose **Use in-game setting (Audio)** in Advanced to control it
+from the title or pause Audio menu. The choice applies when a mission starts.
+
+**Cutscene Audio Sync** in the Mac Advanced tab offers the three FusionFix
+modes. **Off** favors the game timer, **Alternative** follows audio between
+playing sections, and **On** follows audio during playback. Choose **Use
+in-game setting (Audio)** to control the three modes from the title or pause
+Audio menu. While a cutscene plays, Up Arrow or D-pad Up cycles the in-game
+setting. After the window regains focus, Off and Alternative briefly follow
+the audio clock. **Default** keeps the previous launcher preference. **Smooth**
+selects the port's smoother clock for GTA IV and TLAD.
+
 <details>
 <summary>All fixes and options</summary>
 
 <!-- fixes:begin -->
-109 switches in the launcher (Advanced and Extras tabs; the iPad and iPhone have them on their settings screen, and Apple TV has Fixes and Extras tabs). Each one is also an environment variable, `GTAIV_` and the name in capitals in `src/launcher_options.h`. The shader choices there, motion blur among them, are not listed: no launcher shows them, as the extended shaders they belong to are not finished. The launcher sets them to their defaults too; another value takes effect only in a game started without it (see If something goes wrong).
+120 switches in the launcher (Advanced and Extras tabs; the iPad and iPhone have them on their settings screen, and Apple TV has Fixes and Extras tabs). Each one is also an environment variable, `GTAIV_` and the name in capitals in `src/launcher_options.h`. The shader choices there, motion blur among them, are not listed: no launcher shows them, as the extended shaders they belong to are not finished. The launcher sets them to their defaults too; another value takes effect only in a game started without it (see If something goes wrong).
 
 #### High frame rates
 
@@ -148,7 +241,10 @@ The game was made for 30 fps; these keep it right at any frame rate.
 
 | Option | Default |
 |---|---|
+| Episode-colored FPS counter | off |
+| Show memory usage with the FPS counter | off |
 | Pause menu map fits wide screens | on |
+| Draw the paused scene behind the map | off |
 | Cutscenes framed 16:9 with side bars on wide screens | on |
 | In-game internet and police computer fit wide screens | on |
 | Mouse cursor scaled to the screen | on |
@@ -243,6 +339,7 @@ Its mission and model fixes need its update folder in the game folder. Its shade
 |---|---|
 | Saves synced with your iPad, iPhone and Apple TV at start and quit (Apple TV: needs Xcode) | on |
 | Keep running when the window is not in front | off |
+| Ignore gameplay input when a windowed game loses focus (Mac) | off |
 
 #### Extras
 
@@ -259,6 +356,13 @@ This port's own additions, on the launcher's Extras tab (a section of their own 
 | DualSense: adaptive triggers when driving and with a gun in hand, light bar flashes red and blue while wanted | off |
 | Spatial Audio: the game's 5.1 sound around your head, with head tracking on AirPods | on |
 | Phone cheats: beta gloves (458-555-0100), beta hair (288-555-0100) | off |
+| Seasonal cheats | off |
+| Falling snow during the winter event | on |
+| Snow on vehicles during the winter event | on |
+| Winter surface effects | on |
+| Snow on world surfaces during the winter event | on |
+| Light shafts from streetlamps during winter | on |
+| Quieter pedestrian reactions to driving during winter | on |
 | Full damage: the player takes bullet damage ×3, explosion, fire and thrown object damage ×1.5 | off |
 | Achievements (local) | off |
 

@@ -10,8 +10,7 @@
 //   GTAIV_EXTENDED_SNIPER (off, as FusionFix): weapons with a scope (the
 //     FIRST_PERSON flag of weaponinfo.xml) aim over the shoulder like the
 //     others; Jump while aiming one puts the scope up, Jump again takes it
-//     down (FusionFix's lighter recoil out of the scope is not part of it,
-//     see wf2_camera2's notes);
+//     down. Scoped weapons use less recoil in shoulder aim;
 //   GTAIV_DRIVEBY_FOV_FIX (on, as ZolikaPatch): the game camera's field of
 //     view is not widened with height (camera above 50 m) while the player
 //     does a drive-by, so the shots land in the middle of the crosshair.
@@ -103,15 +102,12 @@ void hook_00A777CC(Ctx& c) {
 // +4 xor +7 down the frame before); mPrefs[PREF_SPRINT] ([010FC0B8] +
 // 9D * 4, the index from the game's PREF_ name table) at 0 makes the
 // keyboard's key a toggle (pad +328E), else it is held.
+bool GtaivAlwaysRun();  // display_menu.cpp
 namespace {
 
 constexpr uint32_t kPrefSprint = 0x010FC32C;
 constexpr uint32_t kTapMs = 200;
 
-bool AlwaysRun() {
-  static const bool on = OptionOn("GTAIV_ALWAYS_RUN", false);
-  return on;
-}
 bool SprintHeld() { return Rd32(kPrefSprint) != 0; }
 
 struct Run {
@@ -126,7 +122,7 @@ struct Run {
 // Sprint as taps (the default model): a press adds to the sprint energy
 // only on the frame it starts (cmp al, 7F on the frame before; ja). With
 // the option each frame it is held does, so holding the key sprints.
-void hook_009989A7(Ctx& c) { CmpFlags<1>(c, AlwaysRun() ? 0 : uint8_t(c.eax), 0x7F); }
+void hook_009989A7(Ctx& c) { CmpFlags<1>(c, GtaivAlwaysRun() ? 0 : uint8_t(c.eax), 0x7F); }
 
 // Energy over its threshold (comiss xmm0, 1.0; above: sprint). With the
 // option and the held setting, a press shorter than the tap time does
@@ -134,7 +130,7 @@ void hook_009989A7(Ctx& c) { CmpFlags<1>(c, AlwaysRun() ? 0 : uint8_t(c.eax), 0x
 // the function runs for more than one task).
 void hook_00998BB5(Ctx& c) {
   float ratio = Lane0(c.xmm[0]);
-  if (AlwaysRun() && SprintHeld()) {
+  if (GtaivAlwaysRun() && SprintHeld()) {
     const uint32_t io = c.ebp + 0x26A8;  // ebp: the ped's pad
     const uint8_t base = Rd8(io + 4);
     const bool down = uint8_t(Rd8(io + 6) ^ base) > 0x7F;
@@ -162,7 +158,7 @@ void hook_00998BB5(Ctx& c) {
 // at 1). With the option and the held setting, up, the result is 1: run.
 void hook_00998C73(Ctx& c) {
   const uint8_t v = uint8_t(c.ecx);
-  if (v <= 0x7F && AlwaysRun() && SprintHeld() && g_run.running) WrF32(c.esp + 0x1C, 1.0f);
+  if (v <= 0x7F && GtaivAlwaysRun() && SprintHeld() && g_run.running) WrF32(c.esp + 0x1C, 1.0f);
   CmpFlags<1>(c, v, 0x7F);
 }
 
@@ -170,7 +166,7 @@ void hook_00998C73(Ctx& c) {
 // read): cmp byte [00F4AE72], 0 in the sprint and in two network-game
 // paths; 0 with the option.
 namespace {
-uint8_t NoSprintIndoors() { return AlwaysRun() ? 0 : Rd8(0x00F4AE72); }
+uint8_t NoSprintIndoors() { return GtaivAlwaysRun() ? 0 : Rd8(0x00F4AE72); }
 }  // namespace
 void hook_00998938(Ctx& c) { CmpFlags<1>(c, NoSprintIndoors(), 0); }
 void hook_00A5C14B(Ctx& c) { CmpFlags<1>(c, NoSprintIndoors(), 0); }
@@ -184,14 +180,10 @@ void hook_00C0E758(Ctx& c) { CmpFlags<1>(c, NoSprintIndoors(), 0); }
 // The game reads that bit to pick the scope camera (00A77180, 00A77286)
 // and its reticle (004A8DCA); with the option it is taken away there
 // unless the player asked for the scope.
+bool GtaivExtendedSniper();  // display_menu.cpp
 namespace {
 
 constexpr uint32_t kTaskAimGun = 0x411; // CTaskSimpleAimGun (1041)
-
-bool ExtendedSniper() {
-  static const bool on = OptionOn("GTAIV_EXTENDED_SNIPER", false);
-  return on;
-}
 
 struct Sniper {
   bool want_scope = false;
@@ -241,7 +233,7 @@ bool JumpJustPressed(Ctx& c) {
 }
 
 uint32_t SniperFlags(uint32_t flags) {
-  if (ExtendedSniper() && (flags & 8) && (!g_sniper.want_scope || g_sniper.cancel_started)) {
+  if (GtaivExtendedSniper() && (flags & 8) && (!g_sniper.want_scope || g_sniper.cancel_started)) {
     flags &= ~8u;
     if (!g_sniper.want_scope) g_sniper.cancel_started = false;
   }
@@ -253,7 +245,7 @@ uint32_t SniperFlags(uint32_t flags) {
 // takes it down; taken down, aiming stops till the scope camera is gone.
 void WantsToAim(Ctx& c) {
   bool block = false;
-  if (ExtendedSniper()) {
+  if (GtaivExtendedSniper()) {
     const bool in_scope = InScope(c);
     if (JumpJustPressed(c)) {
       const uint32_t ped = PlayerPed();
@@ -271,6 +263,8 @@ void WantsToAim(Ctx& c) {
       block = true;
     else if (!in_scope)
       g_sniper.cancel = false;
+  } else {
+    g_sniper = {};
   }
   if (block)
     c.eax = 0;
@@ -279,6 +273,18 @@ void WantsToAim(Ctx& c) {
 }
 
 }  // namespace
+
+// CWeapon::DoAccuracy's shoulder-aim recoil: the scale in xmm1's low
+// lane becomes 0.1 for the local player's scoped weapon. The displaced
+// x87 multiply supplies the random direction and still runs.
+void hook_009D1FC2(Ctx& c) {
+  if (GtaivExtendedSniper()) {
+    const uint32_t ped = PlayerPed();
+    if (ped && (Rd32(CurrentWeaponInfo(ped) + 0x20) & 8))
+      SetLane0(c.xmm[1], 0.1f);
+  }
+  x87::ArithF32(c.fpu, x87::Op::Mul, Rd32(0x00EDF5F0));
+}
 
 // The camera factory (009DF770, thiscall: type, ...): mov eax, [esp+0C],
 // the type, nothing else (the scope is asked of the camera manager,

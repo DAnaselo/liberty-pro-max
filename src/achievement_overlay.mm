@@ -7,7 +7,12 @@
 #import <CoreGraphics/CoreGraphics.h>
 #import <CoreText/CoreText.h>
 
+#include <mach/mach.h>
+#include <sys/sysctl.h>
+
 #include <algorithm>
+#include <array>
+#include <cstdio>
 #include <chrono>
 #include <cmath>
 #include <cstdint>
@@ -17,6 +22,7 @@
 
 #include "achievement_overlay.h"
 #include "achievements.h"
+#include "fps_counter.h"
 
 #include "runtime/achievements.h"
 
@@ -413,6 +419,131 @@ bool Publish(const ToastFrame& frame, int view_w, int view_h, GtaivToastBitmap* 
   return true;
 }
 
+// The FPS text follows the episode palette used for the FusionFix counter.
+std::array<CGFloat, 3> EpisodeColor(uint32_t episode) {
+  if (episode == 1) return {0x6F / 255.0, 0x0D / 255.0, 0x0F / 255.0};
+  if (episode == 2) return {0xD7 / 255.0, 0x11 / 255.0, 0x6E / 255.0};
+  return {0xF0 / 255.0, 0xA0 / 255.0, 0};
+}
+
+void DrawCounterLine(CGContextRef ctx, const std::string& text, int size, CGFloat y,
+                     const std::array<CGFloat, 3>& color) {
+  constexpr int kPad = 3;
+  for (const auto& offset : {CGPoint{-1, 0}, CGPoint{1, 0}, CGPoint{0, -1}, CGPoint{0, 1}})
+    DrawText(ctx, text, false, size, kPad + offset.x, y + offset.y, 0, 0, 0, 1);
+  DrawText(ctx, text, false, size, kPad, y, color[0], color[1], color[2], 1);
+}
+
+std::string ProcessMemoryLine() {
+  task_vm_info_data_t vm{};
+  mach_msg_type_number_t count = TASK_VM_INFO_COUNT;
+  if (task_info(mach_task_self(), TASK_VM_INFO, reinterpret_cast<task_info_t>(&vm), &count) != KERN_SUCCESS)
+    return {};
+  static const uint64_t total = [] {
+    uint64_t bytes = 0;
+    size_t size = sizeof bytes;
+    return sysctlbyname("hw.memsize", &bytes, &size, nullptr, 0) == 0 ? bytes >> 20 : uint64_t(0);
+  }();
+  std::string text = "Process memory: " + std::to_string(vm.phys_footprint >> 20);
+  if (total) text += " / " + std::to_string(total);
+  return text + " MB";
+}
+
+bool FpsBitmap(int view_w, int view_h, float scale, recomp::PresentOverlayBitmap* out) {
+  const auto frame = recomp::gen::GetFpsCounterFrame();
+  if (!frame.fps || view_w < 8 || view_h < 8) return false;
+  const int inset = std::max(3, int(std::round(10 * scale)));
+  const int font = std::max(12, view_h / 20);
+  const int details = std::max(10, font * 3 / 5);
+  const int w = std::min(view_w - 2 * inset, frame.memory ? 23 * details : 6 * font);
+  const int h = font + 6 + (frame.memory ? 3 * (details + 3) : 0);
+  if (w <= 0) return false;
+  struct FpsCache {
+    std::vector<uint8_t> pixels;
+    uint64_t sample = 0, serial = 0;
+    int width = 0, height = 0;
+  };
+  static FpsCache cache;
+  if (cache.sample != frame.sample || cache.width != w || cache.height != h) {
+    cache.pixels.assign(size_t(w) * h * 4, 0);
+    CGColorSpaceRef space = CGColorSpaceCreateDeviceRGB();
+    CGContextRef ctx = CGBitmapContextCreate(cache.pixels.data(), w, h, 8, size_t(w) * 4, space,
+                                             kCGImageAlphaPremultipliedLast | kCGBitmapByteOrder32Big);
+    CGColorSpaceRelease(space);
+    if (!ctx) return false;
+    const auto color = EpisodeColor(frame.episode);
+    char fps[16];
+    std::snprintf(fps, sizeof fps, "%02u", frame.fps);
+    DrawCounterLine(ctx, fps, font, h - font - 1, color);
+    if (frame.memory) {
+      const auto& m = frame.streaming;
+      auto line = [](const char* label, uint32_t used, uint32_t limit) {
+        return std::string(label) + std::to_string(used) + " / " + std::to_string(limit) + " MB";
+      };
+      int y = h - font - 1 - details - 3;
+      DrawCounterLine(ctx, line("Streaming memory: ", m.streaming_used, m.streaming_limit), details, y, color);
+      y -= details + 3;
+      DrawCounterLine(ctx, line("Virtual heap: ", m.virtual_used, m.virtual_limit), details, y, color);
+      DrawCounterLine(ctx, ProcessMemoryLine(), details, y - details - 3, color);
+    }
+    CGContextRelease(ctx);
+    cache.sample = frame.sample;
+    cache.width = w;
+    cache.height = h;
+    ++cache.serial;
+  }
+  constexpr uint64_t kFpsBitmap = 1ull << 62;
+  *out = {cache.pixels.data(), w, h, inset, inset, kFpsBitmap | cache.serial};
+  return true;
+}
+
+// The renderer accepts one bitmap. An achievement can appear with the
+// counter, so combine their premultiplied pixels when both are visible.
+bool Combine(const recomp::PresentOverlayBitmap& fps, const GtaivToastBitmap& toast,
+             int view_w, int view_h, recomp::PresentOverlayBitmap* out) {
+  const int left = std::max(0, std::min(fps.x, toast.x));
+  const int top = std::max(0, std::min(fps.y, toast.y));
+  const int right = std::min(view_w, std::max(fps.x + fps.width, toast.x + toast.width));
+  const int bottom = std::min(view_h, std::max(fps.y + fps.height, toast.y + toast.height));
+  const int w = right - left, h = bottom - top;
+  if (w <= 0 || h <= 0) return false;
+  struct CompositeCache {
+    std::vector<uint8_t> pixels;
+    std::array<uint64_t, 2> inputs{};
+    std::array<int, 8> layout{};
+    uint64_t serial = 0;
+  };
+  static CompositeCache cache;
+  const std::array inputs{fps.serial, toast.serial};
+  const std::array layout{left, top, w, h, fps.x, fps.y, toast.x, toast.y};
+  if (cache.inputs != inputs || cache.layout != layout) {
+    cache.pixels.assign(size_t(w) * h * 4, 0);
+    auto place = [&](const auto& bm, bool blend) {
+      const int x0 = std::max(left, bm.x), x1 = std::min(right, bm.x + bm.width);
+      for (int y = std::max(top, bm.y); y < std::min(bottom, bm.y + bm.height) && x0 < x1; ++y) {
+        const auto* from = bm.rgba + (size_t(y - bm.y) * bm.width + x0 - bm.x) * 4;
+        auto* to = cache.pixels.data() + (size_t(y - top) * w + x0 - left) * 4;
+        if (!blend) {
+          std::memcpy(to, from, size_t(x1 - x0) * 4);
+          continue;
+        }
+        for (int x = x0; x < x1; ++x, from += 4, to += 4) {
+          const unsigned remaining = 255 - from[3];
+          for (int c = 0; c < 4; ++c) to[c] = from[c] + (to[c] * remaining + 127) / 255;
+        }
+      }
+    };
+    place(fps, false);
+    place(toast, true);
+    cache.inputs = inputs;
+    cache.layout = layout;
+    ++cache.serial;
+  }
+  constexpr uint64_t kCombinedBitmap = 1ull << 63;
+  *out = {cache.pixels.data(), w, h, left, top, kCombinedBitmap | cache.serial};
+  return true;
+}
+
 }  // namespace
 
 extern "C" bool gtaiv_achievement_overlay(int view_px_w, int view_px_h, float scale, bool scene, GtaivToastBitmap* out) {
@@ -430,15 +561,15 @@ extern "C" bool gtaiv_achievement_overlay(int view_px_w, int view_px_h, float sc
 void GtaivInstallAchievementOverlay() {
   recomp::SetPresentOverlay([](int view_px_w, int view_px_h, float scale, bool scene,
                                recomp::PresentOverlayBitmap* out) -> bool {
-    GtaivToastBitmap bm{};
-    if (!gtaiv_achievement_overlay(view_px_w, view_px_h, scale, scene, &bm) || !out) return false;
-    out->rgba = bm.rgba;
-    out->width = bm.width;
-    out->height = bm.height;
-    out->x = bm.x;
-    out->y = bm.y;
-    out->serial = bm.serial;
-    return true;
+    if (!out) return false;
+    GtaivToastBitmap toast{};
+    const bool have_toast = gtaiv_achievement_overlay(view_px_w, view_px_h, scale, scene, &toast);
+    recomp::PresentOverlayBitmap fps{};
+    const bool have_fps = FpsBitmap(view_px_w, view_px_h, scale, &fps);
+    if (have_toast && have_fps) return Combine(fps, toast, view_px_w, view_px_h, out);
+    if (have_fps) *out = fps;
+    else if (have_toast) *out = {toast.rgba, toast.width, toast.height, toast.x, toast.y, toast.serial};
+    return have_toast || have_fps;
   });
 }
 

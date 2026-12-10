@@ -15,6 +15,7 @@
 #include <set>
 #include <utility>
 
+#include "fps_counter.h"
 #include "native.h"
 #include "rt_anticull.h"
 #include "runtime/gfx/device.h"
@@ -787,7 +788,16 @@ NATIVE(00C59A50)
 NATIVE(004035E0)
 NATIVE(00404180)
 NATIVE(00407BE0)
-NATIVE(00407CD0)
+// The native translation keeps the swap-chain Present result in eax.
+// FUN_00407CD0's only exit before Present is the null device at 0x00407D59.
+void f_00407CD0_lifted(Ctx& c);
+void f_00407CD0(Ctx& c) {
+  static const bool on = native::On() && native::Enabled(0x00407CD0);
+  if (!native::Use(c, on, Native_00407CD0_x87)) return f_00407CD0_lifted(c);
+  const bool has_device = Rd32(0x01745630) != 0;
+  Native_00407CD0(c);
+  if (has_device && c.eax == 0) GtaivSampleFpsCounter();
+}
 NATIVE(00408160)
 NATIVE(004084C0)
 NATIVE(00409040)
@@ -1056,7 +1066,18 @@ NATIVE(00A29830)
 NATIVE(00A29930)
 NATIVE(00A29A80)
 NATIVE(00A2A5A0)
-NATIVE(00A2A7F0)
+
+void GtaivWinterLightVolume(gaddr light);  // winter_light_volumes.cpp
+void f_00A2A7F0_lifted(Ctx& c);
+void f_00A2A7F0(Ctx& c) {
+  static const bool on = native::On() && native::Enabled(0x00A2A7F0);
+  if (native::Use(c, on, Native_00A2A7F0_x87))
+    Native_00A2A7F0(c);
+  else
+    f_00A2A7F0_lifted(c);
+  GtaivWinterLightVolume(c.eax);
+}
+
 NATIVE(00A2AB00)
 NATIVE(00A2C1C0)
 NATIVE(00A2CE10)

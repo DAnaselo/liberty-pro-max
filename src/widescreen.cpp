@@ -19,15 +19,20 @@
 #include <cstring>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <optional>
 
+#include "hook_util.h"
 #include "option.h"
+#include "runtime/hle/d3d9_impl.h"
 #include "runtime/lifted.h"
 #include "runtime/runtime.h"
 
 namespace recomp::gen {
 
 void f_007F2630_lifted(Ctx& c);
+void f_007F2890_lifted(Ctx& c);
 void f_0089DF30_lifted(Ctx& c);
 void f_00B4D880_lifted(Ctx& c);
 void f_004BEDF0_lifted(Ctx& c);
@@ -90,6 +95,20 @@ bool PauseMapAspect() {
 // const Color32*).
 constexpr uint32_t kSpriteDraw = 0x0085D780, kSpriteDrawRect = 0x0085DCB0;
 
+float CutsceneBorderProgress(bool loading = false) {
+  constexpr gaddr kGameClock = 0x010FCB6C;
+  static thread_local uint32_t first_frame, previous_frame;
+  static thread_local bool started = false;
+  const uint32_t now = Rd32(kGameClock);
+  if (loading) first_frame = now - 100;  // loading bars appear at full width
+  else if (!started || now - previous_frame > 500) first_frame = now;
+  previous_frame = now;
+  started = true;
+  // FusionFix starts at -5 and adds 2 per 30 Hz step. Use the game clock
+  // in milliseconds so the transition covers the same time at any frame rate.
+  return std::clamp(float(now - first_frame) * 0.06f - 5.0f, 0.0f, 1.0f);
+}
+
 // Black bars left and right of the centred 16:9 area.
 void DrawPillars(Ctx& c) {
   const float w = float(int32_t(Rd32(kActiveWidth))), h = float(int32_t(Rd32(kActiveHeight)));
@@ -123,7 +142,10 @@ void LoadingScreenSprite(Ctx& c) {
     std::memcpy(a, r, 16);
   }
   CallGuest(c, kSpriteDraw, {a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7], a[8], a[9], a[10]});
-  if (aspect > kDefaultAspect + 0.01f) DrawPillars(c);
+  const bool menu_owned = GtaivPillarboxMenuOwned();
+  if (wide && menu_owned) CutsceneBorderProgress(true);
+  const float min_aspect = kDefaultAspect + (menu_owned ? 0.0f : 0.01f);
+  if (aspect > min_aspect && (!menu_owned || GtaivPillarboxEnabled())) DrawPillars(c);
 }
 
 }  // namespace
@@ -214,51 +236,136 @@ void hook_00486E9E(Ctx& c) {  // movss xmm3, [k]
   std::memcpy(c.xmm[3].data(), GPtr(0x00E7C6CC), 4);
 }
 
-// The cutscene borders (CCamera's widescreen borders, 007F2630): black
-// bars top and bottom, queued for the render thread (a command of 1C
-// bytes from 85E390, made a rectangle by 861780 (thiscall: rect, colour)
-// and queued by 475920), or drawn at once on the render thread (DrawRect,
-// when its thread-local "queue" pointer is 0). The screen's size: the
-// window's or the full screen's (407600). The game draws them only on a
-// screen no wider than 3:2 (89BB60 says 0). On a screen wider than 16:9
-// two more, left and right of the 16:9 frame, the same way (FusionFix's
-// cutscene pillarbox, by its idea); not while a replay export forces 16:9
-// ([011F8280+454], the other half of 89BB60's test).
+namespace {
+constexpr gaddr kCutsceneFrame = 0x010FCC30;
+thread_local std::optional<uint32_t> g_camera_overlay_frame;
+
+}  // namespace
+
+// The cutscene camera overlay tail call at 007F3BA4 enters 007F2890.
+// The overlay supplies its own framing, so skip the FusionFix borders.
+void f_007F2890(Ctx& c) {
+  if (GtaivCutsceneLetterbox() == CutsceneLetterbox::On || GtaivPillarboxMenuOwned())
+    g_camera_overlay_frame = Rd32(kCutsceneFrame);
+  f_007F2890_lifted(c);
+}
+
+// 007F2630 either draws immediately or sends sprite rectangles to the
+// render thread. Both sets of cutscene borders use the same game path.
 void f_007F2630(Ctx& c) {
-  static const bool on = OptionOn("GTAIV_CUTSCENE_PILLARS", true);
-  f_007F2630_lifted(c);
-  if (!on) return;
-  if (Rd8(0x011F8280 + 0x454)) return;
-  const uint32_t ebx = c.ebx, esi = c.esi, edi = c.edi, ebp = c.ebp;
+  const auto letterbox = GtaivCutsceneLetterbox();
+  if (letterbox == CutsceneLetterbox::Stock) f_007F2630_lifted(c);
+  else c.esp += 4;  // the replacement returns without running the stock bars
+
+  const bool menu_pillars = GtaivPillarboxMenuOwned();
+  const bool pillars = GtaivPillarboxEnabled();
+  if ((!pillars && !menu_pillars && letterbox != CutsceneLetterbox::On) || Rd8(0x011F8280 + 0x454)) return;
+
+  hook::KeepRegs keep(c);
   const bool windowed = (CallGuest(c, 0x00407600, {}) & 0xFF) != 0;
-  const float w = float(int32_t(Rd32(windowed ? 0x010A7510 : 0x010A7518)));
-  const float h = float(int32_t(Rd32(windowed ? 0x010A7514 : 0x010A751C)));
-  const float half = (w - h * kDefaultAspect) / 2.0f;
-  if (w <= 0 || h <= 0 || half <= 0.5f) return;
+  const float w = float(int32_t(Rd32(windowed ? 0x010A7510 : kActiveWidth)));
+  const float h = float(int32_t(Rd32(windowed ? 0x010A7514 : kActiveHeight)));
+  if (w <= 0 || h <= 0) return;
+  const bool overlay = g_camera_overlay_frame == Rd32(kCutsceneFrame);
+  const float progress = menu_pillars || letterbox == CutsceneLetterbox::On ? CutsceneBorderProgress() : 1.0f;
+  const float aspect = ScreenAspect();
+  float side = 0.0f;
+  if (pillars && (!menu_pillars || (!overlay && aspect > kDefaultAspect)))
+    side = (w - h * kDefaultAspect) * 0.5f * (menu_pillars ? progress : 1.0f);
+  float top = 0.0f;
+  if (letterbox == CutsceneLetterbox::On && !overlay && aspect < kDefaultAspect)
+    top = (h - w / kDefaultAspect) * 0.5f * progress;
+  const bool horizontal = top > 0.5f;
+  if (!horizontal && side <= 0.5f) return;
+
   const uint32_t tls = Rd32(c.fs_base + 0x2C);
   const bool queued = Rd32(Rd32(tls + 4 * Rd32(0x01744224)) + 0x80) != 0;
-  c.esp -= 32;  // a rectangle and a colour, below the frame
+  c.esp -= 32;
   const uint32_t rect = c.esp, col = c.esp + 16;
-  Wr32(col, 0xFF000000);
-  const float bars[2][4] = {{0.0f, 0.0f, half, h}, {w - half, 0.0f, w, h}};
+  constexpr uint32_t black = 0xFF000000;
+  Wr32(col, black);
+  const float bars[2][4] = {
+      {0.0f, 0.0f, horizontal ? w : side, horizontal ? top : h},
+      {horizontal ? 0.0f : w - side, horizontal ? h - top : 0.0f, w, h},
+  };
   for (const auto& b : bars) {
     std::memcpy(GPtr(rect), b, 16);
     if (!queued) {
       CallGuest(c, kSpriteDrawRect, {rect, col});
       continue;
     }
-    const uint32_t cmd = uint32_t(CallGuest(c, 0x0085E390, {0x1C, 0}));
+    const auto cmd = uint32_t(CallGuest(c, 0x0085E390, {0x1C, 0}));
     if (!cmd) continue;
     c.ecx = cmd;
-    CallGuest(c, 0x00861780, {rect, 0xFF000000});
+    CallGuest(c, 0x00861780, {rect, black});
     c.ecx = cmd;
     CallGuest(c, 0x00475920, {});
   }
   c.esp += 32;
-  c.ebx = ebx;
-  c.esi = esi;
-  c.edi = edi;
-  c.ebp = ebp;
+}
+
+namespace {
+
+// The map's fade runs in the render queue, after the world reaches the
+// back buffer. Blur that image before the map tiles and text are drawn.
+void BlurMapBackground() {
+  // grcDevice keeps the underlying IDirect3DDevice9 here when 0x00406A01
+  // installs its wrapper at 0x01745630.
+  constexpr gaddr kD3dDevice = 0x010AAAE4;
+  auto* device = com::As<d3d9::Device>(Rd32(kD3dDevice));
+  if (!device || !device->gfx || !device->backbuffer ||
+      device->render_targets[0].obj != device->backbuffer.get()) return;
+  auto& renderer = *device->gfx;
+  const int w = int(device->pp.BackBufferWidth), h = int(device->pp.BackBufferHeight);
+  if (w < 8 || h < 8) return;
+
+  // Three successive half-size copies average nearby pixels before the
+  // final upscale. Keep the small targets on the device across frames.
+  constexpr int kLevels = 3;
+  struct BlurTargets {
+    const gfx::Device* owner = nullptr;
+    int width = 0, height = 0;
+    std::array<gfx::TextureId, kLevels> textures{};
+  };
+  static BlurTargets targets;
+  if (targets.owner != &renderer || targets.width != w || targets.height != h) {
+    if (targets.owner == &renderer) {
+      for (auto texture : targets.textures)
+        if (texture) renderer.DestroyTexture(texture);
+    }
+    targets = {&renderer, w, h};
+    for (int i = 0; i < kLevels; ++i)
+      targets.textures[i] = renderer.CreateTexture(w >> (i + 1), h >> (i + 1), 1, gfx::Format::A8R8G8B8, true);
+  }
+  if (std::ranges::find(targets.textures, 0) != targets.textures.end()) return;
+
+  const gfx::Rect screen{0, 0, w, h};
+  gfx::Rect source = screen;
+  gfx::ColorTarget input{};
+  for (int i = 0; i < kLevels; ++i) {
+    const gfx::ColorTarget output{targets.textures[i]};
+    const gfx::Rect rect{0, 0, w >> (i + 1), h >> (i + 1)};
+    renderer.StretchRect(input, source, output, rect, true);
+    input = output;
+    source = rect;
+  }
+  renderer.StretchRect(input, source, {}, screen, true);
+}
+
+}  // namespace
+
+// GTA IV 1.0.8.0 draws a fullscreen black quad before the pause Map tiles.
+// Retain part of its fade so the roads and markers stay legible over the scene.
+void hook_007BED5C(Ctx& c) {
+  constexpr gaddr kPauseMenu = 0x010FC63F;
+  constexpr gaddr kPauseTab = 0x010FBF24;
+  constexpr gaddr kModalDialog = 0x010FC3A0;
+  uint32_t alpha = c.ebx & 0xFF;
+  if (Rd8(kPauseMenu) && Rd32(kPauseTab) == 3 && !Rd8(kModalDialog) && GtaivTransparentMapEnabled()) {
+    BlurMapBackground();
+    alpha = alpha * 144 / 255;
+  }
+  c.edx = alpha;  // movzx edx, bl
 }
 
 // The in-game computer (FusionFix's widescreen web pages, by its idea).

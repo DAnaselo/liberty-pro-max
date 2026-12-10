@@ -42,6 +42,13 @@
 #include "runtime/runtime.h"
 #include "save_paths.h"
 
+#if TARGET_OS_OSX
+#include <CoreGraphics/CGEventSource.h>
+
+#include "runtime/hle/input_state.h"
+#include "runtime/hle/user32_window.h"
+#endif
+
 namespace recomp::gen {
 
 void f_00A777C0_lifted(Ctx& c);
@@ -51,9 +58,15 @@ void f_00859070_lifted(Ctx& c);
 
 namespace {
 
-bool Option(const char* name) {
-  const char* e = std::getenv(name);
-  return e && *e == '1';
+bool StartupShiftHeld() {
+#if TARGET_OS_OSX
+  constexpr uint8_t kLeftShift = 0xA0, kRightShift = 0xA1;
+  if (g_key_down[kLeftShift] || g_key_down[kRightShift]) return true;
+  // The host can already be holding Shift when the new game window appears.
+  if (!Background() && !OptionOn("GTAIV_HIDDEN", false))
+    return (CGEventSourceFlagsState(kCGEventSourceStateCombinedSessionState) & kCGEventFlagMaskShift) != 0;
+#endif
+  return false;
 }
 
 bool g_menu_reached = false;  // the first menu has been asked for
@@ -241,18 +254,21 @@ bool HasSave() {
 // frontend's state setter 007BDD80). With GTAIV_CONTINUE, state 6: the
 // newest save loads, in the game it was made in; but when that menu is the
 // episode chooser and there is no save yet, the chooser stays
-// (first_menu.h).
+// (first_menu.h). Holding Shift keeps that menu for this launch.
+bool GtaivSkipMenu();  // display_menu.cpp
 void hook_0047D255(Ctx& c) {
   constexpr uint32_t kChooserUp = 0x010FBBB1;  // the episode chooser is up
-  static const bool cont = Option("GTAIV_CONTINUE");
+  static const bool cont = GtaivSkipMenu();
+  const bool bypass = cont && !g_menu_reached && StartupShiftHeld();
+  if (bypass) WarnF("gtaiv: Skip Menu bypassed by Shift\n");
   const bool chooser = Rd8(kChooserUp) != 0;
   bool has_save = false;
-  if (cont && !g_menu_reached && chooser) {
+  if (cont && !bypass && !g_menu_reached && chooser) {
     has_save = HasSave();
     WarnF(has_save ? "gtaiv: episodes: continue from the newest save, in its own game\n"
                    : "gtaiv: episodes: no save yet: the chooser first\n");
   }
-  const uint32_t state = first_menu::State(cont, g_menu_reached, chooser, has_save);
+  const uint32_t state = first_menu::State(cont && !bypass, g_menu_reached, chooser, has_save);
   g_menu_reached = true;
   c.esp -= 4;
   Wr32(c.esp, state);
@@ -375,23 +391,22 @@ void f_004944E0(Ctx& c) {
 // A start screen's time on screen in ms (edx), after its count (ecx): the
 // short ones (logos, legal text) before the first menu are skipped with
 // GTAIV_SKIP_INTRO.
+bool GtaivSkipIntro();  // display_menu.cpp
 void hook_004A346B(Ctx& c) {
-  static const bool skip = Option("GTAIV_SKIP_INTRO");
+  static const bool skip = GtaivSkipIntro();
   c.ecx = Rd32(0x018CB07C);
   c.edx = Rd32(c.esp + 0x1C);
   if (skip && !g_menu_reached && int32_t(c.edx) < 8000) c.edx = 0;
 }
 
 // CCamGame::PostProcessHeightBasedFOV (thiscall): the game camera's field
-// of view, at this+60, as the game sets it; GTAIV_FOV degrees are added
-// (FusionFix's custom FOV, by its idea).
+// of view, at this+60, as the game sets it, plus the launcher or Display
+// menu's extra degrees.
+float GtaivExtraFieldOfView();  // display_menu.cpp
 void f_00A777C0(Ctx& c) {
-  static const float extra = [] {
-    const char* e = std::getenv("GTAIV_FOV");
-    return e ? float(std::atof(e)) : 0.0f;
-  }();
   const uint32_t self = c.ecx;
   f_00A777C0_lifted(c);
+  const float extra = GtaivExtraFieldOfView();
   if (extra != 0.0f) {
     uint32_t bits = Rd32(self + 0x60);
     float fov;

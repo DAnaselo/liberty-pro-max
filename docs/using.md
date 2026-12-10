@@ -137,13 +137,139 @@ the game's audio settings. Tracks from 20 seconds to two hours long are
 taken. The app the Builder makes and the iPad's and iPhone's read MP3 only;
 one built with `install.sh` (Homebrew's full FFmpeg) also reads WMA.
 
-## Bloom on Mac
+## Bloom and Screen Filter on Mac
 
 In the launcher's **Advanced** tab, choose **On** or **Off** to control
 bloom from the launcher. **On** is the game's default. **Use in-game setting
 (Display)** gives control to the Display menu in the game. The game remembers
 that menu choice for the next time you delegate control. The first time,
 it starts from your last launcher On or Off choice.
+
+**Screen Filter** in the same tab offers FusionFix's **Off**, **GTA IV**,
+**TLAD**, and **TBoGT** presets. **Default** follows the launcher's
+**Colour** setting.
+Choose **Use in-game setting (Display)** to add Screen Filter to the title
+and pause Display menus. The game remembers your menu choice and uses your
+last launcher preset the first time you delegate control. The palettes are
+built into the app.
+
+## Instant Stop Taxi on Mac
+
+**Instant Stop Taxi (FusionFix)** in the launcher's **Advanced** tab stops
+the taxi immediately after you skip the ride. It starts **Off**. **Use
+in-game setting (Controls)** adds **Stop Taxi** to the title and pause
+Controls menus. The game remembers that choice. This uses the taxi script in the
+episode's FusionFix IMG archive. Keep the archive from your FusionFix
+release under the game's `update/GTAIV.EFLC.FusionFix/` folder, in its
+original **IV**, **TLAD**, or **TBOGT** subfolder. Each game uses its own
+archive.
+
+## FPS Limiter on Mac
+
+In the launcher's **Frame limit** selector, **Use in-game setting
+(Graphics)** adds **FPS Limiter** to the title and pause Graphics menus.
+It starts from your last launcher cap and then remembers the in-game
+choice. The menu offers **Off**, **Custom**, and FusionFix's presets
+from 30 through 240 FPS. **Custom** uses the launcher's rate or a rate
+supplied through `GTAIV_FPS_LIMIT`. With neither set, it uses the game's
+reported refresh rate minus two FPS, or 58 FPS when the refresh rate is
+unknown. Minigames with a lower cap keep it.
+
+## Disable Wardrobe Transition on Mac
+
+**Disable Wardrobe Transition (FusionFix)** in **Advanced** skips the
+screen fade when changing clothes or buying an outfit. It starts **Off**.
+**Use in-game setting (Controls)** adds **No Outfit Fade** to the title and
+pause Controls menus for GTA IV and The Ballad of Gay Tony. The game
+remembers the menu choice. It uses the wardrobe and shop scripts from
+the corresponding local FusionFix IMG archive, in the same update
+folder described above.
+
+## Centered cameras on Mac
+
+The launcher's **Advanced** tab has separate switches for the vehicle and
+on-foot cameras. **On** removes the vehicle's side offset or the player's
+shoulder offset. Each switch starts **Off**. Choose **Use in-game setting
+(Controls)** to add **Center Car Cam** or **Center Foot Cam** to the title
+and pause menus. The game remembers each menu choice separately.
+
+## Field of view on Mac
+
+In the launcher's **Advanced** tab, set **Field of view** to **Use in-game
+setting (Display)** to add the FusionFix **Field of View** slider to the
+title and pause Display menus. It adds up to 45 degrees to the gameplay
+camera in steps of five. The first time, it starts at your last launcher
+value. The game remembers later changes to the slider.
+
+## Always Run on Mac
+
+In the launcher's **Advanced** tab, choose **Use in-game setting (Controls)**
+for **Always Run** to add the switch to the title and pause Controls menus.
+It starts **Off** and remembers the in-game choice. With **Always Sprint**
+set to **Hold** in **Keyboard/Mouse Options**, normal movement runs by
+default. Tap the sprint key to switch between running and jogging, or
+hold it to sprint.
+**Always Run** also allows sprinting indoors.
+
+## Auto Climb Ladders on Mac
+
+Use the **Auto Climb Ladders** selector in the launcher's **Advanced** tab.
+Choose **Use in-game setting (Controls)** to expose **Auto Ladders** in the
+title and pause menus. It starts **Off** and remembers the in-game choice. With it
+on, approach a ladder on foot or in water to grab it without pressing the
+climb button. The normal climb button still works.
+
+## Camera Shake on Mac
+
+In the launcher's **Advanced** tab, choose **Use in-game setting (Display)**
+to add **Camera Shake** to the title and pause Display menus. It starts
+with the last launcher choice, On by default, then remembers changes made
+in the game. Turning it off takes effect immediately for the player camera.
+Helicopter searchlights keep their shake.
+
+## Action Camera on Mac
+
+In the launcher's **Advanced** tab, choose **Use in-game setting (Display)**
+to add **Action Camera** to the title and pause Display menus. It starts
+with the last launcher choice, On by default, then remembers changes made
+in the game. Turn it off to keep the normal camera while vaulting fences
+and taking occupied vehicles.
+
+## Stunt Jump Camera on Mac
+
+In the launcher's **Advanced** tab, choose **Use in-game setting (Display)**
+to add **Stunt Jump Camera** to the title and pause Display menus. It starts
+with the last launcher choice, On by default, and saves changes made in
+the game. Off skips the cinematic camera and its slow motion. The jump
+can still count toward your progress.
+
+## Turn Indicators on Mac
+
+In the launcher's **Extras** tab, choose **Use in-game setting (Controls)**
+to add **Turn Indicators** to title and pause Controls. It starts with
+the last launcher choice, Off by default, and saves changes made in the
+game. The manual and GPS route options are also in Extras. With manual
+indicators enabled, tap `[` or `]` or a controller bumper to signal. Tap
+both together to toggle the hazards.
+
+## Always Show Bullet Traces on Mac
+
+In the launcher's **Advanced** tab, choose **Use in-game setting (Controls)**
+under **Always Show Bullet Traces** to add **Bullet Traces** to title and
+pause Controls. The game starts with the last launcher choice, Off by
+default, and saves changes made during play. The separate TBoGT tracer
+placement option remains available in Advanced.
+
+## Sniper controls on Mac
+
+In the launcher's **Advanced** tab, choose **Use in-game setting (Controls)**
+for **Allow Movement When Zoomed** or **Extended Sniper Controls**. The
+title and pause Controls menus show **Scoped Movement** or **Extended Scope**.
+Scoped Movement starts **On**, allowing movement while scoped and moving
+controller zoom to the D-pad. Extended Scope starts **Off**. Turn it on to
+aim over the shoulder with lighter recoil by default. Press Jump while
+aiming to switch between the shoulder camera and the scope. The game
+saves each choice independently.
 
 ## If something goes wrong
 

@@ -84,8 +84,35 @@ extern "C" void GtaivSyncSaves(const char* when);  // save_sync_mac.mm
 // environment. Returns only if that failed.
 void Launch(NSString* folder, NSUserDefaults* d, const Args& args) {
   ApplyOptions(d);
+  ApplyWindowModeOwner(d);
+  ApplyBorderlessOwner(d);
   ApplyLauncherLanguage(d);
+  ApplySkipIntroOwner(d);
+  ApplySkipMenuOwner(d);
+  ApplyFocusPauseOwner(d);
+  ApplyLetterbox(d);
+  ApplyExtraNightShadows(d);
+  ApplySeasonalEventsOwner(d);
+  ApplyPillarboxOwner(d);
+  ApplyTransparentMapOwner(d);
+  ApplyFpsCounterOwner(d);
+  ApplyFrameLimitOwner(d);
   ApplyBloomOwner(d);
+  ApplyScreenFilter(d);
+  ApplyInstantStopTaxi(d);
+  ApplyWardrobeTransition(d);
+  ApplyCenteredCameraOwners(d);
+  ApplyFovOwner(d);
+  ApplyAlwaysRunOwner(d);
+  ApplyAutoClimbLaddersOwner(d);
+  ApplySniperOwners(d);
+  ApplyCameraShakeOwner(d);
+  ApplyAltDialogueOwner(d);
+  ApplyCutsceneAudioSync(d);
+  ApplyActionCameraOwner(d);
+  ApplyStuntJumpCameraOwner(d);
+  ApplyTurnIndicatorsOwner(d);
+  ApplyBulletTracersOwner(d);
   // The newest saves from the player's iPad and Apple TV first.
   GtaivSyncSaves("before the game");
 
@@ -421,8 +448,14 @@ static NSString* AchievementGameTitle(gtaiv::achievements::Game game) {
 @property(strong) NSPopUpButton* consoleGamma;
 @property(strong) NSPopUpButton* colourFilter;
 @property(strong) NSButton* hud;
-@property(strong) NSButton* skipIntro;
-@property(strong) NSButton* continueSave;
+@property(strong) NSPopUpButton* skipIntro;
+@property(strong) NSPopUpButton* continueSave;
+@property(strong) NSPopUpButton* runInBackground;
+@property(strong) NSPopUpButton* letterbox;
+@property(strong) NSPopUpButton* pillarbox;
+@property(strong) NSPopUpButton* transparentMap;
+@property(strong) NSPopUpButton* fpsCounter;
+@property(strong) NSPopUpButton* borderless;
 @property(strong) NSButton* overNotch;
 @property(strong) NSButton* mods;
 @property(strong) NSTextField* modsNote;
@@ -430,6 +463,8 @@ static NSString* AchievementGameTitle(gtaiv::achievements::Game game) {
 @property(strong) NSGridRow* episodesNoteRow;
 @property(strong) NSTabView* tabs;
 @property(strong) NSPopUpButton* shadows;
+@property(strong) NSPopUpButton* extraNightShadows;
+@property(strong) NSPopUpButton* seasonalEvents;
 @property(strong) NSPopUpButton* reflections;
 @property(strong) NSPopUpButton* rayTracing;
 // The anti-aliasing row's note while ray tracing on a GPU with MetalFX's
@@ -439,6 +474,22 @@ static NSString* AchievementGameTitle(gtaiv::achievements::Game game) {
 @property BOOL denoiser;
 @property(strong) NSPopUpButton* fov;
 @property(strong) NSPopUpButton* bloom;
+@property(strong) NSPopUpButton* screenFilter;
+@property(strong) NSPopUpButton* instantStopTaxi;
+@property(strong) NSPopUpButton* wardrobeTransition;
+@property(strong) NSPopUpButton* centeredCarCamera;
+@property(strong) NSPopUpButton* centeredFootCamera;
+@property(strong) NSPopUpButton* alwaysRun;
+@property(strong) NSPopUpButton* autoClimbLadders;
+@property(strong) NSPopUpButton* scopedMovement;
+@property(strong) NSPopUpButton* extendedSniper;
+@property(strong) NSPopUpButton* cameraShake;
+@property(strong) NSPopUpButton* altDialogue;
+@property(strong) NSPopUpButton* cutsceneAudioSync;
+@property(strong) NSPopUpButton* actionCamera;
+@property(strong) NSPopUpButton* stuntJumpCamera;
+@property(strong) NSPopUpButton* turnIndicators;
+@property(strong) NSPopUpButton* bulletTracers;
 @property(strong) NSButton* fastLoading;
 @property(strong) NSButton* stunPunch;
 @property(strong) NSButton* executions;
@@ -501,11 +552,14 @@ constexpr CGFloat kWindowWidth = 760, kNoteWidth = 520;
   NSButton* choose = [NSButton buttonWithTitle:@"Choose…" target:self action:@selector(choose:)];
   NSStackView* folderRow = [NSStackView stackViewWithViews:@[ self.folderField, choose ]];
 
-  self.display = [self popup:@[ @"Full screen", @"Window" ] selected:[d boolForKey:kWindowKey] ? 1 : 0];
+  self.display = [self popup:@[ @"Full screen", @"Window", @"Use in-game setting (Game)" ]
+                    selected:WindowModeSelection(d)];
+  self.borderless = [self popup:@[ @"Off", @"On", @"Use in-game setting (Game)" ]
+                       selected:ControlsToggleSelection(d, kBorderlessKey, kBorderlessInGameKey)];
   self.vsync = [self popup:@[ @"As set in the game", @"On", @"Off" ]
                   selected:std::clamp<NSInteger>([d integerForKey:kVsyncKey], 0, 2)];
-  self.frameLimit = [self popup:@[ @"Off", @"30 fps", @"60 fps", @"120 fps" ]
-                       selected:std::clamp<NSInteger>([d integerForKey:kFrameLimitKey], 0, 3)];
+  self.frameLimit = [self popup:@[ @"Off", @"30 fps", @"60 fps", @"120 fps", @"Use in-game setting (Graphics)" ]
+                       selected:FrameLimitSelection(d)];
   self.language = [self popup:LauncherLanguageTitles() selected:LauncherLanguageIndex(d)];
   self.antialiasing = [self popup:@[
     @"Off", @"SMAA (light)", @"MetalFX (temporal)", @"TAA (temporal, light)", @"SMAA + MetalFX spatial (fast)"
@@ -533,16 +587,14 @@ constexpr CGFloat kWindowWidth = 760, kNoteWidth = 520;
                                   action:nil];
   self.hud.state = [d boolForKey:kHudKey] ? NSControlStateValueOn : NSControlStateValueOff;
 
-  self.skipIntro = [NSButton checkboxWithTitle:@"Skip the logo and legal screens" target:nil action:nil];
-  self.skipIntro.state = [d boolForKey:kSkipIntroKey] ? NSControlStateValueOn : NSControlStateValueOff;
+  self.skipIntro = [self popup:@[ @"Off", @"On", @"Use in-game setting (Game)" ]
+                       selected:ControlsToggleSelection(d, kSkipIntroKey, kSkipIntroInGameKey)];
   // macOS keeps a full screen Space below a display's notch; a borderless
   // window covers it all. (Shown only with a notch, below.)
   self.overNotch = [NSButton checkboxWithTitle:@"Use the whole screen, behind the notch" target:nil action:nil];
   self.overNotch.state = [d boolForKey:kOverNotchKey] ? NSControlStateValueOn : NSControlStateValueOff;
-  self.continueSave = [NSButton checkboxWithTitle:@"Continue from the last save (no main menu)"
-                                          target:nil
-                                          action:nil];
-  self.continueSave.state = [d boolForKey:kContinueKey] ? NSControlStateValueOn : NSControlStateValueOff;
+  self.continueSave = [self popup:@[ @"Off", @"On", @"Use in-game setting (Game)" ]
+                           selected:ControlsToggleSelection(d, kContinueKey, kContinueInGameKey)];
 
   // The player's mods (mods.cpp).
   self.mods = [NSButton checkboxWithTitle:@"Load mods" target:nil action:nil];
@@ -562,6 +614,7 @@ constexpr CGFloat kWindowWidth = 760, kNoteWidth = 520;
   NSGridView* grid = [NSGridView gridViewWithViews:@[
     @[ [self label:@"Game folder:"], folderRow ],
     @[ [self label:@"Display:"], self.display ],
+    @[ [self label:@"Borderless window:"], self.borderless ],
     @[ NSGridCell.emptyContentView, self.overNotch ],
     @[ [self label:@"Vertical sync:"], self.vsync ],
     @[ [self label:@"Frame limit:"], self.frameLimit ],
@@ -573,8 +626,8 @@ constexpr CGFloat kWindowWidth = 760, kNoteWidth = 520;
     @[ [self label:@"Console gamma:"], self.consoleGamma ],
     @[ [self label:@"Colour:"], self.colourFilter ],
     @[ NSGridCell.emptyContentView, self.hud ],
-    @[ [self label:@"Start:"], self.skipIntro ],
-    @[ NSGridCell.emptyContentView, self.continueSave ],
+    @[ [self label:@"Skip Intro:"], self.skipIntro ],
+    @[ [self label:@"Skip Menu:"], self.continueSave ],
     @[ [self label:@"Language:"], self.language ],
     @[ [self label:@"Mods:"], self.mods ],
     @[ NSGridCell.emptyContentView, modsFolder ],
@@ -592,6 +645,11 @@ constexpr CGFloat kWindowWidth = 760, kNoteWidth = 520;
   // Advanced: the port's improvements, each on its own.
   self.shadows = [self popup:@[ @"As in the game", @"High (twice the resolution)" ]
                     selected:std::clamp<NSInteger>([d integerForKey:kShadowsKey], 0, 1)];
+  self.extraNightShadows = [self popup:@[ @"Stock", @"Off", @"Lamps", @"Lamps + Headlights",
+                                         @"Use in-game setting (Game)" ]
+                              selected:ExtraNightShadowSelection(d)];
+  self.seasonalEvents = [self popup:@[@"Off", @"On", @"Use in-game setting (Game)"]
+                            selected:ControlsToggleSelection(d, kSeasonalEventsKey, kSeasonalEventsInGameKey)];
   NSTextField* shadowNote = [NSTextField labelWithString:@"Sharper shadow edges; about 3 ms of GPU time a frame."];
   self.reflections = [self popup:@[ @"As in the game", @"High (twice the resolution)" ]
                         selected:std::clamp<NSInteger>([d integerForKey:kReflectionsKey], 0, 1)];
@@ -603,8 +661,9 @@ constexpr CGFloat kWindowWidth = 760, kNoteWidth = 520;
                               @"reflections: also reflections on wet streets, windows and car glass. "
                               @"Experimental and heavy: off by default, shown on Macs whose GPU traces rays "
                               @"(M3 and newer); best with TAA."];
-  self.fov = [self popup:@[ @"As in the game", @"+5°", @"+10°", @"+15°", @"+20°" ]
-                selected:std::clamp<NSInteger>([d integerForKey:kFovKey], 0, 4)];
+  self.fov = [self popup:@[ @"As in the game", @"+5°", @"+10°", @"+15°", @"+20°",
+                           @"Use in-game setting (Display)" ]
+                selected:FovSelection(d)];
   NSTextField* fovNote = [NSTextField labelWithString:@"A wider view for wide and ultrawide screens."];
   self.fastLoading = [NSButton checkboxWithTitle:@"Fast loading" target:nil action:nil];
   self.fastLoading.state = [d boolForKey:kFastLoadingKey] ? NSControlStateValueOn : NSControlStateValueOff;
@@ -626,6 +685,7 @@ constexpr CGFloat kWindowWidth = 760, kNoteWidth = 520;
   NSMutableArray<NSArray<NSView*>*>* rows = [NSMutableArray arrayWithArray:@[
     @[ [self label:@"Shadows:"], self.shadows ],
     @[ NSGridCell.emptyContentView, shadowNote ],
+    @[ [self label:@"Extra Night Shadows:"], self.extraNightShadows ],
     @[ [self label:@"Reflections:"], self.reflections ],
     @[ NSGridCell.emptyContentView, reflNote ],
     @[ [self label:@"Ray tracing (experimental):"], self.rayTracing ],
@@ -638,7 +698,17 @@ constexpr CGFloat kWindowWidth = 760, kNoteWidth = 520;
     @[ NSGridCell.emptyContentView, self.executions ],
     @[ NSGridCell.emptyContentView, meleeNote ],
   ]];
+  self.letterbox = [self popup:@[@"Stock", @"Off", @"On", @"Use in-game setting (Game)"]
+                        selected:LetterboxSelection(d)];
+  [rows addObject:@[[self label:@"Cutscene Letterbox:"], self.letterbox]];
+  [rows addObject:@[[self label:@"Seasonal Events:"], self.seasonalEvents]];
   self.shaderChoices = [NSMutableArray new];
+  self.instantStopTaxi = [self popup:@[@"Off", @"On", @"Use in-game setting (Controls)"]
+                            selected:InstantStopTaxiSelection(d)];
+  [rows addObject:@[[self label:@"Instant Stop Taxi (FusionFix):"], self.instantStopTaxi]];
+  self.wardrobeTransition = [self popup:@[@"Off", @"On", @"Use in-game setting (Controls)"]
+                                selected:WardrobeTransitionSelection(d)];
+  [rows addObject:@[[self label:@"Disable Wardrobe Transition (FusionFix):"], self.wardrobeTransition]];
   for (const ShaderChoice& sc : kShaderChoices) {
     NSPopUpButton* p = [self popup:sc.items
                           selected:std::clamp<NSInteger>([d integerForKey:sc.key], 0, NSInteger(sc.items.count) - 1)];
@@ -652,9 +722,112 @@ constexpr CGFloat kWindowWidth = 760, kNoteWidth = 520;
     NSButton* b = [NSButton checkboxWithTitle:f.title target:nil action:nil];
     b.state = [d boolForKey:f.key] ? NSControlStateValueOn : NSControlStateValueOff;
     [self.fixes addObject:b];
+    if ([f.key isEqual:kFpsCounterKey]) {
+      self.fpsCounter = [self popup:@[@"Off", @"On", @"Use in-game setting (Game)"]
+                           selected:ControlsToggleSelection(d, kFpsCounterKey, kFpsCounterInGameKey)];
+      [rows addObject:@[[self label:@"FPS Counter:"], self.fpsCounter]];
+      continue;
+    }
+    if ([f.key isEqual:kTransparentMapKey]) {
+      self.transparentMap = [self popup:@[@"Off", @"On", @"Use in-game setting (Game)"]
+                              selected:ControlsToggleSelection(d, kTransparentMapKey, kTransparentMapInGameKey)];
+      [rows addObject:@[[self label:@"Transparent Map Menu:"], self.transparentMap]];
+      continue;
+    }
+    if ([f.key isEqual:kPillarboxKey]) {
+      self.pillarbox = [self popup:@[@"Off (cutscenes)", @"On (cutscenes)", @"Use in-game setting (Game)"]
+                         selected:ControlsToggleSelection(d, kPillarboxKey, kPillarboxInGameKey)];
+      [rows addObject:@[[self label:@"Pillarbox:"], self.pillarbox]];
+      continue;
+    }
+    if ([f.key isEqual:kRunInBackgroundKey]) {
+      self.runInBackground = [self popup:@[@"Off", @"On", @"Use in-game setting (Game)"]
+                                 selected:ControlsToggleSelection(d, kRunInBackgroundKey, kRunInBackgroundInGameKey)];
+      [rows addObject:@[[self label:@"Keep running in background:"], self.runInBackground]];
+      continue;
+    }
+    if ([f.key isEqual:kCenteredCarCameraKey] || [f.key isEqual:kCenteredFootCameraKey]) {
+      const bool car = [f.key isEqual:kCenteredCarCameraKey];
+      NSString* control = car ? kCenteredCarCameraInGameKey : kCenteredFootCameraInGameKey;
+      NSPopUpButton* camera = [self popup:@[@"Off", @"On", @"Use in-game setting (Controls)"]
+                                selected:ControlsToggleSelection(d, f.key, control)];
+      if (car) self.centeredCarCamera = camera;
+      else self.centeredFootCamera = camera;
+      [rows addObject:@[[self label:car ? @"Centered vehicle camera:" : @"Centered on-foot camera:"], camera]];
+      continue;
+    }
+    if ([f.key isEqual:kCameraShakeKey]) {
+      self.cameraShake = [self popup:@[@"Off", @"On", @"Use in-game setting (Display)"]
+                              selected:ControlsToggleSelection(d, kCameraShakeKey, kCameraShakeInGameKey)];
+      [rows addObject:@[[self label:@"Camera Shake:"], self.cameraShake]];
+      continue;
+    }
+    if ([f.key isEqual:kCutsceneClockKey]) {
+      self.cutsceneAudioSync = [self popup:@[@"Default", @"Off", @"Alternative", @"On", @"Smooth",
+                                            @"Use in-game setting (Audio)"]
+                                     selected:CutsceneAudioSyncSelection(d)];
+      [rows addObject:@[[self label:@"Cutscene Audio Sync:"], self.cutsceneAudioSync]];
+      continue;
+    }
+    if ([f.key isEqual:kAltDialogueKey]) {
+      self.altDialogue = [self popup:@[@"Off", @"On", @"Use in-game setting (Audio)"]
+                               selected:ControlsToggleSelection(d, kAltDialogueKey, kAltDialogueInGameKey)];
+      [rows addObject:@[[self label:@"Alternative Dialogues:"], self.altDialogue]];
+      continue;
+    }
+    if ([f.key isEqual:kActionCameraKey]) {
+      self.actionCamera = [self popup:@[@"Off", @"On", @"Use in-game setting (Display)"]
+                               selected:ControlsToggleSelection(d, kActionCameraKey, kActionCameraInGameKey)];
+      [rows addObject:@[[self label:@"Action Camera:"], self.actionCamera]];
+      continue;
+    }
+    if ([f.key isEqual:kStuntJumpCameraKey]) {
+      self.stuntJumpCamera = [self popup:@[@"Off", @"On", @"Use in-game setting (Display)"]
+                                  selected:ControlsToggleSelection(d, kStuntJumpCameraKey, kStuntJumpCameraInGameKey)];
+      [rows addObject:@[[self label:@"Stunt Jump Camera:"], self.stuntJumpCamera]];
+      continue;
+    }
+    if ([f.key isEqual:kAlwaysRunKey]) {
+      self.alwaysRun = [self popup:@[@"Off", @"On", @"Use in-game setting (Controls)"]
+                          selected:ControlsToggleSelection(d, kAlwaysRunKey, kAlwaysRunInGameKey)];
+      [rows addObject:@[[self label:@"Always Run:"], self.alwaysRun]];
+      continue;
+    }
+    if ([f.key isEqual:kAutoClimbLaddersKey]) {
+      self.autoClimbLadders = [self popup:@[@"Off", @"On", @"Use in-game setting (Controls)"]
+                                selected:ControlsToggleSelection(d, kAutoClimbLaddersKey, kAutoClimbLaddersInGameKey)];
+      [rows addObject:@[[self label:@"Auto Climb Ladders:"], self.autoClimbLadders]];
+      continue;
+    }
+    if ([f.key isEqual:kScopedMovementKey] || [f.key isEqual:kExtendedSniperKey]) {
+      const bool movement = [f.key isEqual:kScopedMovementKey];
+      NSString* owner = movement ? kScopedMovementInGameKey : kExtendedSniperInGameKey;
+      NSPopUpButton* sniper = [self popup:@[@"Off", @"On", @"Use in-game setting (Controls)"]
+                                selected:ControlsToggleSelection(d, f.key, owner)];
+      if (movement) self.scopedMovement = sniper;
+      else self.extendedSniper = sniper;
+      [rows addObject:@[[self label:movement ? @"Allow Movement When Zoomed:" : @"Extended Sniper Controls:"], sniper]];
+      continue;
+    }
     if ([f.key isEqual:kBloomKey]) {
       self.bloom = [self popup:@[@"Off", @"On", @"Use in-game setting (Display)"] selected:BloomSelection(d)];
       [rows addObject:@[[self label:@"Bloom:"], self.bloom]];
+      self.screenFilter = [self popup:@[@"Default", @"Off", @"GTA IV", @"TLAD", @"TBoGT",
+                                        @"Use in-game setting (Display)"] selected:ScreenFilterSelection(d)];
+      [rows addObject:@[[self label:@"Screen Filter:"], self.screenFilter]];
+      continue;
+    }
+    if ([f.key isEqual:kBulletTracersKey]) {
+      self.bulletTracers = [self popup:@[@"Off", @"On", @"Use in-game setting (Controls)"]
+                                selected:ControlsToggleSelection(d, kBulletTracersKey, kBulletTracersInGameKey)];
+      [rows addObject:@[[self label:@"Always Show Bullet Traces:"], self.bulletTracers]];
+      continue;
+    }
+    if ([f.key isEqual:kTurnIndicatorsKey]) {
+      self.turnIndicators = [self popup:@[@"Off", @"On", @"Use in-game setting (Controls)"]
+                                 selected:ControlsToggleSelection(d, kTurnIndicatorsKey, kTurnIndicatorsInGameKey)];
+      NSStackView* row = [NSStackView stackViewWithViews:@[[self label:@"Turn indicators:"], self.turnIndicators]];
+      [extraRows addObject:@[row]];
       continue;
     }
     if (f.extra) {
@@ -855,10 +1028,18 @@ constexpr CGFloat kWindowWidth = 760, kNoteWidth = 520;
 - (void)play:(id)sender {
   NSUserDefaults* d = NSUserDefaults.standardUserDefaults;
   [d setObject:self.folder forKey:kFolderKey];
-  Store(d, kWindowKey, @(self.display.indexOfSelectedItem == 1));
+  const NSInteger window_mode = self.display.indexOfSelectedItem;
+  Store(d, kWindowModeInGameKey, @(window_mode == kWindowModeInGame));
+  if (window_mode >= 0 && window_mode < kWindowModeInGame)
+    Store(d, kWindowKey, @(window_mode == 1));
+  const NSInteger borderless = self.borderless.indexOfSelectedItem;
+  Store(d, kBorderlessInGameKey, @(borderless == 2));
+  if (borderless >= 0 && borderless < 2) Store(d, kBorderlessKey, @(borderless == 1));
   Store(d, kOverNotchKey, @(self.overNotch.state == NSControlStateValueOn));
   Store(d, kVsyncKey, @(self.vsync.indexOfSelectedItem));
-  Store(d, kFrameLimitKey, @(self.frameLimit.indexOfSelectedItem));
+  const NSInteger frame_limit = self.frameLimit.indexOfSelectedItem;
+  Store(d, kFrameLimitInGameKey, @(frame_limit == kFrameLimitInGame));
+  if (frame_limit >= 0 && frame_limit < kFrameLimitInGame) Store(d, kFrameLimitKey, @(frame_limit));
   [d setObject:LauncherLanguageCode(self.language.indexOfSelectedItem) forKey:kGameLanguageKey];
   Store(d, kAntiAliasingKey, @(self.antialiasing.indexOfSelectedItem));
   Store(d, kMetalFXScaleKey, @(self.metalfxScale.indexOfSelectedItem));
@@ -866,22 +1047,73 @@ constexpr CGFloat kWindowWidth = 760, kNoteWidth = 520;
   Store(d, kConsoleGammaKey, @(self.consoleGamma.indexOfSelectedItem));
   Store(d, kColourFilterKey, @(self.colourFilter.indexOfSelectedItem));
   Store(d, kHudKey, @(self.hud.state == NSControlStateValueOn));
-  Store(d, kSkipIntroKey, @(self.skipIntro.state == NSControlStateValueOn));
-  Store(d, kContinueKey, @(self.continueSave.state == NSControlStateValueOn));
+  const NSInteger skip_intro = self.skipIntro.indexOfSelectedItem;
+  Store(d, kSkipIntroInGameKey, @(skip_intro == 2));
+  if (skip_intro >= 0 && skip_intro < 2) Store(d, kSkipIntroKey, @(skip_intro == 1));
+  const NSInteger skip_menu = self.continueSave.indexOfSelectedItem;
+  Store(d, kContinueInGameKey, @(skip_menu == 2));
+  if (skip_menu >= 0 && skip_menu < 2) Store(d, kContinueKey, @(skip_menu == 1));
   Store(d, kModsKey, @(self.mods.state == NSControlStateValueOn));
   Store(d, kShadowsKey, @(self.shadows.indexOfSelectedItem));
+  const NSInteger night_shadows = self.extraNightShadows.indexOfSelectedItem;
+  Store(d, kExtraNightShadowsInGameKey, @(night_shadows == kExtraNightShadowsInGame));
+  if (night_shadows >= 0 && night_shadows < kExtraNightShadowsInGame)
+    Store(d, kExtraNightShadowsKey, @(night_shadows));
   Store(d, kReflectionsKey, @(self.reflections.indexOfSelectedItem));
   Store(d, kRayTracingKey, @(self.rayTracing.indexOfSelectedItem));
-  Store(d, kFovKey, @(self.fov.indexOfSelectedItem));
+  const NSInteger fov = self.fov.indexOfSelectedItem;
+  Store(d, kFovInGameKey, @(fov == kFovInGame));
+  if (fov >= 0 && fov < kFovInGame) Store(d, kFovKey, @(fov));
   Store(d, kFastLoadingKey, @(self.fastLoading.state == NSControlStateValueOn));
   Store(d, kStunPunchKey, @(self.stunPunch.state == NSControlStateValueOn));
   Store(d, kExecutionsKey, @(self.executions.state == NSControlStateValueOn));
   for (NSUInteger i = 0; i < self.fixes.count; i++)
-    if (![kFixes[i].key isEqual:kBloomKey])
+    if (![kFixes[i].key isEqual:kBloomKey] && ![kFixes[i].key isEqual:kCenteredCarCameraKey] &&
+        ![kFixes[i].key isEqual:kCenteredFootCameraKey] && ![kFixes[i].key isEqual:kAlwaysRunKey] &&
+        ![kFixes[i].key isEqual:kAutoClimbLaddersKey] && ![kFixes[i].key isEqual:kScopedMovementKey] &&
+        ![kFixes[i].key isEqual:kExtendedSniperKey] && ![kFixes[i].key isEqual:kCameraShakeKey] &&
+        ![kFixes[i].key isEqual:kCutsceneClockKey] && ![kFixes[i].key isEqual:kAltDialogueKey] && ![kFixes[i].key isEqual:kActionCameraKey] &&
+        ![kFixes[i].key isEqual:kStuntJumpCameraKey] &&
+        ![kFixes[i].key isEqual:kTurnIndicatorsKey] && ![kFixes[i].key isEqual:kBulletTracersKey] &&
+        ![kFixes[i].key isEqual:kRunInBackgroundKey] && ![kFixes[i].key isEqual:kPillarboxKey] &&
+        ![kFixes[i].key isEqual:kTransparentMapKey] && ![kFixes[i].key isEqual:kFpsCounterKey])
       Store(d, kFixes[i].key, @(self.fixes[i].state == NSControlStateValueOn));
+  const auto storeToggle = [d](NSPopUpButton* toggle, NSString* key, NSString* in_game_key) {
+    const NSInteger selection = toggle.indexOfSelectedItem;
+    Store(d, in_game_key, @(selection == 2));
+    if (selection >= 0 && selection < 2) Store(d, key, @(selection == 1));
+  };
+  storeToggle(self.centeredCarCamera, kCenteredCarCameraKey, kCenteredCarCameraInGameKey);
+  storeToggle(self.centeredFootCamera, kCenteredFootCameraKey, kCenteredFootCameraInGameKey);
+  storeToggle(self.alwaysRun, kAlwaysRunKey, kAlwaysRunInGameKey);
+  storeToggle(self.autoClimbLadders, kAutoClimbLaddersKey, kAutoClimbLaddersInGameKey);
+  storeToggle(self.scopedMovement, kScopedMovementKey, kScopedMovementInGameKey);
+  storeToggle(self.extendedSniper, kExtendedSniperKey, kExtendedSniperInGameKey);
+  storeToggle(self.cameraShake, kCameraShakeKey, kCameraShakeInGameKey);
+  storeToggle(self.altDialogue, kAltDialogueKey, kAltDialogueInGameKey);
+  Store(d, kCutsceneAudioSyncKey, @(self.cutsceneAudioSync.indexOfSelectedItem));
+  storeToggle(self.actionCamera, kActionCameraKey, kActionCameraInGameKey);
+  storeToggle(self.stuntJumpCamera, kStuntJumpCameraKey, kStuntJumpCameraInGameKey);
+  storeToggle(self.turnIndicators, kTurnIndicatorsKey, kTurnIndicatorsInGameKey);
+  storeToggle(self.bulletTracers, kBulletTracersKey, kBulletTracersInGameKey);
+  storeToggle(self.runInBackground, kRunInBackgroundKey, kRunInBackgroundInGameKey);
+  Store(d, kLetterboxKey, @(self.letterbox.indexOfSelectedItem));
+  storeToggle(self.pillarbox, kPillarboxKey, kPillarboxInGameKey);
+  storeToggle(self.transparentMap, kTransparentMapKey, kTransparentMapInGameKey);
+  storeToggle(self.fpsCounter, kFpsCounterKey, kFpsCounterInGameKey);
+  storeToggle(self.seasonalEvents, kSeasonalEventsKey, kSeasonalEventsInGameKey);
   const NSInteger bloom = self.bloom.indexOfSelectedItem;
   Store(d, kBloomInGameKey, @(bloom == 2));
   if (bloom < 2) Store(d, kBloomKey, @(bloom == 1));
+  const NSInteger filter = self.screenFilter.indexOfSelectedItem;
+  Store(d, kScreenFilterInGameKey, @(filter == kScreenFilterInGame));
+  if (filter >= 0 && filter < kScreenFilterInGame) Store(d, kScreenFilterKey, @(filter));
+  const NSInteger taxi = self.instantStopTaxi.indexOfSelectedItem;
+  Store(d, kInstantStopTaxiInGameKey, @(taxi == 2));
+  if (taxi >= 0 && taxi < 2) Store(d, kInstantStopTaxiKey, @(taxi == 1));
+  const NSInteger wardrobe = self.wardrobeTransition.indexOfSelectedItem;
+  Store(d, kWardrobeTransitionInGameKey, @(wardrobe == 2));
+  if (wardrobe >= 0 && wardrobe < 2) Store(d, kDisableWardrobeTransitionKey, @(wardrobe == 1));
   if (self.achievementsTab.style)
     Store(d, kAchievementStyleKey, AchievementStyleKeys()[self.achievementsTab.style.indexOfSelectedItem]);
   if (self.achievementsTab.place)
