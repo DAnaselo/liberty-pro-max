@@ -199,7 +199,7 @@ selects the port's smoother clock for GTA IV and TLAD.
 <summary>All fixes and options</summary>
 
 <!-- fixes:begin -->
-129 switches in the launcher (Advanced and Extras tabs; the iPad and iPhone have them on their settings screen, and Apple TV has Fixes and Extras tabs). Each one is also an environment variable, `GTAIV_` and the name in capitals in `src/launcher_options.h`. The shader choices there, motion blur among them, are not listed: no launcher shows them, as the extended shaders they belong to are not finished. The launcher sets them to their defaults too; another value takes effect only in a game started without it (see If something goes wrong).
+142 switches in the launcher (Advanced and Extras tabs; the iPad and iPhone have them on their settings screen, and Apple TV has Fixes and Extras tabs). Each one is also an environment variable, `GTAIV_` and the name in capitals in `src/launcher_options.h`. FusionFix shader choices (shadow filter, tree lighting, tree leaves, motion blur and extra dynamic shadows) are listed under FusionFix and take effect when FusionFix extended shaders are enabled.
 
 #### High frame rates
 
@@ -275,12 +275,27 @@ Custom on-foot and vehicle camera delays set independent mouse and controller ho
 
 #### FusionFix
 
-Its mission and model fixes need its update folder in the game folder. Its shaders do not work in the port yet, so their options are not listed.
+Its mission, model and extended shader fixes need its update folder in the game folder.
 
 | Option | Default |
 |---|---|
 | Use FusionFix's mission and model fixes if installed (update folder) | on |
 | Use FusionFix data imported by the Builder | off |
+| Use FusionFix's extended shaders if installed (update folder) | off |
+| FusionFix shaders: tone mapping (highlights not clipped) | off |
+| FusionFix shaders: bloom keeps its colour with tone mapping | on |
+| FusionFix shaders: exposure adapts as on consoles | on |
+| FusionFix shaders: definition (sharper image) | on |
+| FusionFix shaders: unclamped sunlight | off |
+| FusionFix shaders: smooth shorelines | on |
+| FusionFix shaders: smooth light volumes | on |
+| FusionFix shaders: cascaded shadow fixes (atlas, ranges) | on |
+| FusionFix shaders: high resolution cascaded shadows (heavy) | off |
+| FusionFix shaders: volumetric fog | off |
+| Shadow filter (Sharp / Soft / Contact hardening) | Sharp |
+| Tree lighting (PC / PC+ / Console) | PC+ |
+| Tree leaves (PC / PC+ / Console) | PC |
+| Motion blur (Off / 1/8 / 1/4 / 1/2 / Full) | 1/4 |
 
 #### Lights, shadows and effects
 
@@ -300,6 +315,7 @@ Its mission and model fixes need its update folder in the game folder. Its shade
 | Brake lights stay on while your car stands | off |
 | Keep bloom (glow around bright lights) | on |
 | Keep depth of field blur | on |
+| Vehicles cast shadows from street lights (needs FusionFix shaders) | on |
 | The glow of lamps and signs does not cut into what is in front of it | on |
 | Every light casts moving shadows (very slow) | off |
 | Shadow under cars at any distance | on |
@@ -309,6 +325,7 @@ Its mission and model fixes need its update folder in the game folder. Its shade
 | Red and amber glass from broken tail lights and indicators | on |
 | Tracer on every shot | off |
 | TBoGT: tracers drawn in the right place | on |
+| Trees and bushes cast real shadows (needs FusionFix shaders) | on |
 
 #### Gameplay
 

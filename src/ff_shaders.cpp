@@ -64,6 +64,7 @@
 
 #include "hook_util.h"
 #include "option.h"
+#include "seasonal_events.h"
 #include "runtime/lifted.h"
 #include "runtime/runtime.h"
 
@@ -179,9 +180,10 @@ void SkyConstants(Ctx& c);
 void FrameConstants(Ctx& c) {
   if (!Rd32(kWorld) || Rd8(kLoading)) return;
   Saved keep(c);
+  const bool snow = GtaivSeasonalEvent() == SeasonalEvent::Winter;
   // No sway indoors: an interior's plants have no wind.
   const float wind[4] = {Rd8(kInterior) ? 0.0f : F32(kWindAngle),
-                         std::clamp(F32(kTimeScale) * 0.015f, 0.0015f, 0.015f), 0, 0};
+                         snow ? 0.005f : std::clamp(F32(kTimeScale) * 0.015f, 0.0015f, 0.015f), 0, 0};
   SetConstant(c, false, 233, wind);
   const Settings& s = Prefs();
   FfTimecycExt ext;
@@ -213,7 +215,7 @@ void FrameConstants(Ctx& c) {
   const float definition = s.definition ? 1.0f : 0.0f;
   // The menu's background is blurred behind the map tab.
   const float menu_blur = Rd8(kMenuActive) && Rd32(kMenuTab) == 3 ? 1.0f : 0.0f;
-  const float settings[4] = {definition, 0.0f, menu_blur, kTreeAlpha[s.tree_alpha]};
+  const float settings[4] = {definition, snow ? 1.0f : 0.0f, menu_blur, kTreeAlpha[s.tree_alpha]};
   SetConstant(c, true, 221, settings);
   const float step = std::max(F32(kTimeStep), 1e-4f);
   // GTAIV_MOTION_BLUR=0-4: off, 1/8, 1/4 (the default), 1/2, full.

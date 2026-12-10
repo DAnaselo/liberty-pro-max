@@ -1033,6 +1033,40 @@ void TestCrouchCameraTimingOption() {
   [d removePersistentDomainForName:suite];
 }
 
+void TestFusionFixShadersOptions() {
+  NSString* suite = @"launcher_options_test.ff_shaders";
+  NSUserDefaults* d = [[NSUserDefaults alloc] initWithSuiteName:suite];
+  [d removePersistentDomainForName:suite];
+  RegisterDefaults(d);
+
+  const Fix* master = Find(@"FusionFixShaders");
+  EXPECT(master && !master->on && !master->extra && !master->hidden && AdvancedFixShown(*master));
+  EXPECT(!FixRequiresFusionFixShaders(*master));
+
+  const Fix* tree = Find(@"TreeShadows");
+  const Fix* tone = Find(@"FFToneMapping");
+  const Fix* veh = Find(@"VehicleNightShadows");
+  EXPECT(tree && !tree->hidden && AdvancedFixShown(*tree) && FixRequiresFusionFixShaders(*tree));
+  EXPECT(tone && !tone->hidden && AdvancedFixShown(*tone) && FixRequiresFusionFixShaders(*tone));
+  EXPECT(veh && !veh->hidden && AdvancedFixShown(*veh) && FixRequiresFusionFixShaders(*veh));
+
+  ApplyOptions(d);
+  EXPECT(std::getenv("GTAIV_FF_SHADERS") && std::strcmp(std::getenv("GTAIV_FF_SHADERS"), "0") == 0);
+  EXPECT(std::getenv("GTAIV_EXTRA_DYNAMIC_SHADOWS") &&
+         std::strcmp(std::getenv("GTAIV_EXTRA_DYNAMIC_SHADOWS"), "2") == 0);
+
+  [d setBool:YES forKey:@"FusionFixShaders"];
+  [d setInteger:3 forKey:@"FFExtraDynamicShadows"];
+  [d setInteger:2 forKey:@"FFShadowFilter"];
+  ApplyOptions(d);
+  EXPECT(std::getenv("GTAIV_FF_SHADERS") && std::strcmp(std::getenv("GTAIV_FF_SHADERS"), "1") == 0);
+  EXPECT(std::getenv("GTAIV_EXTRA_DYNAMIC_SHADOWS") &&
+         std::strcmp(std::getenv("GTAIV_EXTRA_DYNAMIC_SHADOWS"), "3") == 0);
+  EXPECT(std::getenv("GTAIV_FF_SHADOW_FILTER") &&
+         std::strcmp(std::getenv("GTAIV_FF_SHADOW_FILTER"), "2") == 0);
+  [d removePersistentDomainForName:suite];
+}
+
 }  // namespace
 
 int main() {
@@ -1090,6 +1124,7 @@ int main() {
     TestPadIconsStyle();
     TestRawInputOption();
     TestCrouchCameraTimingOption();
+    TestFusionFixShadersOptions();
   }
   if (g_failures) return 1;
   std::puts("launcher_options_test: ok");

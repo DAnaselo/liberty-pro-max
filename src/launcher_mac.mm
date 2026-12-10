@@ -498,6 +498,8 @@ static NSString* AchievementGameTitle(gtaiv::achievements::Game game) {
 @property(strong) NSButton* executions;
 @property(strong) NSMutableArray<NSButton*>* fixes;
 @property(strong) NSMutableArray<NSPopUpButton*>* shaderChoices;
+@property(strong) NSButton* fusionFixShadersCheck;
+@property(strong) NSMutableArray<NSButton*>* fusionFixShaderChecks;
 @property(strong) NSMutableArray<NSPopUpButton*>* cameraChoices;
 @property(strong) NSMutableArray<NSPopUpButton*>* sensitivityChoices;
 @property(strong) NSButton* skip;
@@ -710,6 +712,7 @@ constexpr CGFloat kWindowWidth = 760, kNoteWidth = 520;
   self.cameraChoices = [NSMutableArray new];
   self.sensitivityChoices = [NSMutableArray new];
   self.shaderChoices = [NSMutableArray new];
+  self.fusionFixShaderChecks = [NSMutableArray new];
   self.instantStopTaxi = [self popup:@[@"Off", @"On", @"Use in-game setting (Controls)"]
                             selected:InstantStopTaxiSelection(d)];
   [rows addObject:@[[self label:@"Instant Stop Taxi (FusionFix):"], self.instantStopTaxi]];
@@ -719,7 +722,7 @@ constexpr CGFloat kWindowWidth = 760, kNoteWidth = 520;
   for (const ShaderChoice& sc : kShaderChoices) {
     NSPopUpButton* p = [self popup:sc.items
                           selected:std::clamp<NSInteger>([d integerForKey:sc.key], 0, NSInteger(sc.items.count) - 1)];
-    [self.shaderChoices addObject:p];  // (not shown: FixShown)
+    [self.shaderChoices addObject:p];
   }
   // The fixes on the Advanced tab, the port's own additions on Extras.
   self.fixes = [NSMutableArray new];
@@ -867,6 +870,15 @@ constexpr CGFloat kWindowWidth = 760, kNoteWidth = 520;
     } else if (AdvancedFixShown(f)) {
       [rows addObject:@[ fixesLabelled ? NSGridCell.emptyContentView : [self label:@"Fixes:"], b ]];
       fixesLabelled = YES;
+      if ([f.key isEqualToString:@"FusionFixShaders"]) {
+        self.fusionFixShadersCheck = b;
+        b.target = self;
+        b.action = @selector(fusionFixShadersChanged:);
+        for (NSUInteger i = 0; i < self.shaderChoices.count; i++)
+          [rows addObject:@[ [self label:kShaderChoices[i].title], self.shaderChoices[i] ]];
+      } else if (FixRequiresFusionFixShaders(f)) {
+        [self.fusionFixShaderChecks addObject:b];
+      }
       for (const CameraChoice& choice : CameraChoices()) {
         if (![f.key isEqual:choice.owner]) continue;
         NSPopUpButton* popup = [self popup:choice.items selected:CameraChoiceIndex(d, choice)];
@@ -914,6 +926,7 @@ constexpr CGFloat kWindowWidth = 760, kNoteWidth = 520;
   self.rayTracing.target = self;
   self.rayTracing.action = @selector(rayTracingChanged:);
   [self rayTracingChanged:nil];
+  [self fusionFixShadersChanged:nil];
 
   // The Advanced grid scrolls: it outgrows the tab.
   NSScrollView* advScroll = [NSScrollView new];
@@ -1183,6 +1196,12 @@ constexpr CGFloat kWindowWidth = 760, kNoteWidth = 520;
 
 - (void)padIconsChanged:(id)sender {
   self.padIconsStyle.enabled = self.padIconsCheck.state == NSControlStateValueOn;
+}
+
+- (void)fusionFixShadersChanged:(id)sender {
+  const BOOL on = self.fusionFixShadersCheck && self.fusionFixShadersCheck.state == NSControlStateValueOn;
+  for (NSPopUpButton* p in self.shaderChoices) p.enabled = on;
+  for (NSButton* b in self.fusionFixShaderChecks) b.enabled = on;
 }
 
 - (void)tabView:(NSTabView*)tabView didSelectTabViewItem:(NSTabViewItem*)item {

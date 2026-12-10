@@ -56,9 +56,10 @@ GROUPS = [
     ('Wide screens and the interface', '',
      'FPS_COUNTER FPS_COUNTER_MEMORY PAUSE_MAP_ASPECT TRANSPARENT_MAP CUTSCENE_PILLARS WEB_PAGES CURSOR_SIZE HIDE_CURSOR_ON_PAD RETICLE_HEALTH RADAR_ZOOM_DELAY '
      'INSTANT_MENUS SKIP_LOADING_SPINNER MENU_RIGHT_CLICK MENU_EXTRA_INFO PAUSE_INFO_SPACING LONG_MENU_LISTS'),
-    ("FusionFix", "Its mission and model fixes need its update folder in the game folder. Its shaders do not "
-     "work in the port yet, so their options are not listed.",
-     'FF_DATA FF_BUNDLE'),
+    ("FusionFix", "Its mission, model and extended shader fixes need its update folder in the game folder.",
+     'FF_DATA FF_BUNDLE FF_SHADERS FF_TONE_MAPPING FF_NO_BLOOM_COLOR_SHIFT FF_AUTO_EXPOSURE FF_DEFINITION '
+     'FF_UNCLAMP_LIGHTING FF_SMOOTH_SHORELINES FF_SMOOTH_LIGHT_VOLUMES FF_CASCADE_SHADOWS FF_HIGH_RES_SHADOWS '
+     'FF_VOLUMETRIC_FOG'),
     ('Lights, shadows and effects', '',
      'SIGN_GLOW_FIX LOD_LIGHTS CONSOLE_REFLECTIONS MIRROR_OFFSET WATER_TILING CORONA_LIMIT REVERSING_LIGHTS RAIN_LIGHTING '
      'HELI_SEARCHLIGHTS NIGHT_SHADOW_RESOLUTION NIGHT_SHADOW_STABLE BRAKE_LIGHTS_STOPPED BLOOM DEPTH_OF_FIELD '
@@ -81,15 +82,11 @@ EXTRAS = ('Extras', "This port's own additions, on the launcher's Extras tab (a 
 
 
 def table(fixes, choices):
-    """The page's lines: the count, then a table per group. The choices are
-    not listed: no launcher shows them (FixShown, launcher_mac.mm,
-    launcher_ios.mm's kShaders)."""
+    """The page's lines: the count, then a table per group."""
     out = []
     named = set()
-    # FusionFix's shader options are hidden in the launchers too (FixShown).
-    shown = lambda e: e in ('FF_DATA', 'FF_BUNDLE') or not e.startswith('FF_')
     rows = {f.env: f'| {f.title} | {"on" if f.on else "off"} |' for f in fixes
-            if not f.extra and not f.hidden and shown(f.env) and 'needs FusionFix shaders' not in f.title}
+            if not f.extra and not f.hidden}
     extras = [f'| {f.title} | {"on" if f.on else "off"} |' for f in fixes if f.extra and not f.hidden]
 
     def group(title, note, present):
@@ -102,6 +99,9 @@ def table(fixes, choices):
         envs = envs.split()
         named.update(envs)
         present = [rows[e] for e in envs if e in rows]
+        if title == 'FusionFix' and choices:
+            present += [f'| {c_title} ({" / ".join(items)}) | {items[default]} |'
+                        for _, c_title, items, default in choices]
         if present:
             out += group(title, note, present)
     other = [rows[e] for e in rows if e not in named]
@@ -112,10 +112,9 @@ def table(fixes, choices):
     total = len(rows) + len(extras)
     return [f'{total} switches in the launcher (Advanced and Extras tabs; the iPad and iPhone '
             'have them on their settings screen, and Apple TV has Fixes and Extras tabs). Each one is also an environment variable, `GTAIV_` and '
-            'the name in capitals in `src/launcher_options.h`. The shader choices there, motion blur '
-            'among them, are not listed: no launcher shows them, as the extended shaders they belong to '
-            'are not finished. The launcher sets them to their defaults too; another value takes effect '
-            'only in a game started without it (see If something goes wrong).', ''] + out
+            'the name in capitals in `src/launcher_options.h`. FusionFix shader choices (shadow filter, '
+            'tree lighting, tree leaves, motion blur and extra dynamic shadows) are listed under FusionFix '
+            'and take effect when FusionFix extended shaders are enabled.', ''] + out
 
 
 def main():

@@ -872,6 +872,7 @@ hook 00A607AC 00A607B1   # the same, second call
 hook 009D1FC2 009D1FC8   # extended sniper: lighter recoil for the local scoped weapon
 # Tree shadows (src/tree_shadows.cpp).
 hook 00AC68D2 00AC68D7   # tree shadows: IDE instance models (trees, bushes) made base models
+hook 00AC6920 00AC6925   # extra dynamic shadows: IDE CBaseModelInfo::SetFlags shadow-flag restore (src/tree_shadows.cpp)
 # The lights' shadow atlas not drawn while ray-traced shadows replace it (src/shadows_lights.cpp).
 replace 00C532F0 CRenderPhaseWarpShadow_BuildDrawList   # the lights' shadow atlas's draw list
 # Impostors and cascaded shadows (src/render_misc2.cpp).

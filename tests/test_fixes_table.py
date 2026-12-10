@@ -62,8 +62,8 @@ class TableTests(unittest.TestCase):
         self.assertIn('| Death music "cut" | off |', self.group('Gameplay'))
         self.assertEqual(self.group('Other'), ['| Not in a group | on |'])
 
-    def test_choices_no_launcher_shows_are_left_out(self):
-        self.assertFalse(any('Motion blur' in l for l in self.lines if l.startswith('| ')))
+    def test_shader_choices_are_listed_under_fusionfix(self):
+        self.assertIn('| Motion blur (Off / Full) | Full |', self.group('FusionFix'))
 
     def test_count_includes_the_extras(self):
         self.assertTrue(self.lines[0].startswith('5 switches'), self.lines[0])
@@ -92,7 +92,6 @@ class FallbackTests(unittest.TestCase):
 
     # Read with OptionOn but not switches of the table, with why.
     NOT_IN_TABLE = {
-        'GTAIV_FF_SHADERS': 'the extended shaders, unfinished: no launcher option',
         'GTAIV_TURN_LOG': 'a log of the turn indicators for development',
         'GTAIV_PAD_FEEDBACK_LOG': "a log of what the DualSense option reads from the game, for development",
         'GTAIV_MODS': "the General tab's Load mods (kModsKey), on, not a kFixes row",
