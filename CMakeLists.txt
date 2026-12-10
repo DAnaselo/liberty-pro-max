@@ -50,7 +50,7 @@ if(TARGET gtaiv_lifted)
     src/cjk_font.cpp
     src/high_fps_fixes.cpp
     src/update_folder.cpp
-    src/ff_shaders.cpp
+    src/ff_shaders.cpp src/ff_postfx.cpp
     src/coronas.cpp
     src/camera_controls.cpp src/shadows_lights.cpp src/render_misc.cpp src/gameplay_misc.cpp src/stability.cpp src/vehicles_misc.cpp
     src/camera_controls2.cpp src/raw_input.cpp src/tree_shadows.cpp src/render_misc2.cpp src/ff_timecycext.cpp src/gameplay_misc2.cpp src/stability2.cpp
@@ -316,6 +316,10 @@ if(GTAIV_TESTS AND NOT RECOMP_IOS)
   add_executable(gtaiv_extra_dynamic_shadows_test tests/extra_dynamic_shadows_test.cpp)
   target_include_directories(gtaiv_extra_dynamic_shadows_test PRIVATE src)
   add_test(NAME extra_dynamic_shadows COMMAND gtaiv_extra_dynamic_shadows_test)
+  add_executable(gtaiv_ff_postfx_shaders_test tests/ff_postfx_shaders_test.cpp)
+  target_include_directories(gtaiv_ff_postfx_shaders_test PRIVATE src)
+  target_link_libraries(gtaiv_ff_postfx_shaders_test PRIVATE recomp_hlsl)
+  add_test(NAME ff_postfx_shaders COMMAND gtaiv_ff_postfx_shaders_test)
   # The tools' Python tests (tests/test_*.py), so that ctest runs them too.
   find_package(Python3 COMPONENTS Interpreter)
   if(Python3_FOUND)

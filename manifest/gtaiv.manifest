@@ -646,6 +646,12 @@ hook 00AC4DE8 00AC4DEF   # shader folder: win32_30 with FusionFix's shaders
 # FusionFix's shader constants (src/ff_shaders.cpp), with its shaders only.
 hook 005B62A8 005B62AD   # grcSetup::BeginDraw: the frame's constants
 hook 004142BE 004142C3   # a viewport made current: logarithmic depth constants
+# FusionFix's post-processing pipeline (src/ff_postfx.cpp), with its shaders only.
+hook 0088C9B0 0088C9B5   # DrawCallFog: pre-alpha depth & HDR copy before alpha/particles
+hook 0088E038 0088E03D   # DrawCallPostFX: intercept final rage_postfx draw
+hook 0088C7C7 0088C7CC   # DrawPrimitivePostFX: dispatch NewFog / NewPostFX passes
+hook 00CA227D 00CA2282   # DrawSky: bind _DEFERRED_GBUFFER_0_ RT1 for SunShafts cloud mask
+replace 0069A0C0 SetCommonParticleVars   # raindrop refraction: bind FullScreenTex_temp1 to FrameMap
 hook 00A38B65 00A38B6D   # environment reflections: 1.0, not 0.6
 hook 008FEAEC 008FEAF3   # cars spawn with dirt and reflections as on consoles
 hook 00B98343 00B98345

@@ -199,7 +199,7 @@ selects the port's smoother clock for GTA IV and TLAD.
 <summary>All fixes and options</summary>
 
 <!-- fixes:begin -->
-142 switches in the launcher (Advanced and Extras tabs; the iPad and iPhone have them on their settings screen, and Apple TV has Fixes and Extras tabs). Each one is also an environment variable, `GTAIV_` and the name in capitals in `src/launcher_options.h`. FusionFix shader choices (shadow filter, tree lighting, tree leaves, motion blur and extra dynamic shadows) are listed under FusionFix and take effect when FusionFix extended shaders are enabled.
+147 switches in the launcher (Advanced and Extras tabs; the iPad and iPhone have them on their settings screen, and Apple TV has Fixes and Extras tabs). Each one is also an environment variable, `GTAIV_` and the name in capitals in `src/launcher_options.h`. FusionFix shader choices (shadow filter, tree lighting, tree leaves, motion blur and extra dynamic shadows) are listed under FusionFix and take effect when FusionFix extended shaders are enabled.
 
 #### High frame rates
 
@@ -292,6 +292,11 @@ Its mission, model and extended shader fixes need its update folder in the game 
 | FusionFix shaders: cascaded shadow fixes (atlas, ranges) | on |
 | FusionFix shaders: high resolution cascaded shadows (heavy) | off |
 | FusionFix shaders: volumetric fog | off |
+| FusionFix shaders: pre-alpha depth buffer copy | on |
+| FusionFix shaders: raindrop scene refraction | on |
+| FusionFix shaders: stipple filter (smooth screen-door fades) | on |
+| FusionFix shaders: separated depth of field | on |
+| FusionFix shaders: sun shafts | on |
 | Shadow filter (Sharp / Soft / Contact hardening) | Sharp |
 | Tree lighting (PC / PC+ / Console) | PC+ |
 | Tree leaves (PC / PC+ / Console) | PC |
