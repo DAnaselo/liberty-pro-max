@@ -26,6 +26,34 @@ int main() {
     for (const auto& r : kTvResolutions) check(r.w <= 1920 && r.h <= 1080,"untested 4K mode is not offered");
     for (NSInteger i = 0; i < MobileFixCount(true); i++)
       check(![MobileFix(i,true).key isEqual:@"SaveSync"],"no unsupported iCloud save sync on TV");
+    for (bool tv : {false, true}) {
+      RegisterMobileDefaults(d, tv);
+      check(MobileFixRowCount(tv) == MobileFixCount(tv) + std::size(CameraChoices()), "all camera choices are present");
+      NSInteger fixes = 0, choices = 0;
+      NSString* parent = nil;
+      for (NSInteger i = 0; i < MobileFixRowCount(tv); ++i) {
+        const MobileFixRow row = MobileFixAtRow(i, tv);
+        check((row.fix != nullptr) != (row.choice != nullptr), "row contains exactly one setting");
+        if (row.fix) {
+          check(row.fix == &MobileFix(fixes++, tv), "existing fix order is preserved");
+          parent = row.fix->key;
+        } else if (row.choice) {
+          const CameraChoice& choice = *row.choice;
+          ++choices;
+          check([choice.owner isEqual:parent], "camera choices follow their own switch");
+          check(![d boolForKey:parent], "custom camera switches default Off");
+          check(CameraChoiceIndex(d, choice) == choice.initial, "camera choice keeps its feature default");
+          [d setInteger:NSInteger(choice.items.count) + 1 forKey:choice.key];
+        }
+      }
+      check(choices == std::size(CameraChoices()), "all camera choices are reachable");
+      ApplyMobileOptions(d, tv, 60);
+      for (const CameraChoice& choice : CameraChoices()) {
+        const auto expected = std::to_string(choice.items.count - 1);
+        check(getenv(choice.env) && expected == getenv(choice.env), "camera choice clamps at its own maximum");
+        [d removeObjectForKey:choice.key];
+      }
+    }
     [d setInteger:1 forKey:kTvResolutionKey];
     [d setInteger:1 forKey:kTvFrameLimitKey];
     [d setBool:YES forKey:kHudKey];
@@ -73,6 +101,80 @@ int main() {
         check(getenv(f.env) && std::strcmp(getenv(f.env),on ? "1" : "0") == 0,f.env);
       }
     }
+    [d removeObjectForKey:kCenteredCarCamera.key];
+    [d removeObjectForKey:kCenteredFootCamera.key];
+    for (bool tv : {false,true}) {
+      check(kCenteredCarCamera.Selection(d) == 0 && kCenteredFootCamera.Selection(d) == 0,
+            "both centred camera settings default Off");
+      kCenteredCarCamera.StoreSelection(d, 1);
+      kCenteredFootCamera.StoreSelection(d, 1);
+      kCenteredFootCamera.StoreSelection(d, 2);
+      ApplyMobileOptions(d,tv,60);
+      check(kCenteredFootCamera.Selection(d) == 2,"launcher remembers on-foot Controls ownership");
+      check([d boolForKey:kCenteredFootCamera.key],"Controls preserves the earlier on-foot On choice");
+      check(getenv(kCenteredFootCamera.ownerEnv) &&
+            std::strcmp(getenv(kCenteredFootCamera.ownerEnv),"menu") == 0,
+            "on-foot Controls ownership reaches the game");
+      check(kCenteredCarCamera.Selection(d) == 1 && !getenv(kCenteredCarCamera.ownerEnv),
+            "delegating on-foot centring leaves car centring with the launcher");
+      kCenteredCarCamera.StoreSelection(d, 2);
+      kCenteredFootCamera.StoreSelection(d, 0);
+      ApplyMobileOptions(d,tv,60);
+      check(!getenv(kCenteredFootCamera.ownerEnv),"Off clears on-foot Controls ownership");
+      check(std::strcmp(getenv("GTAIV_CENTERED_FOOT_CAMERA"),"0") == 0,"on-foot Off reaches the game");
+      check(getenv(kCenteredCarCamera.ownerEnv) &&
+            std::strcmp(getenv(kCenteredCarCamera.ownerEnv),"menu") == 0,
+            "clearing on-foot ownership preserves car Controls ownership");
+      kCenteredCarCamera.StoreSelection(d, 0);
+      ApplyMobileOptions(d,tv,60);
+      check(!getenv(kCenteredCarCamera.ownerEnv),"Off clears car Controls ownership");
+      check(std::strcmp(getenv("GTAIV_CENTERED_CAR_CAMERA"),"0") == 0,"car Off reaches the game");
+    }
+    [d removeObjectForKey:kScopedMovement.key];
+    kExtendedScope.StoreSelection(d,2);
+    for (bool tv : {false,true}) {
+      check(kScopedMovement.Selection(d) == 1,"scoped movement defaults On in the launcher");
+      kScopedMovement.StoreSelection(d, 0);
+      kScopedMovement.StoreSelection(d, 2);
+      ApplyMobileOptions(d,tv,60);
+      check(kScopedMovement.Selection(d) == 2,"launcher remembers Scoped Movement ownership");
+      check(getenv("GTAIV_SNIPER_MOVEMENT_OWNER") &&
+            std::strcmp(getenv("GTAIV_SNIPER_MOVEMENT_OWNER"),"menu") == 0,
+            "Scoped Movement ownership reaches the game");
+      check(std::strcmp(getenv("GTAIV_SNIPER_MOVEMENT"),"0") == 0,
+            "delegating Scoped Movement preserves the earlier Off value");
+      const char* scopeOwner = getenv("GTAIV_EXTENDED_SNIPER_OWNER");
+      check(scopeOwner && std::strcmp(scopeOwner,"menu") == 0,
+            "Scoped Movement does not set the Extended Scope owner");
+      kScopedMovement.StoreSelection(d, 1);
+      ApplyMobileOptions(d,tv,60);
+      check(getenv("GTAIV_SNIPER_MOVEMENT_OWNER") == nullptr,"On clears Scoped Movement ownership");
+      check(std::strcmp(getenv("GTAIV_SNIPER_MOVEMENT"),"1") == 0,"Scoped Movement On reaches the game");
+    }
+    kExtendedScope.StoreSelection(d,0);
+    [d removeObjectForKey:kExtendedScope.key];
+    kScopedMovement.StoreSelection(d,2);
+    for (bool tv : {false,true}) {
+      check(kExtendedScope.Selection(d) == 0,"extended scope defaults Off in the launcher");
+      kExtendedScope.StoreSelection(d, 1);
+      kExtendedScope.StoreSelection(d, 2);
+      ApplyMobileOptions(d,tv,60);
+      check(kExtendedScope.Selection(d) == 2,"launcher remembers Extended Scope ownership");
+      check(getenv("GTAIV_EXTENDED_SNIPER_OWNER") &&
+            std::strcmp(getenv("GTAIV_EXTENDED_SNIPER_OWNER"),"menu") == 0,
+            "Extended Scope ownership reaches the game");
+      check(std::strcmp(getenv("GTAIV_EXTENDED_SNIPER"),"1") == 0,
+            "delegating Extended Scope preserves the earlier On value");
+      const char* movementOwner = getenv("GTAIV_SNIPER_MOVEMENT_OWNER");
+      check(movementOwner && std::strcmp(movementOwner,"menu") == 0,
+            "Extended Scope does not set the Scoped Movement owner");
+      kExtendedScope.StoreSelection(d, 0);
+      ApplyMobileOptions(d,tv,60);
+      check(getenv("GTAIV_EXTENDED_SNIPER_OWNER") == nullptr,"Off clears Extended Scope ownership");
+      check(std::strcmp(getenv("GTAIV_EXTENDED_SNIPER"),"0") == 0,"Extended Scope Off reaches the game");
+    }
+    kScopedMovement.StoreSelection(d,1);
+    ApplyMobileOptions(d,true,60);
     [d removePersistentDomainForName:suite];
     NSString* install = [NSTemporaryDirectory() stringByAppendingPathComponent:NSUUID.UUID.UUIDString];
     [NSFileManager.defaultManager createDirectoryAtPath:install withIntermediateDirectories:YES attributes:nil error:nil];

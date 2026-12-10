@@ -183,7 +183,7 @@ static NSArray* GraphicsRows() {
     case kGame: return GameRows().count + (TARGET_OS_TV ? 1 : 0);
     case kExtrasSection: return ExtraCount();
     case kGraphics: return GraphicsRows().count;
-    case kFixesSection: return MobileFixCount(TARGET_OS_TV);
+    case kFixesSection: return MobileFixRowCount(true);
     default: return std::size(kShaderChoices);
   }
 }
@@ -210,12 +210,20 @@ static NSInteger AaValue(NSInteger seg) { return seg == 1 ? 1 : seg == 2 ? 3 : 0
     return @[row[0],row[1],@[]];
   }
   if (self.displayedSection == kGraphics) return GraphicsRows()[ip.row];
+  if (self.displayedSection == kFixesSection) {
+    const MobileFixRow row = MobileFixAtRow(ip.row, true);
+    if (const CameraChoice* choice = row.choice) return @[choice->title, choice->key, choice->items];
+    return @[row.fix->title, row.fix->key, @[]];
+  }
   const Fix& f = self.displayedSection == kExtrasSection ? ExtraAt(ip.row) : MobileFix(ip.row,true);
+  if (const auto* choice = ControlsToggleForKey(f.key))
+    return @[choice->title,f.key,@[@"Off",@"On",@"Use in-game setting (Controls)"]];
   return @[f.title,f.key,@[]];
 }
 - (NSInteger)tvValue:(NSString*)key {
   if ([key isEqual:kAntiAliasingKey]) return AaSegment([_d integerForKey:key]);
   if ([key isEqual:kHudKey]) return [_d boolForKey:key] ? 1 : 0;
+  if (const auto* choice = ControlsToggleForKey(key)) return choice->Selection(_d);
   return [_d integerForKey:key];
 }
 - (void)updateTvCellColors:(UITableViewCell*)cell focused:(BOOL)focused {
@@ -323,7 +331,8 @@ static NSInteger AaValue(NSInteger seg) { return seg == 1 ? 1 : seg == 2 ? 3 : 0
     [choices addAction:[UIAlertAction actionWithTitle:title style:UIAlertActionStyleDefault handler:^(UIAlertAction*) {
       LpmLauncher* controller = weakSelf;
       if (!controller) return;
-      if ([key isEqual:kHudKey]) [controller->_d setBool:i == 1 forKey:key];
+      if (const auto* choice = ControlsToggleForKey(key)) choice->StoreSelection(controller->_d,i);
+      else if ([key isEqual:kHudKey]) [controller->_d setBool:i == 1 forKey:key];
       else [controller->_d setInteger:[key isEqual:kAntiAliasingKey] ? AaValue(i) : i forKey:key];
       [controller refreshTvRows];
     }]];

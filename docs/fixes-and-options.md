@@ -193,7 +193,7 @@ selects the port's smoother clock for GTA IV and TLAD.
 <summary>All fixes and options</summary>
 
 <!-- fixes:begin -->
-120 switches in the launcher (Advanced and Extras tabs; the iPad and iPhone have them on their settings screen, and Apple TV has Fixes and Extras tabs). Each one is also an environment variable, `GTAIV_` and the name in capitals in `src/launcher_options.h`. The shader choices there, motion blur among them, are not listed: no launcher shows them, as the extended shaders they belong to are not finished. The launcher sets them to their defaults too; another value takes effect only in a game started without it (see If something goes wrong).
+124 switches in the launcher (Advanced and Extras tabs; the iPad and iPhone have them on their settings screen, and Apple TV has Fixes and Extras tabs). Each one is also an environment variable, `GTAIV_` and the name in capitals in `src/launcher_options.h`. The shader choices there, motion blur among them, are not listed: no launcher shows them, as the extended shaders they belong to are not finished. The launcher sets them to their defaults too; another value takes effect only in a game started without it (see If something goes wrong).
 
 #### High frame rates
 
@@ -217,6 +217,8 @@ The game was made for 30 fps; these keep it right at any frame rate.
 
 #### Cameras
 
+Custom on-foot and vehicle camera delays set independent mouse and controller hold times from 0 to 4.5 seconds. Custom vehicle return speeds set separate mouse and controller values from 0 to 7. The delay still applies before return speed.
+
 | Option | Default |
 |---|---|
 | No forced camera centring at the edge of cover | on |
@@ -230,6 +232,9 @@ The game was made for 30 fps; these keep it right at any frame rate.
 | On-foot camera centred behind the player | off |
 | On foot with a gamepad: camera waits 2 s before recentring | off |
 | In vehicles: camera waits 2 s before recentring | off |
+| Custom on-foot camera delays | off |
+| Custom vehicle camera delays | off |
+| Custom vehicle camera return speeds | off |
 | Aiming zoom remembered between aims (as on Xbox) | off |
 | First-person helicopter reticle with a gamepad | on |
 | Stunt jumps: mouse wheel sets the slow motion | on |
@@ -316,6 +321,7 @@ Its mission and model fixes need its update folder in the game folder. Its shade
 | Parked vehicles keep their wheels turned | off |
 | Always run (tap sprint: run or jog, hold: sprint) | off |
 | Sniper rifles aim over the shoulder; Jump toggles the scope | off |
+| Lighter recoil during Extended Scope shoulder aim | off |
 | Distant traffic on every road at any height | on |
 | Missions play the alternative car banter | off |
 

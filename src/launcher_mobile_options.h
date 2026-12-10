@@ -63,6 +63,26 @@ inline const Fix& MobileFix(NSInteger index, bool tv) {
   for (const Fix& f : kFixes) if (MobileFixShown(f,tv) && index-- == 0) return f;
   return kFixes[0];
 }
+// Keep the camera choices directly below the fix they configure.
+struct MobileFixRow {
+  const Fix* fix = nullptr;
+  const CameraChoice* choice = nullptr;
+};
+
+inline NSInteger MobileFixRowCount(bool tv) {
+  return MobileFixCount(tv) + std::size(CameraChoices());
+}
+
+inline MobileFixRow MobileFixAtRow(NSInteger index, bool tv) {
+  for (const Fix& fix : kFixes) {
+    if (!MobileFixShown(fix, tv)) continue;
+    if (index-- == 0) return {&fix, nullptr};
+    for (const CameraChoice& choice : CameraChoices())
+      if ([fix.key isEqual:choice.owner] && index-- == 0) return {nullptr, &choice};
+  }
+  return {};
+}
+
 inline void RegisterMobileDefaults(NSUserDefaults* d, bool tv) {
   RegisterDefaults(d);
   if (tv) {

@@ -10,7 +10,7 @@
 //   GTAIV_EXTENDED_SNIPER (off, as FusionFix): weapons with a scope (the
 //     FIRST_PERSON flag of weaponinfo.xml) aim over the shoulder like the
 //     others; Jump while aiming one puts the scope up, Jump again takes it
-//     down. Scoped weapons use less recoil in shoulder aim;
+//     down. GTAIV_EXTENDED_SCOPE_RECOIL enables lighter shoulder recoil;
 //   GTAIV_DRIVEBY_FOV_FIX (on, as ZolikaPatch): the game camera's field of
 //     view is not widened with height (camera above 50 m) while the player
 //     does a drive-by, so the shots land in the middle of the crosshair.
@@ -19,6 +19,7 @@
 //     high above ground level" points at.
 
 #include <algorithm>
+#include <atomic>
 #include <cstdint>
 #include <cstring>
 
@@ -180,7 +181,7 @@ void hook_00C0E758(Ctx& c) { CmpFlags<1>(c, NoSprintIndoors(), 0); }
 // The game reads that bit to pick the scope camera (00A77180, 00A77286)
 // and its reticle (004A8DCA); with the option it is taken away there
 // unless the player asked for the scope.
-bool GtaivExtendedSniper();  // display_menu.cpp
+bool GtaivExtendedSniper();
 namespace {
 
 constexpr uint32_t kTaskAimGun = 0x411; // CTaskSimpleAimGun (1041)
@@ -191,6 +192,15 @@ struct Sniper {
   bool cancel_started = false;
 } g_sniper;
 
+std::atomic<bool> g_sniper_reset_pending{false};
+
+bool ExtendedSniper() {
+  if (g_sniper_reset_pending.load(std::memory_order_relaxed) &&
+      g_sniper_reset_pending.exchange(false, std::memory_order_acquire))
+    g_sniper = {};
+  return GtaivExtendedSniper();
+}
+
 // A live scope camera (type 27): the camera manager's own lookup
 // (009DF560, thiscall on 00F488E8; finished cameras skipped), as the
 // reticle asks it (004A8E31).
@@ -198,6 +208,14 @@ bool InScope(Ctx& c) {
   KeepRegs keep(c);
   c.ecx = 0x00F488E8;
   return CallGuest(c, 0x009DF560, {}) != 0;
+}
+
+// A76440 starts the shoulder camera (type 9). The camera remains live
+// while the firing task replaces the ped's aim task for the shot.
+bool InShoulderAim(Ctx& c) {
+  KeepRegs keep(c);
+  c.ecx = 0x00F488E8;
+  return CallGuest(c, 0x009DF520, {}) != 0;
 }
 
 // CPedWeapons' current weapon (009CBC30, thiscall on ped +2B0) read in
@@ -233,7 +251,7 @@ bool JumpJustPressed(Ctx& c) {
 }
 
 uint32_t SniperFlags(uint32_t flags) {
-  if (GtaivExtendedSniper() && (flags & 8) && (!g_sniper.want_scope || g_sniper.cancel_started)) {
+  if (ExtendedSniper() && (flags & 8) && (!g_sniper.want_scope || g_sniper.cancel_started)) {
     flags &= ~8u;
     if (!g_sniper.want_scope) g_sniper.cancel_started = false;
   }
@@ -245,7 +263,7 @@ uint32_t SniperFlags(uint32_t flags) {
 // takes it down; taken down, aiming stops till the scope camera is gone.
 void WantsToAim(Ctx& c) {
   bool block = false;
-  if (GtaivExtendedSniper()) {
+  if (ExtendedSniper()) {
     const bool in_scope = InScope(c);
     if (JumpJustPressed(c)) {
       const uint32_t ped = PlayerPed();
@@ -263,8 +281,6 @@ void WantsToAim(Ctx& c) {
       block = true;
     else if (!in_scope)
       g_sniper.cancel = false;
-  } else {
-    g_sniper = {};
   }
   if (block)
     c.eax = 0;
@@ -274,16 +290,10 @@ void WantsToAim(Ctx& c) {
 
 }  // namespace
 
-// CWeapon::DoAccuracy's shoulder-aim recoil: the scale in xmm1's low
-// lane becomes 0.1 for the local player's scoped weapon. The displaced
-// x87 multiply supplies the random direction and still runs.
-void hook_009D1FC2(Ctx& c) {
-  if (GtaivExtendedSniper()) {
-    const uint32_t ped = PlayerPed();
-    if (ped && (Rd32(CurrentWeaponInfo(ped) + 0x20) & 8))
-      SetLane0(c.xmm[1], 0.1f);
-  }
-  x87::ArithF32(c.fpu, x87::Op::Mul, Rd32(0x00EDF5F0));
+void GtaivResetExtendedSniper() {
+  // Either live transition starts a new aiming state, even if the player
+  // switches away and back without leaving the pause menu.
+  g_sniper_reset_pending.store(true, std::memory_order_release);
 }
 
 // The camera factory (009DF770, thiscall: type, ...): mov eax, [esp+0C],
@@ -297,6 +307,20 @@ void hook_009DF78E(Ctx& c) { c.eax = Rd32(c.esp + 0x0C); }
 void hook_00A77180(Ctx& c) { c.eax = SniperFlags(Rd32(c.eax + 0x20)); }
 void hook_00A77286(Ctx& c) { c.eax = SniperFlags(Rd32(c.edx + 0x20)); }
 void hook_004A8DCA(Ctx& c) { c.ecx = SniperFlags(Rd32(c.ebx + 0x20)); }
+
+// FusionFix's shoulder-aim recoil scale (ThirteenAG and contributors).
+// In 1.0.8.0, 009D1C90 keeps the firing ped in edi and loads the scale
+// into xmm1 just before this hook. Replay the displaced x87 multiply.
+void hook_009D1FC2(Ctx& c) {
+  static const bool enabled = OptionOn("GTAIV_EXTENDED_SCOPE_RECOIL", false);
+  if (enabled && GtaivExtendedSniper()) {
+    const uint32_t ped = PlayerPed();
+    if (ped && c.edi == ped && (Rd32(CurrentWeaponInfo(ped) + 0x20) & 8) &&
+        !InScope(c) && InShoulderAim(c))
+      SetLane0(c.xmm[1], 0.1f);
+  }
+  x87::ArithF32(c.fpu, x87::Op::Mul, Rd32(0x00EDF5F0));
+}
 
 // The two calls of the player's "wants to aim" in the on-foot aiming
 // decision (inside 00A60260).

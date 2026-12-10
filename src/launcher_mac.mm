@@ -495,6 +495,7 @@ static NSString* AchievementGameTitle(gtaiv::achievements::Game game) {
 @property(strong) NSButton* executions;
 @property(strong) NSMutableArray<NSButton*>* fixes;
 @property(strong) NSMutableArray<NSPopUpButton*>* shaderChoices;
+@property(strong) NSMutableArray<NSPopUpButton*>* cameraChoices;
 @property(strong) NSButton* skip;
 @property(strong) NSButton* play;
 @property(strong) NSTextField* preparing;
@@ -702,6 +703,7 @@ constexpr CGFloat kWindowWidth = 760, kNoteWidth = 520;
                         selected:LetterboxSelection(d)];
   [rows addObject:@[[self label:@"Cutscene Letterbox:"], self.letterbox]];
   [rows addObject:@[[self label:@"Seasonal Events:"], self.seasonalEvents]];
+  self.cameraChoices = [NSMutableArray new];
   self.shaderChoices = [NSMutableArray new];
   self.instantStopTaxi = [self popup:@[@"Off", @"On", @"Use in-game setting (Controls)"]
                             selected:InstantStopTaxiSelection(d)];
@@ -847,6 +849,13 @@ constexpr CGFloat kWindowWidth = 760, kNoteWidth = 520;
     } else if (AdvancedFixShown(f)) {
       [rows addObject:@[ fixesLabelled ? NSGridCell.emptyContentView : [self label:@"Fixes:"], b ]];
       fixesLabelled = YES;
+      for (const CameraChoice& choice : CameraChoices()) {
+        if (![f.key isEqual:choice.owner]) continue;
+        NSPopUpButton* popup = [self popup:choice.items selected:CameraChoiceIndex(d, choice)];
+        popup.identifier = choice.key;
+        [self.cameraChoices addObject:popup];
+        [rows addObject:@[ [self label:choice.title], popup ]];
+      }
     }
   }
   NSGridView* extras = [NSGridView gridViewWithViews:extraRows];
@@ -1065,6 +1074,8 @@ constexpr CGFloat kWindowWidth = 760, kNoteWidth = 520;
   Store(d, kFovInGameKey, @(fov == kFovInGame));
   if (fov >= 0 && fov < kFovInGame) Store(d, kFovKey, @(fov));
   Store(d, kFastLoadingKey, @(self.fastLoading.state == NSControlStateValueOn));
+  for (NSPopUpButton* popup in self.cameraChoices)
+    Store(d, popup.identifier, @(popup.indexOfSelectedItem));
   Store(d, kStunPunchKey, @(self.stunPunch.state == NSControlStateValueOn));
   Store(d, kExecutionsKey, @(self.executions.state == NSControlStateValueOn));
   for (NSUInteger i = 0; i < self.fixes.count; i++)

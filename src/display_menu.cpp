@@ -39,6 +39,7 @@ void GtaivWinterSurfaceFrame();  // winter_surface_effects.cpp
 void GtaivWinterPedestrianFrame();  // winter_pedestrian_reactions.cpp
 
 gaddr GtaivUpdateText(uint32_t hash);  // update_folder.cpp
+void GtaivResetExtendedSniper();
 void GtaivClearTurnIndicators();  // vehicles_misc.cpp
 void GtaivSetPauseOnFocusLoss(bool pause);  // community_fixes.cpp
 
@@ -221,6 +222,7 @@ struct DisplaySetting {
       return;
     }
     value.store(choice, std::memory_order_relaxed);
+    if (spec.id == kExtendedSniper.id) GtaivResetExtendedSniper();
     if (spec.id == kTurnIndicators.id && !choice) GtaivClearTurnIndicators();
     if (spec.id == kFocusPause.id) GtaivSetPauseOnFocusLoss(choice != 0);
     if (spec.id == kBorderless.id) ApplyBorderlessWindow();

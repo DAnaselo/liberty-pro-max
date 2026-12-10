@@ -145,6 +145,35 @@ NSString* const kReflectionsKey = @"ReflectionResolution";
 // rt_support.h.
 NSString* const kRayTracingKey = @"RayTracing";
 NSString* const kFastLoadingKey = @"FastLoading";
+
+struct CameraChoice {
+  NSString* owner;
+  NSString* key;
+  NSString* title;
+  const char* env;
+  NSArray<NSString*>* items;
+  NSInteger initial;
+};
+
+inline const auto& CameraChoices() {
+  static NSArray<NSString*>* const delays =
+      @[ @"0 s", @"0.5 s", @"1 s", @"1.5 s", @"2 s", @"2.5 s", @"3 s", @"3.5 s", @"4 s", @"4.5 s" ];
+  static NSArray<NSString*>* const speeds = @[ @"0 (stock)", @"1", @"2", @"3", @"4", @"5", @"6", @"7" ];
+  static const CameraChoice choices[] = {
+      {@"CustomOnFootCameraDelay", @"OnFootMouseDelay", @"On-foot mouse delay", "GTAIV_ON_FOOT_MOUSE_DELAY_STEPS", delays, 4},
+      {@"CustomOnFootCameraDelay", @"OnFootPadDelay", @"On-foot controller delay", "GTAIV_ON_FOOT_PAD_DELAY_STEPS", delays, 0},
+      {@"CustomVehicleCameraDelay", @"VehicleMouseDelay", @"Vehicle mouse delay", "GTAIV_VEHICLE_MOUSE_DELAY_STEPS", delays, 0},
+      {@"CustomVehicleCameraDelay", @"VehiclePadDelay", @"Vehicle controller delay", "GTAIV_VEHICLE_PAD_DELAY_STEPS", delays, 0},
+      {@"CustomVehicleCameraReturnSpeed", @"VehicleMouseReturnSpeed", @"Vehicle mouse return speed", "GTAIV_VEHICLE_MOUSE_RETURN_SPEED", speeds, 3},
+      {@"CustomVehicleCameraReturnSpeed", @"VehiclePadReturnSpeed", @"Vehicle controller return speed", "GTAIV_VEHICLE_PAD_RETURN_SPEED", speeds, 0},
+  };
+  return choices;
+}
+
+inline NSInteger CameraChoiceIndex(NSUserDefaults* d, const CameraChoice& choice) {
+  return std::clamp<NSInteger>([d integerForKey:choice.key], 0, NSInteger(choice.items.count) - 1);
+}
+
 NSString* const kFovKey = @"ExtraFieldOfView";  // 0-4: +0, +5, +10, +15, +20 degrees
 NSString* const kFovInGameKey = @"ExtraFieldOfViewInGame";
 constexpr NSInteger kFovInGame = 5;
@@ -299,6 +328,48 @@ NSString* const kBulletTracersInGameKey = @"BulletTracersInGame";
 inline NSInteger ControlsToggleSelection(NSUserDefaults* d, NSString* key, NSString* in_game_key) {
   if ([d boolForKey:in_game_key]) return 2;
   return [d boolForKey:key] ? 1 : 0;
+}
+
+// Preserve each launcher override while Controls owns the setting.
+struct ControlsToggleChoice {
+  NSString* key;
+  NSString* inGameKey;
+  NSString* title;
+  const char* ownerEnv;
+
+  NSInteger Selection(NSUserDefaults* d) const {
+    if ([d boolForKey:inGameKey]) return 2;
+    return [d boolForKey:key] ? 1 : 0;
+  }
+
+  void StoreSelection(NSUserDefaults* d, NSInteger selection) const {
+    [d setBool:selection == 2 forKey:inGameKey];
+    if (selection < 2) [d setBool:selection == 1 forKey:key];
+  }
+
+  void ApplyOwner(NSUserDefaults* d) const {
+    if ([d boolForKey:inGameKey]) setenv(ownerEnv, "menu", 1);
+    else unsetenv(ownerEnv);
+  }
+};
+
+const ControlsToggleChoice kCenteredCarCamera = {
+    @"CenteredCarCamera", @"CenteredCarCameraInGame", @"Centred car camera", "GTAIV_CENTERED_CAR_CAMERA_OWNER"};
+const ControlsToggleChoice kCenteredFootCamera = {
+    @"CenteredFootCamera", @"CenteredFootCameraInGame", @"Centred on-foot camera", "GTAIV_CENTERED_FOOT_CAMERA_OWNER"};
+
+const ControlsToggleChoice kScopedMovement = {
+    @"SniperMovement", @"SniperMovementInGame", @"Scoped movement", "GTAIV_SNIPER_MOVEMENT_OWNER"};
+
+const ControlsToggleChoice kExtendedScope = {
+    @"ExtendedSniper", @"ExtendedSniperInGame", @"Extended scope", "GTAIV_EXTENDED_SNIPER_OWNER"};
+
+inline const ControlsToggleChoice* ControlsToggleForKey(NSString* key) {
+  if ([key isEqualToString:kExtendedScope.key]) return &kExtendedScope;
+  if ([key isEqualToString:kScopedMovement.key]) return &kScopedMovement;
+  if ([key isEqualToString:kCenteredCarCamera.key]) return &kCenteredCarCamera;
+  if ([key isEqualToString:kCenteredFootCamera.key]) return &kCenteredFootCamera;
+  return nullptr;
 }
 
 inline void ApplySkipIntroOwner(NSUserDefaults* d) {
@@ -520,6 +591,9 @@ const Fix kFixes[] = {
     {@"DepthOfField", "GTAIV_DEPTH_OF_FIELD", @"Keep depth of field blur"},
     {@"PadCameraDelay", "GTAIV_PAD_CAMERA_DELAY", @"On foot with a gamepad: camera waits 2 s before recentring", false},
     {@"CarCameraDelay", "GTAIV_CAR_CAMERA_DELAY", @"In vehicles: camera waits 2 s before recentring", false},
+    {@"CustomOnFootCameraDelay", "GTAIV_CUSTOM_ON_FOOT_CAMERA_DELAY", @"Custom on-foot camera delays", false},
+    {@"CustomVehicleCameraDelay", "GTAIV_CUSTOM_VEHICLE_CAMERA_DELAY", @"Custom vehicle camera delays", false},
+    {@"CustomVehicleCameraReturnSpeed", "GTAIV_CUSTOM_VEHICLE_CAMERA_RETURN_SPEED", @"Custom vehicle camera return speeds", false},
     {@"AimZoomMemory", "GTAIV_AIM_ZOOM_MEMORY", @"Aiming zoom remembered between aims (as on Xbox)", false},
     {@"HeliPadReticle", "GTAIV_HELI_PAD_RETICLE", @"First-person helicopter reticle with a gamepad", true},
     {@"AutoLadders", "GTAIV_AUTO_LADDERS", @"Climb ladders by walking into them", false},
@@ -557,6 +631,7 @@ const Fix kFixes[] = {
     {@"DrivebyFovFix", "GTAIV_DRIVEBY_FOV_FIX", @"Drive-by shots land in the crosshair when high up"},
     {@"AlwaysRun", "GTAIV_ALWAYS_RUN", @"Always run (tap sprint: run or jog, hold: sprint)", false},
     {@"ExtendedSniper", "GTAIV_EXTENDED_SNIPER", @"Sniper rifles aim over the shoulder; Jump toggles the scope", false},
+    {@"ExtendedScopeRecoil", "GTAIV_EXTENDED_SCOPE_RECOIL", @"Lighter recoil during Extended Scope shoulder aim", false},
     {@"TreeShadows", "GTAIV_TREE_SHADOWS", @"Trees and bushes cast real shadows (needs FusionFix shaders)", true, false, true},
     {@"NoImpostorHeightCutoff", "GTAIV_NO_IMPOSTOR_HEIGHT_CUTOFF", @"Distant traffic on every road at any height"},
     {@"FFHighResShadows", "GTAIV_FF_HIGH_RES_SHADOWS", @"FusionFix shaders: high resolution cascaded shadows (heavy)", false, false, true},
@@ -718,6 +793,7 @@ NSString* ModsFolder() {
 void RegisterDefaults(NSUserDefaults* d) {
   NSMutableDictionary* defaults =
       [NSMutableDictionary dictionaryWithDictionary:@{kHudKey : @YES, kTouchKey : @YES, kSkipIntroKey : @YES, kFastLoadingKey : @YES, kModsKey : @YES, kStunPunchKey : @YES, kExecutionsKey : @YES, kContinueKey : @YES, kSystemLanguageKey : @YES, kMetalFXScaleKey : @1, kTaaSharpeningKey : @2, kAntiAliasingKey : @3, kAchievementStyleKey : @"classic", kAchievementPositionKey : @"default"}];
+  for (const CameraChoice& choice : CameraChoices()) defaults[choice.key] = @(choice.initial);
   for (const Fix& f : kFixes) defaults[f.key] = @(f.on);
   for (const ShaderChoice& sc : kShaderChoices) defaults[sc.key] = @(sc.def);
   [d registerDefaults:defaults];
@@ -789,6 +865,8 @@ void ApplyOptions(NSUserDefaults* d) {
     unsetenv("GTAIV_COLOUR_FILTER");
   setenv("MTL_HUD_ENABLED", [d boolForKey:kHudKey] ? "1" : "0", 1);
   setenv("GTAIV_SKIP_INTRO", [d boolForKey:kSkipIntroKey] ? "1" : "0", 1);
+  for (const CameraChoice& choice : CameraChoices())
+    setenv(choice.env, std::to_string(CameraChoiceIndex(d, choice)).c_str(), 1);
   // Render targets made larger (RECOMP_RT_BOOST): the shadow maps (the
   // cascades' atlas 8192x2048, 2048 and 1024 maps), the reflections (512
   // and 256).
