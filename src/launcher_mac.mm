@@ -831,13 +831,16 @@ constexpr CGFloat kWindowWidth = 760, kNoteWidth = 520;
 }
 
 - (void)build:(NSUserDefaults*)d {
-  self.window = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 620, 560)
-                                            styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable
-                                              backing:NSBackingStoreBuffered
-                                                defer:NO];
+  self.window = [[NSWindow alloc]
+      initWithContentRect:NSMakeRect(0, 0, kWindowWidth, 620)
+                styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskResizable
+                  backing:NSBackingStoreBuffered
+                    defer:NO];
   self.window.title = @"Liberty Pro Max";
   self.window.releasedWhenClosed = NO;
   self.window.delegate = self;
+  self.window.minSize = NSMakeSize(kWindowWidth, 500);
+  self.window.maxSize = NSMakeSize(kWindowWidth, CGFLOAT_MAX);
 
   NSTextField* title = [NSTextField labelWithString:@"Liberty Pro Max"];
   title.font = [NSFont systemFontOfSize:22 weight:NSFontWeightBold];
@@ -954,7 +957,7 @@ constexpr CGFloat kWindowWidth = 760, kNoteWidth = 520;
     @[ NSGridCell.emptyContentView, self.savesSyncNote ],
     @[ [self label:@"Diagnostics:"], toolsRow ],
   ]];
-  grid.rowSpacing = 10;
+  grid.rowSpacing = 8;
   BOOL notch = NO;
   for (NSScreen* s in NSScreen.screens) notch = notch || s.safeAreaInsets.top > 0;
   [grid cellForView:self.overNotch].row.hidden = !notch;
@@ -1157,30 +1160,52 @@ constexpr CGFloat kWindowWidth = 760, kNoteWidth = 520;
 
   NSGridView* network = [self networkGrid:d];
 
+  auto wrapScroll = [](NSView* inner) -> NSScrollView* {
+    NSScrollView* scroll = [NSScrollView new];
+    scroll.hasVerticalScroller = YES;
+    scroll.drawsBackground = NO;
+    scroll.borderType = NSNoBorder;
+    scroll.translatesAutoresizingMaskIntoConstraints = NO;
+    GtaivFlippedView* doc = [GtaivFlippedView new];
+    inner.translatesAutoresizingMaskIntoConstraints = NO;
+    [doc addSubview:inner];
+    doc.translatesAutoresizingMaskIntoConstraints = NO;
+    scroll.documentView = doc;
+    [NSLayoutConstraint activateConstraints:@[
+      [inner.leadingAnchor constraintEqualToAnchor:doc.leadingAnchor constant:14],
+      [inner.trailingAnchor constraintLessThanOrEqualToAnchor:doc.trailingAnchor constant:-14],
+      [inner.topAnchor constraintEqualToAnchor:doc.topAnchor constant:14],
+      [inner.bottomAnchor constraintEqualToAnchor:doc.bottomAnchor constant:-14],
+      [doc.widthAnchor constraintEqualToAnchor:scroll.contentView.widthAnchor],
+    ]];
+    return scroll;
+  };
+  NSScrollView* generalScroll = wrapScroll(grid);
+  NSScrollView* extrasScroll = wrapScroll(extras);
+  NSScrollView* networkScroll = wrapScroll(network);
+
   self.tabs = [NSTabView new];
   self.tabs.delegate = self;
-  for (NSArray* tab in @[ @[ @"General", grid ], @[ @"Extras", extras ], @[ @"Achievements", self.achievementsTab.view ],
-                          @[ @"Network", network ], @[ @"Advanced", advContainer ] ]) {
+  [self.tabs setContentHuggingPriority:NSLayoutPriorityDefaultLow
+                        forOrientation:NSLayoutConstraintOrientationVertical];
+  [self.tabs setContentCompressionResistancePriority:NSLayoutPriorityDefaultLow
+                                      forOrientation:NSLayoutConstraintOrientationVertical];
+  for (NSArray* tab in @[ @[ @"General", generalScroll ], @[ @"Extras", extrasScroll ],
+                          @[ @"Achievements", self.achievementsTab.view ], @[ @"Network", networkScroll ],
+                          @[ @"Advanced", advContainer ] ]) {
     NSTabViewItem* item = [[NSTabViewItem alloc] initWithIdentifier:tab[0]];
     item.label = tab[0];
     NSView* page = [NSView new];
     NSView* g = tab[1];
     g.translatesAutoresizingMaskIntoConstraints = NO;
     [page addSubview:g];
+    const BOOL inset = (g == advContainer || g == self.achievementsTab.view);
     [NSLayoutConstraint activateConstraints:@[
-      [g.leadingAnchor constraintEqualToAnchor:page.leadingAnchor constant:14],
-      [g.topAnchor constraintEqualToAnchor:page.topAnchor constant:14],
+      [g.leadingAnchor constraintEqualToAnchor:page.leadingAnchor constant:inset ? 14 : 0],
+      [g.topAnchor constraintEqualToAnchor:page.topAnchor constant:inset ? 14 : 0],
+      [g.trailingAnchor constraintEqualToAnchor:page.trailingAnchor constant:inset ? -4 : 0],
+      [g.bottomAnchor constraintEqualToAnchor:page.bottomAnchor constant:inset ? -4 : 0],
     ]];
-    if (g == advContainer || g == self.achievementsTab.view)  // fills the page, scrolls inside
-      [NSLayoutConstraint activateConstraints:@[
-        [g.trailingAnchor constraintEqualToAnchor:page.trailingAnchor constant:-4],
-        [g.bottomAnchor constraintEqualToAnchor:page.bottomAnchor constant:-4],
-      ]];
-    else  // the page grows to the whole grid
-      [NSLayoutConstraint activateConstraints:@[
-        [g.trailingAnchor constraintLessThanOrEqualToAnchor:page.trailingAnchor constant:-14],
-        [g.bottomAnchor constraintLessThanOrEqualToAnchor:page.bottomAnchor constant:-14],
-      ]];
     item.view = page;
     [self.tabs addTabViewItem:item];
   }
@@ -1230,10 +1255,10 @@ constexpr CGFloat kWindowWidth = 760, kNoteWidth = 520;
   self.stack = all;
   all.orientation = NSUserInterfaceLayoutOrientationVertical;
   all.alignment = NSLayoutAttributeLeading;
-  all.spacing = 14;
+  all.spacing = 12;
   [all setCustomSpacing:4 afterView:title];
-  [all setCustomSpacing:20 afterView:subtitle];
-  all.edgeInsets = NSEdgeInsetsMake(24, 28, 22, 28);
+  [all setCustomSpacing:14 afterView:subtitle];
+  all.edgeInsets = NSEdgeInsetsMake(18, 24, 18, 24);
   all.translatesAutoresizingMaskIntoConstraints = NO;
   NSView* content = self.window.contentView;
   [content addSubview:all];
@@ -1242,19 +1267,29 @@ constexpr CGFloat kWindowWidth = 760, kNoteWidth = 520;
     [all.trailingAnchor constraintEqualToAnchor:content.trailingAnchor],
     [all.topAnchor constraintEqualToAnchor:content.topAnchor],
     [all.bottomAnchor constraintEqualToAnchor:content.bottomAnchor],
-    [buttons.widthAnchor constraintEqualToAnchor:all.widthAnchor constant:-56],
-    [self.shaderRow.widthAnchor constraintEqualToAnchor:all.widthAnchor constant:-56],
-    [self.tabs.widthAnchor constraintEqualToAnchor:all.widthAnchor constant:-56],
-    [self.tabs.heightAnchor constraintGreaterThanOrEqualToConstant:360],
+    [buttons.widthAnchor constraintEqualToAnchor:all.widthAnchor constant:-48],
+    [self.shaderRow.widthAnchor constraintEqualToAnchor:all.widthAnchor constant:-48],
+    [self.tabs.widthAnchor constraintEqualToAnchor:all.widthAnchor constant:-48],
+    [self.tabs.heightAnchor constraintGreaterThanOrEqualToConstant:280],
     [all.widthAnchor constraintEqualToConstant:kWindowWidth],
     [self.folderField.widthAnchor constraintGreaterThanOrEqualToConstant:300],
   ]];
   [self showFolder];
   [self refreshModsNote];
   [self refreshSaveSyncNote];
-  // As tall as its content (the General tab's grid sets the minimum).
+  // Fit the General tab's content without ever exceeding the visible screen
+  // height so the Play and Quit buttons at the bottom stay reachable on
+  // compact laptop displays (tabs scroll smoothly when clamped).
   [self.window layoutIfNeeded];
-  [self.window setContentSize:all.fittingSize];
+  const CGFloat chromeH = all.fittingSize.height - self.tabs.frame.size.height;
+  const CGFloat desiredContentH = chromeH + grid.fittingSize.height + 68;
+  NSScreen* scr = self.window.screen ?: NSScreen.mainScreen;
+  const NSRect vis = scr ? scr.visibleFrame : NSMakeRect(0, 0, 1280, 760);
+  const CGFloat maxFrameH = std::max<CGFloat>(520, vis.size.height - 48);
+  const CGFloat maxContentH =
+      [self.window contentRectForFrameRect:NSMakeRect(0, 0, kWindowWidth, maxFrameH)].size.height;
+  const CGFloat contentH = std::clamp<CGFloat>(desiredContentH, 500, maxContentH);
+  [self.window setContentSize:NSMakeSize(kWindowWidth, contentH)];
   [self.window center];
 }
 
@@ -1357,17 +1392,22 @@ static NSString* DefaultPlayerName() {
   if (self.fixSearch) [self updateAdvancedFilter];
 }
 // Shows or hides the shader preparation strip under the buttons, growing or
-// shrinking the window while keeping its top edge fixed.
+// shrinking the window slightly while keeping it strictly inside the screen's
+// visible frame so the Play button never goes off-screen.
 - (void)setShaderRowHidden:(BOOL)hide {
   if (self.shaderRow.hidden == hide) return;
   self.shaderRow.hidden = hide;
   [self.window layoutIfNeeded];
+  NSScreen* scr = self.window.screen ?: NSScreen.mainScreen;
+  const NSRect vis = scr ? scr.visibleFrame : NSMakeRect(0, 0, 1280, 760);
+  const CGFloat maxFrameH = std::max<CGFloat>(520, vis.size.height - 48);
   NSRect frame = self.window.frame;
-  const NSRect content = [self.window contentRectForFrameRect:frame];
-  NSRect fitted = [self.window frameRectForContentRect:NSMakeRect(content.origin.x, content.origin.y,
-                                                                  content.size.width, self.stack.fittingSize.height)];
-  fitted.origin.y = NSMaxY(frame) - fitted.size.height;
-  [self.window setFrame:fitted display:YES];
+  const CGFloat delta = hide ? -30.0 : 30.0;
+  NSRect next = frame;
+  next.size.height = std::clamp<CGFloat>(frame.size.height + delta, 500, maxFrameH);
+  next.origin.y = NSMaxY(frame) - next.size.height;
+  if (next.origin.y < vis.origin.y + 8) next.origin.y = vis.origin.y + 8;
+  [self.window setFrame:next display:YES];
 }
 
 - (void)showFolder {
