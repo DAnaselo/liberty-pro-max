@@ -60,6 +60,9 @@ struct V {
   uint32_t l[4];
 };
 
+inline void XmmLoad(const Ctx& c, V& v, int i) { std::memcpy(&v, c.xmm[i].data(), 16); }
+inline void XmmStore(Ctx& c, const V& v, int i) { std::memcpy(c.xmm[i].data(), &v, 16); }
+
 inline void XmmIn(const Ctx& c, V& x0, V& x1, V& x2, V& x3, V& x4, V& x5, V& x6, V& x7) {
   V* x[8] = {&x0, &x1, &x2, &x3, &x4, &x5, &x6, &x7};
   for (int i = 0; i < 8; i++) std::memcpy(x[i], c.xmm[i].data(), 16);

@@ -31,6 +31,22 @@ set(RECOMP_LTO ON CACHE BOOL "ThinLTO of lifted code")
 set(RECOMP_SSE_HOST ON CACHE BOOL "Host SSE arithmetic in lifted code")
 add_subdirectory("${X86RECOMP_DIR}" x86recomp)
 
+# §1: Verify at configure time that vendor/x86recomp exposes the runtime APIs
+# expected by the launcher (e.g. FrameGenSupportedHere in rt_denoise.h) so a
+# stale X86RECOMP checkout fails fast with an actionable message instead of
+# deep into compilation.
+set(_rt_denoise_hdr "${X86RECOMP_DIR}/src/runtime/gfx/rt_denoise.h")
+if(APPLE AND NOT RECOMP_IOS AND EXISTS "${_rt_denoise_hdr}")
+  file(READ "${_rt_denoise_hdr}" _rt_denoise_src)
+  string(FIND "${_rt_denoise_src}" "FrameGenSupportedHere" _fg_decl_pos)
+  if(_fg_decl_pos EQUAL -1)
+    message(FATAL_ERROR
+      "vendor/x86recomp (${X86RECOMP_DIR}) is missing recomp::gfx::FrameGenSupportedHere "
+      "required by src/launcher_mac.mm. Check out the commit pinned in X86RECOMP "
+      "(or re-run ./install.sh to sync vendor/x86recomp).")
+  endif()
+endif()
+
 # The game: runtime + HLE + lifted code (generated/, produced by
 # recomp_lift from the user's own install; see README.md).
 recomp_add_lifted(gtaiv_lifted "${CMAKE_CURRENT_SOURCE_DIR}/generated")
@@ -58,6 +74,25 @@ if(TARGET gtaiv_lifted)
   if(RECOMP_LTO)
     # (The lifted code's -mcpu travels in its bitcode.)
     target_link_options(gtaiv PRIVATE -flto=thin "LINKER:-cache_path_lto,${CMAKE_BINARY_DIR}/lto-cache")
+  endif()
+  # §12: Compile src/native.cpp with matching CPU/ThinLTO/PGO flags so ThinLTO
+  # can inline across the 14k+ direct calls from lifted code into the 427 native
+  # hot functions (#pragma clang fp contract(off) in native.cpp is preserved).
+  set(_native_opts)
+  if(RECOMP_HOST_CPU)
+    list(APPEND _native_opts -mcpu=${RECOMP_HOST_CPU})
+  endif()
+  if(RECOMP_LTO)
+    list(APPEND _native_opts -flto=thin)
+  endif()
+  if(RECOMP_PGO STREQUAL "generate")
+    list(APPEND _native_opts -fprofile-instr-generate)
+  elseif(RECOMP_PGO)
+    list(APPEND _native_opts -fprofile-instr-use=${RECOMP_PGO}
+         -Wno-profile-instr-unprofiled -Wno-profile-instr-out-of-date)
+  endif()
+  if(_native_opts)
+    set_source_files_properties(src/native.cpp PROPERTIES COMPILE_OPTIONS "${_native_opts}")
   endif()
   if(RECOMP_PGO STREQUAL "generate")
     target_link_options(gtaiv PRIVATE -fprofile-instr-generate)
@@ -124,17 +159,40 @@ if(TARGET gtaiv_lifted)
     # (tools/make_ios_icon.py --mac, from the player's game files).
     set_property(TARGET gtaiv APPEND PROPERTY BUILD_RPATH "@executable_path/../Frameworks")
     set(app "${CMAKE_BINARY_DIR}/Liberty Pro Max.app")
-    add_custom_command(TARGET gtaiv POST_BUILD
-      COMMAND ${CMAKE_COMMAND} -E make_directory "${app}/Contents/MacOS" "${app}/Contents/Frameworks"
-      COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_CURRENT_SOURCE_DIR}/macos/Info.plist"
-              "${app}/Contents/Info.plist"
-      # (Removed first: a running copy keeps its file.)
-      COMMAND ${CMAKE_COMMAND} -E rm -f "${app}/Contents/MacOS/gtaiv"
-      COMMAND ${CMAKE_COMMAND} -E copy "$<TARGET_FILE:gtaiv>" "${app}/Contents/MacOS/gtaiv"
-      COMMAND sh -c "cp -f '${CMAKE_BINARY_DIR}'/x86recomp/*.dylib '${app}/Contents/Frameworks/' && codesign --force --sign - '${app}/Contents/Frameworks/'*.dylib"
-      COMMAND sh -c "[ ! -f '${CMAKE_CURRENT_SOURCE_DIR}/out/icons/AppIcon.icns' ] || { mkdir -p '${app}/Contents/Resources' && cp -f '${CMAKE_CURRENT_SOURCE_DIR}/out/icons/AppIcon.icns' '${app}/Contents/Resources/'; }"
-      COMMAND codesign --force --sign - "${app}"
+    # §2: Dedicated bundle target depending on gtaiv, every runtime shared
+    # library, Info.plist and optional icon. Because LINK_DEPENDS_NO_SHARED is
+    # ON, editing a runtime dylib refreshes and re-signs the .app bundle
+    # without relinking gtaiv, and a second build is a complete no-op.
+    set(_bundle_dylib_targets
+      recomp_image recomp_x87 recomp_runtime recomp_audio recomp_mss32
+      recomp_dsound recomp_bink recomp_wmvcore recomp_hlsl recomp_gfx
+      recomp_d3d7 recomp_xinput recomp_dinput8 recomp_d3d9 recomp_d3d8
+      recomp_opengl recomp_ucrt recomp_online recomp_xlive recomp_sdl2
+      recomp_dbghelp)
+    set(_bundle_deps "$<TARGET_FILE:gtaiv>" "${CMAKE_CURRENT_SOURCE_DIR}/macos/Info.plist")
+    set(_bundle_dylib_files)
+    foreach(_lib IN LISTS _bundle_dylib_targets)
+      if(TARGET ${_lib})
+        list(APPEND _bundle_deps "$<TARGET_FILE:${_lib}>")
+        list(APPEND _bundle_dylib_files "$<TARGET_FILE:${_lib}>")
+      endif()
+    endforeach()
+    set(_bundle_icon "${CMAKE_CURRENT_SOURCE_DIR}/out/icons/AppIcon.icns")
+    if(EXISTS "${_bundle_icon}")
+      list(APPEND _bundle_deps "${_bundle_icon}")
+    endif()
+    set(_bundle_stamp "${CMAKE_BINARY_DIR}/gtaiv_bundle.stamp")
+    add_custom_command(
+      OUTPUT "${_bundle_stamp}"
+      DEPENDS ${_bundle_deps} "${CMAKE_CURRENT_SOURCE_DIR}/macos/refresh_bundle.sh"
+      COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/macos/refresh_bundle.sh"
+              "${app}" "$<TARGET_FILE:gtaiv>"
+              "${CMAKE_CURRENT_SOURCE_DIR}/macos/Info.plist" "${_bundle_icon}"
+              ${_bundle_dylib_files}
+      COMMAND ${CMAKE_COMMAND} -E touch "${_bundle_stamp}"
+      COMMENT "Refreshing Liberty Pro Max.app bundle"
       VERBATIM)
+    add_custom_target(gtaiv_bundle ALL DEPENDS "${_bundle_stamp}")
   endif()
 endif()
 

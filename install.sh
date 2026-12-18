@@ -41,16 +41,22 @@ command -v brew >/dev/null 2>&1 || die "install Homebrew first: https://brew.sh"
 brew install cmake ninja sdl3 ffmpeg llvm@22 glslang spirv-cross python
 
 say "x86recomp"
-pin=$(cut -d' ' -f2 X86RECOMP)
-if [ ! -d vendor/x86recomp/.git ]; then
-  git clone --branch liberty https://github.com/Awis13/x86recomp vendor/x86recomp
+read -r pin_ref pin_sha pin_repo < X86RECOMP || true
+pin_ref="${X86RECOMP_REF:-${pin_ref:-liberty}}"
+pin_repo="${X86RECOMP_REPO:-${pin_repo:-https://github.com/Awis13/x86recomp}}"
+if [ "${X86RECOMP_SKIP_FETCH:-0}" != 1 ]; then
+  if [ ! -d vendor/x86recomp/.git ]; then
+    git clone --branch "$pin_ref" "$pin_repo" vendor/x86recomp
+  fi
+  git -C vendor/x86recomp fetch --quiet "$pin_repo" "$pin_ref"
+  git -C vendor/x86recomp cat-file -e "${pin_sha}^{commit}" 2>/dev/null ||
+    die "x86recomp commit $pin_sha not found on $pin_repo ($pin_ref)"
+  git -C vendor/x86recomp checkout --quiet "$pin_sha"
 fi
-git -C vendor/x86recomp fetch --quiet origin liberty
-git -C vendor/x86recomp checkout --quiet "$pin"
 
-say "Lifter and runtime (first build)"
+say "Lifter (first build)"
 cmake --preset release >/dev/null
-cmake --build --preset release
+cmake --build --preset release --target recomp_lift
 
 say "The game's code, from your GTAIV.exe"
 tools/lift.sh

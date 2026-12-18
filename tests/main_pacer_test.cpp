@@ -115,6 +115,41 @@ void TestSingleThreadedAndLoading() {
   }
 }
 
+// §3: Warm pacer at 60 Hz must return 0 sleep after a 50 ms or 120 ms handoff
+// stall, then cleanly recover once stable 60 Hz cadence resumes.
+void TestPostHitchResetAndRecovery(uint64_t stall_ms) {
+  gtaiv::MainThreadPacer p;
+  const uint64_t period = 16'667'000ull;
+  const uint64_t work = 2'500'000ull;
+  uint64_t t = 100 * kMs;
+  for (int f = 0; f < 24; f++) {
+    const uint64_t t_enter = t + work;
+    const uint64_t t_exit = (f == 0) ? (t_enter + 14 * kMs) : (p.last_exit_ns + period);
+    const uint64_t s = p.ComputeSleepNs(t_enter, t_exit, false);
+    t = t_exit + s;
+    p.NoteWake(t);
+  }
+  // Long handoff stall (50 ms or 120 ms).
+  const uint64_t stall_enter = t + work;
+  const uint64_t stall_exit = stall_enter + stall_ms * kMs;
+  const uint64_t post_stall_sleep = p.ComputeSleepNs(stall_enter, stall_exit, false);
+  CHECK(post_stall_sleep == 0, "Warm pacer must not sleep immediately after a long stall");
+  t = stall_exit + post_stall_sleep;
+  p.NoteWake(t);
+
+  // Resume stable 60 Hz cadence and verify smooth recovery.
+  uint64_t recovered_sleep = 0;
+  for (int f = 0; f < 10; f++) {
+    const uint64_t t_enter = t + work;
+    const uint64_t t_exit = p.last_exit_ns + period;
+    recovered_sleep = p.ComputeSleepNs(t_enter, t_exit, false);
+    t = t_exit + recovered_sleep;
+    p.NoteWake(t);
+  }
+  CHECK(recovered_sleep >= 9'500'000ull && recovered_sleep <= 10'500'000ull,
+        "Pacer should recover ~10.17 ms steady sleep after stable cadence resumes");
+}
+
 }  // namespace
 
 int main() {
@@ -123,6 +158,8 @@ int main() {
   TestCpuBound();
   TestSpikeFastAttack();
   TestSingleThreadedAndLoading();
+  TestPostHitchResetAndRecovery(50);
+  TestPostHitchResetAndRecovery(120);
   if (g_fail) return 1;
   std::printf("ok\n");
   return 0;

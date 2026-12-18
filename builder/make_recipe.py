@@ -79,8 +79,8 @@ for c in json.load(open(os.path.join(build, 'compile_commands.json'))):
     obj = '@WORK@/obj/' + rel.removeprefix('CMakeFiles/')
     args[i + 1] = obj
     args = [rewrite(a) for a in args]
-    if is_lifted:
-        # Tune locally compiled lifted code for the player's own Apple Silicon CPU.
+    if any(a.startswith('-mcpu=') for a in args):
+        # Tune locally compiled lifted and native hot units for the player's own Apple Silicon CPU.
         args = ['-mcpu=@CPU@' if a.startswith('-mcpu=') else a for a in args]
     if c['file'].endswith('.mm') and '-x' not in args:
         args = ['-x', 'objective-c++'] + args

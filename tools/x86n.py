@@ -7,14 +7,15 @@ frame's address keeps its frame in a local array; otherwise the frame stays
 on the guest stack and calls go through the runtime (registers and the xmm
 registers' low lanes handed over around them). Fails on anything it does not
 model.
-usage: x86n.py START END NAME > out.inc"""
-import os, re, subprocess, sys
+usage:
+  x86n.py START END NAME [--ret-fd] > out.inc
+  x86n.py --batch OUT_DIR --manifest FILE [--jobs N]"""
+import concurrent.futures, os, re, subprocess, sys
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OBJDUMP = os.environ.get('OBJDUMP', '/opt/homebrew/opt/llvm@22/bin/llvm-objdump')
 EXE = os.environ['GTAIV_EXE']  # the player's own GTAIV.exe 1.0.8.0
 SYMBOLS = os.path.join(HERE, 'symbols', 'gtaiv')
-start, end, name = int(sys.argv[1], 16), int(sys.argv[2], 16), sys.argv[3]
 
 
 def disasm(lo, hi):
@@ -29,8 +30,6 @@ def disasm(lo, hi):
             out.append((int(m.group(1), 16), m.group(2), ops))
     return out
 
-
-lin = disasm(start, end)
 
 R32 = ['eax', 'ecx', 'edx', 'ebx', 'esp', 'ebp', 'esi', 'edi']
 R8 = {'al': 'eax', 'cl': 'ecx', 'dl': 'edx', 'bl': 'ebx'}
@@ -72,62 +71,77 @@ def xmm(op):
     return int(m.group(1)) if m else None
 
 
-# The instructions reachable from the entry (a function's chunks may have
-# other code between them), each with its fall-through address.
+# Jump tables parsed once per process (shared across all functions in --batch mode).
 JT = {}
 for l in open(os.path.join(SYMBOLS, 'jumptables.tsv')):
     p_ = l.rstrip('\n').split('\t')
     if len(p_) == 2 and re.match(r'^[0-9A-Fa-f]{8}$', p_[0]) and p_[1]:
         JT[int(p_[0], 16)] = [int(t, 16) for t in p_[1].split(',')]
-by = {x[0]: x for x in lin}
-nxt = {lin[k][0]: lin[k + 1][0] for k in range(len(lin) - 1)}
-reach, work = set(), [start]
-tails = set()
-while work:
-    a = work.pop()
-    if a in reach:
-        continue
-    if a not in by:
-        fail(a, 'jump into the middle of an instruction or out of the range')
-    reach.add(a)
-    _, mn, ops = by[a]
-    if mn.startswith('j') and mn != 'jmp' or mn == 'jmp':
-        if IMM.match(ops):
-            t = int(ops, 16)
-            if start <= t < end:
-                work.append(t)
-            elif mn == 'jmp':
-                tails.add(a)
-            else:
-                fail(a, 'conditional jump out of the function')
-        elif mn == 'jmp':
-            if a not in JT:
-                fail(a, 'indirect jump without a table')
-            work.extend(JT[a])
-    if mn in ('ret', 'jmp', 'int3', 'ud2'):
-        continue
-    if a not in nxt:
-        fail(a, 'falls off the range')
-    work.append(nxt[a])
-ins = [x for x in lin if x[0] in reach]
-fall = {}  # instruction -> the next one when it falls through
-for x in ins:
-    if x[1] not in ('ret', 'jmp', 'int3', 'ud2'):
-        fall[x[0]] = nxt[x[0]]
 
-# The frame stays local only if nothing but this code can see it.
-calls = [x for x in ins if x[1] == 'call' or x[0] in tails]
-escapes = [x for x in ins if x[1] == 'lea' and re.search(r'\[(esp|ebp)\b', x[2])]
-local = not calls and not escapes
+# Per-function state populated by _prepare_function() before running Walk.
+start = end = 0
+name = ''
+lin = []
+ins = []
+fall = {}
+tails = set()
+local = False
 targets = set()
-for x in ins:
-    if x[1].startswith('j') and IMM.match(x[2]) and x[0] not in tails:
-        targets.add(int(x[2], 16))
-    if x[0] in JT:
-        targets.update(JT[x[0]])
-for k in range(len(ins) - 1):  # fall-through to code that is not next in line
-    if ins[k][0] in fall and fall[ins[k][0]] != ins[k + 1][0]:
-        targets.add(fall[ins[k][0]])
+
+
+def _prepare_function(s, e, nm):
+    global start, end, name, lin, ins, fall, tails, local, targets
+    start, end, name = s, e, nm
+    lin = disasm(start, end)
+    by = {x[0]: x for x in lin}
+    nxt = {lin[k][0]: lin[k + 1][0] for k in range(len(lin) - 1)}
+    reach, work = set(), [start]
+    tails = set()
+    while work:
+        a = work.pop()
+        if a in reach:
+            continue
+        if a not in by:
+            fail(a, 'jump into the middle of an instruction or out of the range')
+        reach.add(a)
+        _, mn, ops = by[a]
+        if mn.startswith('j') and mn != 'jmp' or mn == 'jmp':
+            if IMM.match(ops):
+                t = int(ops, 16)
+                if start <= t < end:
+                    work.append(t)
+                elif mn == 'jmp':
+                    tails.add(a)
+                else:
+                    fail(a, 'conditional jump out of the function')
+            elif mn == 'jmp':
+                if a not in JT:
+                    fail(a, 'indirect jump without a table')
+                work.extend(JT[a])
+        if mn in ('ret', 'jmp', 'int3', 'ud2'):
+            continue
+        if a not in nxt:
+            fail(a, 'falls off the range')
+        work.append(nxt[a])
+    ins = [x for x in lin if x[0] in reach]
+    fall = {}  # instruction -> the next one when it falls through
+    for x in ins:
+        if x[1] not in ('ret', 'jmp', 'int3', 'ud2'):
+            fall[x[0]] = nxt[x[0]]
+
+    # The frame stays local only if nothing but this code can see it.
+    calls = [x for x in ins if x[1] == 'call' or x[0] in tails]
+    escapes = [x for x in ins if x[1] == 'lea' and re.search(r'\[(esp|ebp)\b', x[2])]
+    local = not calls and not escapes
+    targets = set()
+    for x in ins:
+        if x[1].startswith('j') and IMM.match(x[2]) and x[0] not in tails:
+            targets.add(int(x[2], 16))
+        if x[0] in JT:
+            targets.update(JT[x[0]])
+    for k in range(len(ins) - 1):  # fall-through to code that is not next in line
+        if ins[k][0] in fall and fall[ins[k][0]] != ins[k + 1][0]:
+            targets.add(fall[ins[k][0]])
 
 ret_of = {}
 float_of = {}
@@ -1010,58 +1024,131 @@ class Walk:
         self.E(f'  if ({cond}) goto L_{t:08X};')
 
 
-# Labels' esp and flags from every path: tolerant passes until the flags'
-# kinds stop growing, then the strict one.
-w = Walk(tolerant=True)
-w.run()
-for _ in range(8):
-    w1 = Walk(hint=w.at, tolerant=True)
-    w1.hint_fk = {k: v | w.hint_fk.get(k, set()) for k, v in w.fk.items()}
-    w1.run()
-    done = all(w1.fk.get(k, set()) <= w1.hint_fk.get(k, set()) for k in w1.fk)
-    w = w1
-    if done:
-        break
-w2 = Walk(hint=w.at)
-w2.hint_fk = w.hint_fk
-w2.run()
-w = w2
-if '--ret-fd' in sys.argv:
-    print(max(w.ret_fd) if w.ret_fd else 0)
-    sys.exit(0)
-nbytes = 0
-if local and w.fr:
-    layout = {}
-    for tag in sorted({t for t, o in w.fr}):
-        offs = [o for t, o in w.fr if t == tag]
-        layout[tag] = (nbytes, min(offs))
-        nbytes += max(offs) - min(offs) + 16
-    w3 = Walk(layout, hint=w.at)
-    w3.fw_all = w.fw
-    w3.hint_fk = w.fk
-    w3.run()
-    w = w3
+def translate_one(s, e, nm, ret_fd=False):
+    _prepare_function(s, e, nm)
+    # Labels' esp and flags from every path: tolerant passes until the flags'
+    # kinds stop growing, then the strict one.
+    w = Walk(tolerant=True)
+    w.run()
+    for _ in range(8):
+        w1 = Walk(hint=w.at, tolerant=True)
+        w1.hint_fk = {k: v | w.hint_fk.get(k, set()) for k, v in w.fk.items()}
+        w1.run()
+        done = all(w1.fk.get(k, set()) <= w1.hint_fk.get(k, set()) for k in w1.fk)
+        w = w1
+        if done:
+            break
+    w2 = Walk(hint=w.at)
+    w2.hint_fk = w.hint_fk
+    w2.run()
+    w = w2
+    if ret_fd:
+        return str(max(w.ret_fd) if w.ret_fd else 0) + '\n'
+    nbytes = 0
+    if local and w.fr:
+        layout = {}
+        for tag in sorted({t for t, o in w.fr}):
+            offs = [o for t, o in w.fr if t == tag]
+            layout[tag] = (nbytes, min(offs))
+            nbytes += max(offs) - min(offs) + 16
+        w3 = Walk(layout, hint=w.at)
+        w3.fw_all = w.fw
+        w3.hint_fk = w.fk
+        w3.run()
+        w = w3
 
-print(f'// {name}: GTAIV.exe {start:08X}-{end - 1:08X} by tools/x86n.py, {"frame local" if local else "frame on the guest stack"}'
-      + ('; x87 as floats: run only under PC=24, RC=nearest.' if w.x87 else '.'))
-print(f'[[maybe_unused]] constexpr bool {name}_x87 = {"true" if w.x87 else "false"};')
-print(f'// x87-result callees: {",".join(f"{t:08X}" for t in sorted(w.x87ret))}')
-print(f'[[maybe_unused]] static const uint32_t {name}_x87ret[] = {{{"".join(f"{t:#x}u, " for t in sorted(w.x87ret))}0}};')
-for t in sorted(w.decl):
-    print(f'void f_{t:08X}(Ctx& c);')
-print(f'[[maybe_unused]] static void {name}(Ctx& c) {{')
-print('  using namespace ::recomp::gen::native;')
-if local:
-    print('  uint32_t eax = c.eax, ecx = c.ecx, edx = c.edx, ebx = c.ebx, esi = c.esi, edi = c.edi, ebp;')
-    if nbytes:
-        print(f'  alignas(16) uint8_t Fr[{nbytes}];  // the frame')
-else:
-    print('  uint32_t eax = c.eax, ecx = c.ecx, edx = c.edx, ebx = c.ebx, esp = c.esp, ebp = c.ebp, esi = c.esi, edi = c.edi;')
-print('  V X0, X1, X2, X3, X4, X5, X6, X7;')
-print('  [[maybe_unused]] uint32_t T0, T1, T2, T3, T4, T5, T6, T7;  // x87 values (PC=24: floats)')
-print('  XmmIn(c, X0, X1, X2, X3, X4, X5, X6, X7);')
-print('  [[maybe_unused]] uint32_t res = 0, cl = 0, cr = 0, cu = 0, cv = 0, calltarget = 0;')
-print('  [[maybe_unused]] double fa = 0, fb = 0;  // a compare\'s operands')
-for l in w.lines:
-    print(l)
-print('}')
+    # §12: Conservative per-register XMM liveness mask. Only registers X0..X7
+    # actually referenced in the body are copied in/out; untouched XMM lanes
+    # remain directly in `c.xmm` (preserving high lanes and callee mutations
+    # bit-for-bit, with 0 bytes copied for integer/x87-only functions).
+    used_xmm = sorted({
+        int(m)
+        for l in w.lines
+        for m in re.findall(r'\bX([0-7])\b', re.sub(r'Xmm(?:In|Out)\([^)]*\)', '', l))
+    })
+    xmm_in_stmt = ' '.join(f'XmmLoad(c, X{k}, {k});' for k in used_xmm)
+    xmm_out_stmt = ' '.join(f'XmmStore(c, X{k}, {k});' for k in used_xmm)
+
+    out = []
+    out.append(f'// {name}: GTAIV.exe {start:08X}-{end - 1:08X} by tools/x86n.py, {"frame local" if local else "frame on the guest stack"}'
+               + ('; x87 as floats: run only under PC=24, RC=nearest.' if w.x87 else '.'))
+    out.append(f'[[maybe_unused]] constexpr bool {name}_x87 = {"true" if w.x87 else "false"};')
+    out.append(f'// x87-result callees: {",".join(f"{t:08X}" for t in sorted(w.x87ret))}')
+    out.append(f'[[maybe_unused]] static const uint32_t {name}_x87ret[] = {{{"".join(f"{t:#x}u, " for t in sorted(w.x87ret))}0}};')
+    for t in sorted(w.decl):
+        out.append(f'void f_{t:08X}(Ctx& c);')
+    out.append(f'[[maybe_unused]] static void {name}(Ctx& c) {{')
+    out.append('  using namespace ::recomp::gen::native;')
+    if local:
+        out.append('  uint32_t eax = c.eax, ecx = c.ecx, edx = c.edx, ebx = c.ebx, esi = c.esi, edi = c.edi, ebp;')
+        if nbytes:
+            out.append(f'  alignas(16) uint8_t Fr[{nbytes}];  // the frame')
+    else:
+        out.append('  uint32_t eax = c.eax, ecx = c.ecx, edx = c.edx, ebx = c.ebx, esp = c.esp, ebp = c.ebp, esi = c.esi, edi = c.edi;')
+    if used_xmm:
+        out.append('  V ' + ', '.join(f'X{k}' for k in used_xmm) + ';')
+    out.append('  [[maybe_unused]] uint32_t T0, T1, T2, T3, T4, T5, T6, T7;  // x87 values (PC=24: floats)')
+    if xmm_in_stmt:
+        out.append('  ' + xmm_in_stmt)
+    out.append('  [[maybe_unused]] uint32_t res = 0, cl = 0, cr = 0, cu = 0, cv = 0, calltarget = 0;')
+    out.append('  [[maybe_unused]] double fa = 0, fb = 0;  // a compare\'s operands')
+    for l in w.lines:
+        l2 = l.replace('XmmIn(c, X0, X1, X2, X3, X4, X5, X6, X7);', xmm_in_stmt)
+        l2 = l2.replace('XmmOut(c, X0, X1, X2, X3, X4, X5, X6, X7);', xmm_out_stmt)
+        if l2.strip():
+            out.append(l2)
+    out.append('}')
+    return '\n'.join(out) + '\n'
+
+
+def _batch_worker(item):
+    start_hex, s, e, nm, out_dir = item
+    text = translate_one(s, e, nm)
+    dst = os.path.join(out_dir, f'{start_hex}.inc')
+    if os.path.exists(dst):
+        try:
+            with open(dst, 'r', encoding='utf-8') as f:
+                if f.read() == text:
+                    return 0
+        except OSError:
+            pass
+    tmp = f'{dst}.tmp.{os.getpid()}'
+    with open(tmp, 'w', encoding='utf-8') as f:
+        f.write(text)
+    os.replace(tmp, dst)
+    return 1
+
+
+if __name__ == '__main__':
+    if len(sys.argv) >= 3 and sys.argv[1] == '--batch':
+        out_dir = sys.argv[2]
+        manifest = None
+        jobs = os.cpu_count() or 4
+        i = 3
+        while i < len(sys.argv):
+            if sys.argv[i] == '--manifest' and i + 1 < len(sys.argv):
+                manifest = sys.argv[i + 1]
+                i += 2
+            elif sys.argv[i] == '--jobs' and i + 1 < len(sys.argv):
+                jobs = max(1, int(sys.argv[i + 1]))
+                i += 2
+            else:
+                sys.exit(f'unknown argument: {sys.argv[i]}')
+        os.makedirs(out_dir, exist_ok=True)
+        lines = open(manifest, 'r', encoding='utf-8').read().splitlines() if manifest else sys.stdin.read().splitlines()
+        items = []
+        for line in lines:
+            parts = line.split()
+            if len(parts) < 3 or parts[0].startswith('#'):
+                continue
+            start_hex, last_hex, nm = parts[0], parts[1], parts[2]
+            items.append((start_hex, int(start_hex, 16), int(last_hex, 16) + 1, nm, out_dir))
+        if jobs == 1 or len(items) <= 1:
+            for item in items:
+                _batch_worker(item)
+        else:
+            with concurrent.futures.ProcessPoolExecutor(max_workers=jobs) as ex:
+                list(ex.map(_batch_worker, items))
+    else:
+        s, e, nm = int(sys.argv[1], 16), int(sys.argv[2], 16), sys.argv[3]
+        sys.stdout.write(translate_one(s, e, nm, ret_fd='--ret-fd' in sys.argv))

@@ -49,6 +49,7 @@
 #   --work DIR          the app copy, home/ and data/
 #   --out DIR           each run's folder goes in here
 #   --who NAME          the farm's name for the job (shader-bench)
+#   --local             run directly on this Mac without the external farm script
 #
 # Output: <out>/<date>-<mode>/ with game.log, summary.json, summary.txt,
 # env.txt and run.txt (for several runs: a folder for each, named after
@@ -68,6 +69,7 @@ HEIGHT=1080
 OUT=/Volumes/USB-Samsung/Games/scratch/shader-bench
 WORK=$OUT/work
 WHO=shader-bench
+LOCAL_MODE=0
 # The saves' folder in the data folder (src/save_paths.h) and the profile.
 SAVES_REL="gtaiv/drive_c/Documents and Settings/Player/Local Settings/Application Data/Rockstar Games/GTA IV/savegames/user_ee000000deadc0de"
 
@@ -91,6 +93,9 @@ for k in "${RUNS[@]}"; do
   case $k in cold|oscold|warm) ;; *) usage 1 ;; esac
 done
 while [ $# -gt 0 ]; do
+  case $1 in
+    --local) LOCAL_MODE=1; shift; continue ;;
+  esac
   [ $# -ge 2 ] || die "$1: no value"
   case $1 in
     --app) APP=$2 ;;
@@ -115,7 +120,7 @@ APP=${APP%/}
 [ -d "$APP/Contents/MacOS" ] || die "no app at $APP (build it first)"
 [ -d "$GAME_DIR" ] || die "no game folder at $GAME_DIR"
 [ -f "$SAVE" ] || die "no save at $SAVE"
-[ -x "$FARM" ] || die "no farm at $FARM"
+[ "$LOCAL_MODE" = 1 ] || [ -x "$FARM" ] || die "no farm at $FARM (pass --local to run directly)"
 mkdir -p "$WORK" "$OUT" || die "cannot make $WORK or $OUT"
 WORK=$(cd "$WORK" && pwd)
 OUT=$(cd "$OUT" && pwd)
@@ -250,8 +255,13 @@ run_one() {
     echo "date=$(date '+%F %T')"
     echo "app=$APP"
     echo "bundle_id=$BENCH_ID"
-    echo "port=$(git -C "$REPO" rev-parse --short HEAD 2> /dev/null)"
-    echo "runtime=$(git -C "$REPO/vendor/x86recomp" rev-parse --short HEAD 2> /dev/null)"
+    echo "port=$(git -C "$REPO" rev-parse --short HEAD 2> /dev/null)$(git -C "$REPO" diff --quiet 2>/dev/null || echo -dirty)"
+    echo "runtime=$(git -C "$REPO/vendor/x86recomp" rev-parse --short HEAD 2> /dev/null)$(git -C "$REPO/vendor/x86recomp" diff --quiet 2>/dev/null || echo -dirty)"
+    echo "compiler=$(xcrun clang++ --version 2>/dev/null | head -n 1)"
+    echo "exe_uuid=$(dwarfdump --uuid "$BIN" 2>/dev/null | awk '{print $2}' | head -n 1)"
+    echo "gfx_uuid=$(dwarfdump --uuid "$BENCH_APP/Contents/Frameworks/librecomp_gfx.dylib" 2>/dev/null | awk '{print $2}' | head -n 1)"
+    echo "save_sha256=$(shasum -a 256 "$SAVE" 2>/dev/null | awk '{print $1}')"
+    echo "local_mode=$LOCAL_MODE"
     echo "game_dir=$GAME_DIR"
     echo "save=$SAVE"
     echo "bench=$BENCH"
@@ -269,9 +279,15 @@ run_one() {
   env | grep -E '^(GTAIV_|RECOMP_|CFFIXED_USER_HOME=|XDG_DATA_HOME=)' | sort > "$dir/env.txt"
 
   echo "shader_bench: $kind run, log $log"
-  (cd "$dir" && exec "$FARM" run --kind measure --who "$WHO" -- "$BIN" --no-launcher \
-    --game-dir "$GAME_DIR" -- -norestrictions -availablevidmem 2047 -width "$WIDTH" -height "$HEIGHT") \
-    > "$log" 2>&1 &
+  if [ "$LOCAL_MODE" = 1 ]; then
+    (cd "$dir" && exec "$BIN" --no-launcher \
+      --game-dir "$GAME_DIR" -- -norestrictions -availablevidmem 2047 -width "$WIDTH" -height "$HEIGHT") \
+      > "$log" 2>&1 &
+  else
+    (cd "$dir" && exec "$FARM" run --kind measure --who "$WHO" -- "$BIN" --no-launcher \
+      --game-dir "$GAME_DIR" -- -norestrictions -availablevidmem 2047 -width "$WIDTH" -height "$HEIGHT") \
+      > "$log" 2>&1 &
+  fi
   FARM_PID=$!
   t0=
   while :; do

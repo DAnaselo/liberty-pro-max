@@ -26,10 +26,7 @@ echo "lift.sh: lifting GTAIV.exe"
 echo "lift.sh: translating $(wc -l < "$here/manifest/native.list" | tr -d ' ') hot functions"
 mkdir -p "$here/generated/native"
 export GTAIV_EXE="$exe"
-# A line: start, last byte (inclusive), name; x86n.py takes the end exclusive.
-while read -r start last name; do
-  printf '%s %08X %s\n' "$start" $((0x$last + 1)) "$name"
-done < "$here/manifest/native.list" |
-  xargs -P "$(sysctl -n hw.perflevel0.physicalcpu 2>/dev/null || echo 4)" -L 1 sh -c \
-    'python3 "$0/tools/x86n.py" "$1" "$2" "$3" > "$0/generated/native/$1.inc"' "$here"
+jobs="$(sysctl -n hw.perflevel0.physicalcpu 2>/dev/null || echo 4)"
+python3 "$here/tools/x86n.py" --batch "$here/generated/native" \
+  --manifest "$here/manifest/native.list" --jobs "$jobs"
 echo "lift.sh: done"

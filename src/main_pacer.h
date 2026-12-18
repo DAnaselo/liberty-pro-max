@@ -34,6 +34,15 @@ struct MainThreadPacer {
   uint64_t last_wake_ns = 0;
   uint64_t last_exit_ns = 0;
 
+  void Reset() {
+    work_idx = 0;
+    work_count = 0;
+    period_idx = 0;
+    period_count = 0;
+    last_wake_ns = 0;
+    last_exit_ns = 0;
+  }
+
   // Called right after 008A1860 finishes handing off frame N.
   // - t_enter_ns: monotonic ns before 008A1860 waited for the render thread.
   // - t_exit_ns: monotonic ns after 008A1860 finished handoff & frame hooks.
@@ -42,25 +51,51 @@ struct MainThreadPacer {
   // Caller MUST call NoteWake(now_ns) after sleeping (or immediately with
   // t_exit_ns if returning 0).
   uint64_t ComputeSleepNs(uint64_t t_enter_ns, uint64_t t_exit_ns, bool single_threaded) {
+    if (single_threaded) {
+      Reset();
+      last_exit_ns = t_exit_ns;
+      return 0;
+    }
+
+    // §3: Reject long handoffs / stalls (> kMaxPeriodNs, e.g. 50 ms or 120 ms)
+    // and reset history BEFORE consulting the ring so a warm pacer never adds
+    // another ~10 ms of sleep right after a hitch or loading pause.
+    bool have_period = false;
+    uint64_t period = 0;
+    if (last_exit_ns > 0) {
+      if (t_exit_ns <= last_exit_ns) {
+        Reset();
+        last_exit_ns = t_exit_ns;
+        return 0;
+      }
+      period = t_exit_ns - last_exit_ns;
+      if (period > kMaxPeriodNs) {
+        Reset();
+        last_exit_ns = t_exit_ns;
+        return 0;
+      }
+      have_period = true;
+    }
+
     if (last_wake_ns > 0 && t_enter_ns >= last_wake_ns) {
       const uint64_t work = t_enter_ns - last_wake_ns;
-      if (work < 100'000'000ull) {
-        work_ring[work_idx] = work;
-        work_idx = (work_idx + 1) % kWindow;
-        if (work_count < kWindow) work_count++;
+      if (work > kMaxPeriodNs) {
+        Reset();
+        last_exit_ns = t_exit_ns;
+        return 0;
       }
+      work_ring[work_idx] = work;
+      work_idx = (work_idx + 1) % kWindow;
+      if (work_count < kWindow) work_count++;
     }
-    if (last_exit_ns > 0 && t_exit_ns > last_exit_ns) {
-      const uint64_t period = t_exit_ns - last_exit_ns;
-      if (period < 100'000'000ull) {
-        period_ring[period_idx] = period;
-        period_idx = (period_idx + 1) % kWindow;
-        if (period_count < kWindow) period_count++;
-      }
+    if (have_period) {
+      period_ring[period_idx] = period;
+      period_idx = (period_idx + 1) % kWindow;
+      if (period_count < kWindow) period_count++;
     }
     last_exit_ns = t_exit_ns;
 
-    if (single_threaded || work_count < 4 || period_count < 4) return 0;
+    if (work_count < 4 || period_count < 4) return 0;
     const uint64_t wait_ns = t_exit_ns >= t_enter_ns ? (t_exit_ns - t_enter_ns) : 0;
     if (wait_ns < kMinWaitNs) return 0;
 

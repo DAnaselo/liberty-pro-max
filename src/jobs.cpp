@@ -51,9 +51,27 @@ uint64_t Import(Ctx& c, uint32_t iat, std::initializer_list<uint64_t> args) {
   return CallGuest(c, Rd32(iat), args);
 }
 
+// Helper membership check against a preloaded local copy of the waited job
+// pointers (avoids repeated guest memory reads inside the queue critical section).
+bool InWaitedJobs(uint32_t head, uint32_t count, const uint32_t* local_jobs, uint32_t guest_jobs) {
+  if (local_jobs) {
+    for (uint32_t i = 0; i < count; i++)
+      if (local_jobs[i] == head) return true;
+    return false;
+  }
+  for (uint32_t i = 0; i < count; i++)
+    if (Rd32(guest_jobs + i * 4) == head) return true;
+  return false;
+}
+
 // Takes the job at the head of `queue` if it is one of `jobs`; 0 if none.
-uint32_t TakeHead(Ctx& c, uint32_t queue, uint32_t count, uint32_t jobs) {
+uint32_t TakeHead(Ctx& c, uint32_t queue, uint32_t count, const uint32_t* local_jobs, uint32_t guest_jobs) {
   if (Rd32(queue + 0x428) == 0) return 0;  // racy peek, rechecked below
+  // §11: Racy head-membership peek outside the critical section avoids
+  // acquiring the pool lock when another caller's job is at the head.
+  const uint32_t peek_next = (Rd32(queue + 0x424) + 1) & 0xFF;
+  if (!InWaitedJobs(Rd32(queue + peek_next * 4), count, local_jobs, guest_jobs)) return 0;
+
   const uint32_t cs = queue + 0x400;
   const bool locked = Rd32(cs) != 0;  // as the game: no lock before it is made
   if (locked) hle::EnterCs(cs);
@@ -61,9 +79,8 @@ uint32_t TakeHead(Ctx& c, uint32_t queue, uint32_t count, uint32_t jobs) {
   if (Rd32(queue + 0x428) != 0) {
     const uint32_t next = (Rd32(queue + 0x424) + 1) & 0xFF;
     const uint32_t head = Rd32(queue + next * 4);
-    bool ours = false;
-    for (uint32_t i = 0; i < count && !ours; i++) ours = Rd32(jobs + i * 4) == head;
-    if (ours && Import(c, kWaitForSingleObject, {Rd32(queue + 0x42C), 0}) == 0) {
+    if (InWaitedJobs(head, count, local_jobs, guest_jobs) &&
+        Import(c, kWaitForSingleObject, {Rd32(queue + 0x42C), 0}) == 0) {
       Wr32(queue + 0x424, next);
       Wr32(queue + 0x428, Rd32(queue + 0x428) - 1);
       job = head;
@@ -90,13 +107,21 @@ void Run(Ctx& c, uint32_t pool, uint32_t job) {
 }  // namespace
 
 // Before a wait for `count` jobs (cdecl: count, jobs, wait all).
-void HelpWithJobs(Ctx& c) {
-  if (!HelpOn()) return;
+// Returns the number of jobs executed by this helper.
+uint32_t HelpWithJobs(Ctx& c) {
+  if (!HelpOn()) return 0;
   const uint32_t count = Rd32(c.esp + 4), jobs = Rd32(c.esp + 8);
-  if (count == 0) return;
+  if (count == 0) return 0;
   const uint32_t pools = Rd32(kPoolCount);
   Thread* t = CurrentThread();
-  if (!t || pools == 0) return;
+  if (!t || pools == 0) return 0;
+  uint32_t local_buf[64];
+  const uint32_t* local_jobs = nullptr;
+  if (count <= 64) {
+    for (uint32_t i = 0; i < count; i++) local_buf[i] = Rd32(jobs + i * 4);
+    local_jobs = local_buf;
+  }
+  uint32_t helped = 0;
   for (bool took = true; took;) {
     took = false;
     for (uint32_t p = 0; p < pools; p++) {
@@ -104,12 +129,14 @@ void HelpWithJobs(Ctx& c) {
       if (!pool) continue;
       const uint32_t need = Rd32(Rd32(pool) + 0x18) + 0xA0 + kStackMargin;
       if (c.esp - t->stack_lo < need) continue;
-      if (const uint32_t job = TakeHead(c, pool + 8, count, jobs)) {
+      if (const uint32_t job = TakeHead(c, pool + 8, count, local_jobs, jobs)) {
         Run(c, pool, job);
+        helped++;
         took = true;
       }
     }
   }
+  return helped;
 }
 
 }  // namespace recomp::gen

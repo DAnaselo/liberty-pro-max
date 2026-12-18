@@ -253,8 +253,23 @@ bool ChineseText() { return Chinese(); }
 // names reach Chinese(), so its own file checks (HostPath, which comes back
 // here) never ask it while it is being decided.
 std::string ChineseRedirect(const std::string& guest_path) {
+  // §13: Reject unrelated basenames without heap allocations before folding.
+  auto eq_ascii_ci = [](std::string_view a, std::string_view b) {
+    if (a.size() != b.size()) return false;
+    for (size_t i = 0; i < a.size(); i++) {
+      const char ca = a[i] >= 'A' && a[i] <= 'Z' ? char(a[i] - 'A' + 'a') : a[i];
+      if (ca != b[i]) return false;
+    }
+    return true;
+  };
+  const size_t slash = guest_path.find_last_of("\\/");
+  const std::string_view base =
+      slash == std::string::npos ? std::string_view(guest_path) : std::string_view(guest_path).substr(slash + 1);
+  if (!eq_ascii_ci(base, "fonts_j.wtd") && !eq_ascii_ci(base, "title_offline_ja.wtd")) return {};
+
   const std::string& dir = Game().guest_dir;
-  if (guest_path.size() <= dir.size() + 1 || guest_path[dir.size()] != '\\') return {};
+  if (guest_path.size() <= dir.size() + 1 || (guest_path[dir.size()] != '\\' && guest_path[dir.size()] != '/'))
+    return {};
   std::string rel = guest_path.substr(dir.size() + 1), head = guest_path.substr(0, dir.size()), d = dir;
   for (std::string* s : {&rel, &head, &d})
     for (char& ch : *s) ch = ch == '/' ? '\\' : char(std::tolower(static_cast<unsigned char>(ch)));

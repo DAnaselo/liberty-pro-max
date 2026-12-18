@@ -19,18 +19,19 @@ compile_check() {
 
 case "${1:-}" in
   "")
-    compile_check GameInputCheck
-    compile_check RadioRestorationCheck
-    compile_check ToolsAdviceCheck
-    compile_check IconCheck
-    compile_check BuildCacheCheck
-    compile_check SteamLibraryCheck
-    "$checks/GameInputCheck"
-    "$checks/RadioRestorationCheck"
-    "$checks/ToolsAdviceCheck"
-    "$checks/IconCheck"
-    "$checks/BuildCacheCheck"
-    "$checks/SteamLibraryCheck"
+    # §16: Compile all Builder checks in parallel across available cores.
+    all_checks=(GameInputCheck RadioRestorationCheck ToolsAdviceCheck IconCheck BuildCacheCheck SteamLibraryCheck)
+    pids=()
+    for c in "${all_checks[@]}"; do
+      compile_check "$c" &
+      pids+=($!)
+    done
+    for pid in "${pids[@]}"; do
+      wait "$pid"
+    done
+    for c in "${all_checks[@]}"; do
+      "$checks/$c"
+    done
     ;;
   game)
     shift

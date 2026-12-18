@@ -210,10 +210,18 @@ void hook_00C8DBF5(Ctx& c) {  // opponentIsReadyToBeExecuted
   c.ecx = Rd32(c.eax + 0x270) | (on ? 0x10u : 0u);
 }
 
-// The start's loading screens draw a frame only once 15.67 ms passed
-// since the last (fld [k]; fcomi: about 64 fps). With fast loading, every
-// time round.
-void hook_004A18E3(Ctx& c) { x87::LoadF32(c.fpu, FastLoading() ? 0 : Rd32(0x00EDFB24)); }
+// §9: The start's loading screens draw a frame only once 15.67 ms passed
+// since the last (fld [k]; fcomi: about 64 fps). Keeping that cadence while
+// LoadingSleep skips the loader's sleeps avoids tens of thousands of wasted
+// redundant loading-screen redraws without slowing down streaming. Opt back
+// into uncapped loading redraws with GTAIV_FAST_LOADING_REDRAW=1.
+void hook_004A18E3(Ctx& c) {
+  static const bool uncap = [] {
+    const char* e = std::getenv("GTAIV_FAST_LOADING_REDRAW");
+    return e && *e == '1';
+  }();
+  x87::LoadF32(c.fpu, (FastLoading() && uncap) ? 0 : Rd32(0x00EDFB24));
+}
 
 // Whether the player's profile holds a save: a file SGTA4nn, not empty, in
 // the game's save folder, in the folder of the profile the game reads

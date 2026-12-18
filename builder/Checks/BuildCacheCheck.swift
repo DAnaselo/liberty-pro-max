@@ -8,10 +8,11 @@ struct BuildCacheCheck {
   static func main() async throws {
     try checkFingerprints()
     try checkPrepareAndMarkers()
+    try checkStageSplitInvalidation()
     try checkNeedsOutputAndLink()
     try checkCachedBytesAndClear()
     try await checkRunCancellation()
-    print("PASS: build cache fingerprints, invalidates, skips up-to-date outputs and cancels subprocesses cleanly")
+    print("PASS: build cache fingerprints, stage invalidation, expected outputs, and subprocess cancellation")
   }
 
   private static func require(_ ok: Bool, _ message: String) throws {
@@ -95,6 +96,84 @@ struct BuildCacheCheck {
     let forcedClean = try cache.prepare(fingerprint: "fp-2", forceClean: true)
     try require(!forcedClean, "forceClean ignores matching fingerprint")
     try require(!fm.fileExists(atPath: liftedCpp.path), "forceClean removes generated outputs")
+  }
+
+  /// §15: Verify stage-split invalidation (changed include, framework-only
+  /// update, interrupted lift output, missing unit, missing source for object).
+  private static func checkStageSplitInvalidation() throws {
+    let dir = try tempDir()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let fm = FileManager.default
+    let work = dir.appendingPathComponent("work")
+    let kit = dir.appendingPathComponent("kit")
+    let liftBin = kit.appendingPathComponent("bin/recomp_lift")
+    let nativePy = kit.appendingPathComponent("tools/x86n.py")
+    let hdr = kit.appendingPathComponent("src/header.h")
+    let fw = kit.appendingPathComponent("Frameworks/librecomp_gfx.dylib")
+    for p in [liftBin, nativePy, hdr, fw] {
+      try fm.createDirectory(at: p.deletingLastPathComponent(), withIntermediateDirectories: true)
+    }
+    try Data("lift-v1".utf8).write(to: liftBin)
+    try Data("x86n-v1".utf8).write(to: nativePy)
+    try Data("#define H 1".utf8).write(to: hdr)
+    try Data("dylib-v1".utf8).write(to: fw)
+
+    func computeStages() throws -> BuildCache.StageFingerprints {
+      try BuildCache.stageFingerprints(exeSHA256: "exe1", clangVersion: "clang17", cpuTarget: "native",
+                                       sdkName: "MacOSX15.sdk", liftInputs: [liftBin],
+                                       nativeInputs: [nativePy], compileInputs: [hdr], linkInputs: [fw])
+    }
+
+    let cache = BuildCache(work: work)
+    let s1 = try computeStages()
+    let h1 = try cache.prepareStages(s1)
+    try require(!h1.lift && !h1.native && !h1.compile && !h1.link, "Fresh stage cache misses all stages")
+
+    let g0 = work.appendingPathComponent("generated/gen_0.cpp")
+    let g1 = work.appendingPathComponent("generated/gen_1.cpp")
+    let nat = work.appendingPathComponent("generated/native/00401000.inc")
+    let obj = work.appendingPathComponent("obj/gen_0.o")
+    let bin = work.appendingPathComponent("gtaiv")
+    try Data("void a(){}".utf8).write(to: g0)
+    try Data("void b(){}".utf8).write(to: nat)
+    try Data("obj".utf8).write(to: obj)
+    try Data("bin".utf8).write(to: bin)
+    cache.markLiftComplete(s1.lift)
+    cache.markNativeComplete(s1.native)
+    cache.markLinkComplete(s1.link)
+
+    // Interrupted lift / missing expected unit: marker matches but g1 is absent.
+    try require(!cache.isLiftComplete(s1.lift, expectedOutputs: [g0, g1]),
+                "Lift with a missing expected output must not be treated as complete")
+    try Data("void c(){}".utf8).write(to: g1)
+    try require(cache.isLiftComplete(s1.lift, expectedOutputs: [g0, g1]),
+                "Lift with all expected non-empty outputs is complete")
+
+    // Missing source file for an existing object must force rebuild.
+    let missingSrc = work.appendingPathComponent("generated/missing.cpp")
+    try require(BuildCache.needsOutput(output: obj, newerThan: missingSrc),
+                "Existing object must not be reused when its source is missing")
+
+    // Framework-only update: invalidates ONLY link, keeps lift, native, and objects!
+    try Data("dylib-v2".utf8).write(to: fw)
+    let s2 = try computeStages()
+    let h2 = try cache.prepareStages(s2)
+    try require(h2.lift && h2.native && h2.compile && !h2.link,
+                "Framework-only update must invalidate only link stage")
+    try require(fm.fileExists(atPath: obj.path), "Framework-only update preserves compiled objects")
+    try require(!fm.fileExists(atPath: bin.path), "Framework-only update removes stale binary")
+    try Data("bin2".utf8).write(to: bin)
+    cache.markLinkComplete(s2.link)
+
+    // Changed include/header: invalidates compile + link, preserves lift + native!
+    try Data("#define H 2".utf8).write(to: hdr)
+    let s3 = try computeStages()
+    let h3 = try cache.prepareStages(s3)
+    try require(h3.lift && h3.native && !h3.compile && !h3.link,
+                "Header edit must invalidate compile & link while keeping lift & native")
+    try require(fm.fileExists(atPath: g0.path) && fm.fileExists(atPath: nat.path),
+                "Header edit preserves lifted and native generated files")
+    try require(!fm.fileExists(atPath: obj.path), "Header edit clears stale object files")
   }
 
   private static func checkNeedsOutputAndLink() throws {

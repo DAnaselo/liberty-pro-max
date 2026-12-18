@@ -45,7 +45,7 @@ void f_00456460_lifted(Ctx& c);
 void f_00456500_lifted(Ctx& c);
 void f_00456610_lifted(Ctx& c);
 void f_00460D50_lifted(Ctx& c);
-void HelpWithJobs(Ctx& c);
+uint32_t HelpWithJobs(Ctx& c);
 void f_007BBCD0_lifted(Ctx& c);
 void f_008A1860_lifted(Ctx& c);
 void f_00863B50_lifted(Ctx& c);
@@ -96,7 +96,8 @@ Stat g_render_wait_fb4, g_render_frame, g_render_period;
 std::atomic<uint64_t> g_frames{0}, g_single_frames{0}, g_overflow_frames{0};
 
 struct JobWaits {
-  uint64_t calls = 0, jobs = 0, jobs_max = 0, ns = 0, ns_max = 0;
+  uint64_t calls = 0, jobs = 0, jobs_max = 0, helped = 0;
+  uint64_t help_ns = 0, ns = 0, ns_max = 0;
 };
 std::mutex g_jobs_mu;
 std::map<uint32_t, JobWaits> g_jobs;  // by caller
@@ -155,10 +156,12 @@ void Report(double seconds) {
   }
   std::string line;
   for (const auto& [caller, j] : jobs) {
-    char b[128];
-    std::snprintf(b, sizeof b, " %08X: %.1f/frame x %.1f jobs (max %llu), %.2f ms/frame (max %.1f);",
+    char b[160];
+    std::snprintf(b, sizeof b, " %08X: %.1f/frame x %.1f jobs (max %llu, helped %.1f), help %.2f + wait %.2f ms/frame (max %.1f);",
                   caller, frames ? double(j.calls) / frames : 0.0,
                   j.calls ? double(j.jobs) / double(j.calls) : 0.0, (unsigned long long)j.jobs_max,
+                  j.calls ? double(j.helped) / double(j.calls) : 0.0,
+                  frames ? double(j.help_ns) / frames / 1e6 : 0.0,
                   frames ? double(j.ns) / frames / 1e6 : 0.0, double(j.ns_max) / 1e6);
     line += b;
   }
@@ -274,21 +277,32 @@ void f_00863B50(Ctx& c) {
 
 // Waits for `count` jobs (cdecl: count, jobs, wait all), after running
 // those no worker has taken yet (jobs.cpp).
+// §11: Start timing BEFORE helping so total join wall time, time spent
+// helping, jobs executed, and residual sleep/wait are all accounted for.
 void f_00460D50(Ctx& c) {
-  HelpWithJobs(c);
-  if (!On()) return f_00460D50_lifted(c);
+  if (!On()) {
+    HelpWithJobs(c);
+    return f_00460D50_lifted(c);
+  }
   const uint32_t caller = Rd32(c.esp), count = Rd32(c.esp + 4);
   SampleJobs();
-  const uint64_t t0 = Now();
+  const uint64_t t_help0 = Now();
+  const uint32_t helped = HelpWithJobs(c);
+  const uint64_t t_wait0 = Now();
   f_00460D50_lifted(c);
-  const uint64_t ns = Now() - t0;
+  const uint64_t t_end = Now();
+  const uint64_t help_ns = t_wait0 - t_help0;
+  const uint64_t wait_ns = t_end - t_wait0;
+  const uint64_t total_ns = t_end - t_help0;
   std::lock_guard<std::mutex> l(g_jobs_mu);
   JobWaits& j = g_jobs[caller];
   j.calls++;
   j.jobs += count;
   j.jobs_max = std::max<uint64_t>(j.jobs_max, count);
-  j.ns += ns;
-  j.ns_max = std::max(j.ns_max, ns);
+  j.helped += helped;
+  j.help_ns += help_ns;
+  j.ns += wait_ns;
+  j.ns_max = std::max(j.ns_max, total_ns);
 }
 
 // sysIpcCreateThread (cdecl: entry, argument, stack size, priority, name).
