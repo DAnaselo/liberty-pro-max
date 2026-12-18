@@ -24,6 +24,8 @@ struct GameInputCheck {
     try checkVersionResource(executable)
     let input = try GameInput.inspect(root)
     try require(input.needsPatch, "Complete Edition requires Patch 8")
+    try checkVerdict(root, game: game, empty: staged)
+    try await checkFindGame(in: root)
     print("PASS: malformed executables rejected and Complete Edition version read from PE resources")
     try checkBundledExecutable(input, in: root)
     print("PASS: a Complete Edition app carries the build's executable; other apps carry none")
@@ -67,6 +69,159 @@ struct GameInputCheck {
     try require(original.path == executable.path, "The stock path is used")
     try await rejectChangedInstaller(patch, input: input, root: root)
     print("PASS: Complete Edition, verified Patch 8, and stock 1.0.8.0")
+  }
+
+  /// How a found folder is judged: usable, a Complete Edition without an
+  /// episode (the folder named), or neither.
+  private static func checkVerdict(_ root: URL, game: URL, empty: URL) throws {
+    guard case .usable(let input) = GamePick.verdict(root), input.folder.path == game.path, input.needsPatch else {
+      throw Failure("A Complete Edition with its episodes is usable, in its GTAIV subfolder")
+    }
+    let episode = game.appendingPathComponent("TBoGT")
+    try FileManager.default.removeItem(at: episode)
+    defer { try? FileManager.default.createDirectory(at: episode, withIntermediateDirectories: false) }
+    guard case .missingEpisodes(let without) = GamePick.verdict(root), without.folder.path == game.path,
+          without.name == "TBoGT" else {
+      throw Failure("A Complete Edition without TBoGT is missing episodes")
+    }
+    do {
+      _ = try GameInput.inspect(root)
+      throw Failure("A Complete Edition without TBoGT was accepted")
+    } catch let missing as MissingEpisode {
+      try require(missing.name == "TBoGT" && missing.localizedDescription.contains("TBoGT"),
+                  "The player is told which episode is missing")
+    }
+    try require(GamePick.verdict(empty) == .unusable, "A folder without GTAIV.exe is not usable")
+  }
+
+  /// Opened once from the test; a search waits on it.
+  private final class Gate: @unchecked Sendable {
+    private let condition = NSCondition()
+    private var opened = false
+    private var entered = false
+    var hasEntered: Bool { condition.lock(); defer { condition.unlock() }; return entered }
+    func enter() {
+      condition.lock()
+      entered = true
+      while !opened { condition.wait() }
+      condition.unlock()
+    }
+    func open() {
+      condition.lock()
+      opened = true
+      condition.broadcast()
+      condition.unlock()
+    }
+  }
+
+  /// What the window's first card shows after the Builder's own start
+  /// (Engine.startGame, as the window runs it) with a made-up Steam folder,
+  /// and that only the player's choice is remembered (here in memory, not
+  /// in the preferences).
+  @MainActor
+  private static func checkFindGame(in root: URL) async throws {
+    let fm = FileManager.default
+    var folders: [String] = []
+    func remembered() -> String? { folders.last }
+
+    // download_depot's Complete Edition, its episodes linked in from
+    // elsewhere in the episodes' depot folder beside it.
+    let steam = root.appendingPathComponent("Steam", isDirectory: true)
+    let content = steam.appendingPathComponent("steamapps/content/app_12210", isDirectory: true)
+    let base = content.appendingPathComponent("depot_12211/GTAIV", isDirectory: true)
+    let episodes = content.appendingPathComponent("depot_12212/GTAIV", isDirectory: true)
+    let elsewhere = root.appendingPathComponent("Episodes elsewhere", isDirectory: true)
+    for name in ["pc", "common"] {
+      try fm.createDirectory(at: base.appendingPathComponent(name), withIntermediateDirectories: true)
+    }
+    try versionFixture().write(to: base.appendingPathComponent("GTAIV.exe"))
+    try fm.createDirectory(at: episodes, withIntermediateDirectories: true)
+    for name in GameInput.episodeFolders {
+      try fm.createDirectory(at: elsewhere.appendingPathComponent(name), withIntermediateDirectories: true)
+      try fm.createSymbolicLink(at: episodes.appendingPathComponent(name),
+                                withDestinationURL: elsewhere.appendingPathComponent(name))
+    }
+    let baseDepot = SteamLibrary.Candidate(folder: content.appendingPathComponent("depot_12211"), source: steam,
+                                           kind: .baseDepot)
+
+    let engine = Engine(loadSavedGame: false) { folders.append($0) }
+    // The tools ready, so only the game can keep the build from starting.
+    engine.tools = .ok("Command Line Tools ready")
+    /// Whether the build could start were the game card ready: the check
+    /// below that it cannot start is about the game alone.
+    func buildableWithGame() -> Bool {
+      let card = engine.game
+      engine.game = .ok("ready")
+      defer { engine.game = card }
+      return engine.canBuild
+    }
+    await engine.startGame(saved: nil, steamRoot: steam)
+    try require(engine.game == .bad(GamePick.episodesApartText(folder: base, episodes: episodes)),
+                "The first card names the game's and the episodes' folders: \(engine.game)")
+    try require(engine.foundGame?.path == base.path && engine.foundEpisodes?.path == episodes.path,
+                "Both folders can be shown in Finder")
+    try require(!engine.canBuild && buildableWithGame(), "Episodes apart: the build cannot start")
+
+    // The saved folder is used even when it is gone; Steam is not searched.
+    let gone = root.appendingPathComponent("Gone", isDirectory: true)
+    await engine.startGame(saved: gone, steamRoot: steam)
+    try require(engine.game == .bad("Choose the GTA IV folder that contains GTAIV.exe."),
+                "A saved folder wins over Steam's: \(engine.game)")
+    try require(engine.foundGame == nil && engine.foundEpisodes == nil, "Nothing found is offered then")
+
+    // Without the episodes' folder beside it, the game found is named with
+    // what it is missing.
+    let lone = root.appendingPathComponent("Lone Steam", isDirectory: true)
+    let loneContent = lone.appendingPathComponent("steamapps/content/app_12210", isDirectory: true)
+    try fm.createDirectory(at: loneContent, withIntermediateDirectories: true)
+    try fm.createSymbolicLink(at: loneContent.appendingPathComponent("depot_12211"),
+                              withDestinationURL: content.appendingPathComponent("depot_12211"))
+    await engine.startGame(saved: nil, steamRoot: lone)
+    let loneGame = loneContent.appendingPathComponent("depot_12211/GTAIV")
+    try require(engine.game == .bad("Found in Steam's downloads: Complete Edition at \(loneGame.path). "
+                                      + "The Complete Edition folder is missing TLAD."),
+                "A Complete Edition without its episodes is named: \(engine.game)")
+    try require(engine.foundGame?.path == loneGame.path && engine.foundEpisodes == nil,
+                "The game found can be shown in Finder")
+    try require(!engine.canBuild && buildableWithGame(), "Episodes missing: the build cannot start")
+    // The same folder picked by hand: the same refusal.
+    await engine.setGame(loneGame)
+    try require(engine.game == .bad("The Complete Edition folder is missing TLAD.") && !engine.canBuild
+                  && buildableWithGame(), "A folder picked by hand without TLAD cannot be built either")
+
+    // With the episodes copied in, the game is found and used, and it is not
+    // remembered as the player's choice.
+    for name in GameInput.episodeFolders {
+      try fm.createDirectory(at: base.appendingPathComponent(name), withIntermediateDirectories: false)
+    }
+    await engine.startGame(saved: nil, steamRoot: steam)
+    try require(engine.game == .ok("Found in Steam's downloads: Complete Edition at \(base.path)") && engine.needsPatch,
+                "The found Complete Edition is the game: \(engine.game)")
+    try require(remembered() == nil, "A found folder is not remembered as the player's choice")
+    try require(engine.foundGame == nil && engine.foundEpisodes == nil, "A usable game offers no folders")
+    // The player's own choice is remembered (the check above can fail).
+    await engine.setGame(base)
+    try require(engine.game == .ok("Complete Edition at \(base.path)") && remembered() == base.path,
+                "The player's choice is remembered")
+
+    // A folder picked while a search runs wins over what the search finds.
+    let picking = Engine(loadSavedGame: false) { folders.append($0) }
+    let gate = Gate()
+    let other = GameInput(folder: root.appendingPathComponent("Found Meanwhile"), needsPatch: false)
+    let search = Task { @MainActor in
+      await picking.findGame {
+        gate.enter()
+        return .found(baseDepot, other)
+      }
+    }
+    while !gate.hasEntered { try await Task.sleep(nanoseconds: 1_000_000) }
+    try require(picking.game == .busy("Looking for GTA IV in Steam…"), "The search is under way")
+    await picking.setGame(base)
+    gate.open()
+    await search.value
+    try require(picking.game == .ok("Complete Edition at \(base.path)"),
+                "The folder picked during the search stays: \(picking.game)")
+    print("PASS: the Builder's start shows a found game, episodes apart or missing, the player's choice first")
   }
 
   /// Stand-ins for the kit's app, the linked game and the extracted

@@ -87,6 +87,16 @@ struct ContentView: View {
                  symbol: "folder.badge.plus") { url in
           Task { await engine.setGame(url) }
         }
+        if engine.foundGame != nil || engine.foundEpisodes != nil {
+          HStack {
+            if let folder = engine.foundGame {
+              Button("Show Game Folder in Finder") { NSWorkspace.shared.activateFileViewerSelecting([folder]) }
+            }
+            if let folder = engine.foundEpisodes {
+              Button("Show Episodes Folder in Finder") { NSWorkspace.shared.activateFileViewerSelecting([folder]) }
+            }
+          }
+        }
         if engine.needsPatch {
           patchControls
         }
@@ -262,8 +272,10 @@ struct Card<Content: View>: View {
         switch state {
         case .none: EmptyView()
         case .busy(let s): HStack(spacing: 6) { ProgressView().controlSize(.small); Text(s).font(.callout) }
-        case .ok(let s): Text(s).font(.callout).foregroundStyle(.secondary).lineLimit(2).truncationMode(.middle)
-        case .bad(let s): Text(s).font(.callout).foregroundStyle(.orange)
+        case .ok(let s):
+          Text(s).font(.callout).foregroundStyle(.secondary).lineLimit(2).truncationMode(.middle)
+            .textSelection(.enabled)
+        case .bad(let s): Text(s).font(.callout).foregroundStyle(.orange).textSelection(.enabled)
         }
         content
       }

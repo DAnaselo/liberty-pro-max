@@ -35,9 +35,13 @@ made with Live carries a checksum only Live can read; the port checks the
 save's own sum of its data instead ("Saves made with Games for Windows Live
 can be loaded (checked by their own sum)", on by default).
 
-Saves of the Complete Edition (1.2.0.x) do not load: some of their blocks
-are larger and this version of the game cannot read them. Where a download
-offers saves for several versions, take the one for 1.0.8.0.
+Saves of the Complete Edition (1.2.0.x) load too. Some of their blocks are
+larger than 1.0.8.0's, so the port converts the save when the game loads
+it; the file itself is not changed. Map blip names keep their first 29
+characters, and a character above code 255 is changed to another one. What
+the save holds for the three radio stations the Complete Edition added (how
+long each was listened to, and its state) is lost. A save of a different
+episode from the one being played is not converted.
 
 A save that does not load gives the game's message ("Load failed. Please
 check your hard drive and try again.") and, in `~/Library/Logs/gtaiv.log`,

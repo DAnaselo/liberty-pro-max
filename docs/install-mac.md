@@ -11,8 +11,8 @@ Run `builder/check_builder.sh` on macOS with Apple's Command Line Tools
 to check Complete Edition detection, rejection of malformed executables,
 that a Complete Edition app carries the build's executable and the game
 folder's is left unchanged,
-the radio preset mappings, build readiness with radio disabled and the
-choice of developer tools.
+the radio preset mappings, build readiness with radio disabled, the
+choice of developer tools and where the Builder looks for a Steam install.
 The checks use test data in place of game files and radio archives.
 
 ### Complete Edition with the Builder
@@ -31,6 +31,55 @@ The checks use test data in place of game files and radio archives.
 To play an episode, enable **Episodes** in the launcher's **Extras**. The
 game uses the 1.0.8.0 save format. See [Saves from elsewhere](using.md#saves-from-elsewhere)
 for details.
+
+### GTA IV from Steam
+
+When you have not chosen a game folder yet, the Builder looks for GTA IV in
+Steam's folders by itself. The first card then says where it found the game.
+A folder you drop or choose always wins over the one found.
+
+It looks in every Steam library on this Mac (a library on a drive that is
+not connected is skipped), and where Steam's console is expected to put a
+`download_depot` download. Steam lists the game's download in parts called
+depots: 12211 holds the base game and 12212 the episodes. Steam's console
+can usually be opened with the link `steam://open/console` (in Terminal:
+`open steam://open/console`), or by starting Steam with `-console`; neither
+was tried on a Mac here.
+
+If the game and its episodes came as two separate folders, the Builder names
+both and has a button to show each in Finder. Copy the `TLAD` and `TBoGT`
+folders from the episodes' folder into the game folder (the one with
+`GTAIV.exe`), then drop the game folder on the Builder or click **Choose…**.
+
+Where it looks, for reference: the libraries listed in
+`~/Library/Application Support/Steam/steamapps/libraryfolders.vdf` (and
+`config/libraryfolders.vdf`), each with the game's folder named in its
+`steamapps/appmanifest_12210.acf` (`steamapps/common/Grand Theft Auto IV`
+when there is none); and `steamapps/content/app_12210/depot_12211` and
+`depot_12212`, where a `download_depot` download is expected, in
+`~/Library/Application Support/Steam` and in
+`~/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS`.
+
+### GTA IV with SteamCMD
+
+GTA IV has no Mac version on Steam. SteamCMD, Valve's command-line Steam
+client, downloads the Windows game from your own account without the
+Windows Steam client. Replace `YOUR_STEAM_LOGIN` with the name you sign in
+to Steam with (not your profile name):
+
+```sh
+brew install --cask steamcmd
+steamcmd +@sSteamCmdForcePlatformType windows +force_install_dir "$HOME/Games/GTAIV" \
+  +login YOUR_STEAM_LOGIN +app_update 12210 validate +quit
+```
+
+`+@sSteamCmdForcePlatformType windows` asks for the Windows files.
+`+force_install_dir` takes a full path and comes before `+login`. SteamCMD
+asks for your password and Steam Guard code. Choose that folder in the
+Builder; the Builder also looks in a `GTAIV` subfolder inside it. Steam's
+current download is the Complete Edition: see
+[Complete Edition with the Builder](#complete-edition-with-the-builder).
+These steps follow SteamCMD's documentation and were not tried here.
 
 ### Restore the radio
 

@@ -16,3 +16,8 @@
   Free Mode, Deathmatch and Race); there is no online matchmaking, and it has
   not been tested on the iPad, iPhone or Apple TV. Paid features are not
   available and not planned.
+- Complete Edition saves: loading them has not been tried with a real
+  Complete Edition save yet. If one is refused, `~/Library/Logs/gtaiv.log`
+  says why. If it says the save's checksum is not its data's, the Complete
+  Edition may work its checksum out differently and the save may not be
+  damaged: please open an issue with the save attached.

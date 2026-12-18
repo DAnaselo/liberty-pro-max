@@ -149,7 +149,13 @@ final class Engine: ObservableObject {
   @Published private(set) var needsPatch = false
   @Published private(set) var patch: URL?
   @Published var game: Check = .none
+  // A game found in Steam's folders that is not usable yet, and its
+  // episodes' folder: shown in Finder from the card.
+  @Published private(set) var foundGame: URL?
+  @Published private(set) var foundEpisodes: URL?
   private var selection = UUID()
+  /// Remembers the player's game folder for the next start.
+  private let remember: (String) -> Void
   @Published var restoreRadio = false
   @Published var radioOptions = RadioOptions()
   @Published private(set) var radioInput: RadioInput?
@@ -180,6 +186,9 @@ final class Engine: ObservableObject {
     ?? FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
       .appendingPathComponent("Liberty Pro Max Builder")
   nonisolated static let destination: String = ProcessInfo.processInfo.environment["BUILDER_DEST"] ?? "/Applications"
+  // BUILDER_STEAM: another Steam folder to look for the game in (tests).
+  nonisolated static let steamRoot: URL = ProcessInfo.processInfo.environment["BUILDER_STEAM"]
+    .map { URL(fileURLWithPath: $0, isDirectory: true) } ?? SteamLibrary.defaultRoot
   private var toolsTimer: Timer?
   private var toolsSince: Date?
   private var buildTask: Task<Void, Never>?
@@ -193,9 +202,12 @@ final class Engine: ObservableObject {
     return false
   }
 
-  init(loadSavedGame: Bool = true) {
-    if loadSavedGame, let saved = UserDefaults.standard.string(forKey: "GameFolder") {
-      Task { await self.setGame(URL(fileURLWithPath: saved)) }
+  init(loadSavedGame: Bool = true,
+       remember: @escaping (String) -> Void = { UserDefaults.standard.set($0, forKey: "GameFolder") }) {
+    self.remember = remember
+    if loadSavedGame {
+      let saved = UserDefaults.standard.string(forKey: "GameFolder").map { URL(fileURLWithPath: $0) }
+      Task { await self.startGame(saved: saved) }
     }
     if loadSavedGame { Task { await checkTools() } }
     if loadSavedGame { Task { await refreshCacheSize() } }
@@ -258,27 +270,75 @@ final class Engine: ObservableObject {
 
   // MARK: The game
 
-  /// A dropped or chosen folder, or GTAIV.exe itself.
+  /// The folder the player chose before, used even when it is gone (Steam's
+  /// folders are not searched then); else GTA IV found in Steam's folders.
+  func startGame(saved: URL?, steamRoot: URL = Engine.steamRoot) async {
+    if let saved {
+      await setGame(saved)
+      return
+    }
+    await findGame { GamePick.pick(SteamLibrary.candidates(root: steamRoot), inspect: GamePick.verdict) }
+  }
+
+  /// Runs `search` off the main thread; a folder dropped or chosen meanwhile wins.
+  func findGame(_ search: @escaping @Sendable () -> GamePick) async {
+    guard !building else { return }
+    let current = UUID()
+    selection = current
+    clearGame()
+    game = .busy("Looking for GTA IV in Steam…")
+    let pick = await Task.detached(operation: search).value
+    guard selection == current, !building else { return }
+    switch pick {
+    case .found(let candidate, let input):
+      use(input, card: GamePick.foundText(candidate, version: Self.version(input), folder: input.folder))
+    case .episodesApart(_, let folder, let episodes):
+      game = .bad(GamePick.episodesApartText(folder: folder, episodes: episodes))
+      foundGame = folder
+      foundEpisodes = episodes
+    case .missingEpisodes(let candidate, let missing):
+      game = .bad(GamePick.missingEpisodesText(candidate, missing))
+      foundGame = missing.folder
+    case .none:
+      game = .none
+    }
+  }
+
+  /// A dropped or chosen folder, or GTAIV.exe itself: the player's choice,
+  /// remembered for the next start.
   func setGame(_ url: URL) async {
     guard !building else { return }
     let current = UUID()
     selection = current
-    gameInput = nil
-    needsPatch = false
-    failure = nil
+    clearGame()
     game = .busy("Checking GTA IV…")
     let result = await Task.detached { Result { try GameInput.inspect(url) } }.value
     guard selection == current else { return }
     switch result {
     case .success(let input):
-      gameInput = input
-      needsPatch = input.needsPatch
-      let version = input.needsPatch ? "Complete Edition" : "GTAIV.exe 1.0.8.0"
-      game = .ok("\(version) at \(input.folder.path)")
-      if !echo { UserDefaults.standard.set(input.folder.path, forKey: "GameFolder") }
+      use(input, card: "\(Self.version(input)) at \(input.folder.path)")
+      if !echo { remember(input.folder.path) }
     case .failure(let error):
       game = .bad(error.localizedDescription)
     }
+  }
+
+  private func clearGame() {
+    gameInput = nil
+    needsPatch = false
+    failure = nil
+    foundGame = nil
+    foundEpisodes = nil
+  }
+
+  private func use(_ input: GameInput, card: String) {
+    gameInput = input
+    needsPatch = input.needsPatch
+    game = .ok(card)
+  }
+
+  private static func version(_ input: GameInput) -> String {
+    input.needsPatch ? "Complete Edition" : "GTAIV.exe 1.0.8.0"
   }
 
   func setPatch(_ url: URL) {

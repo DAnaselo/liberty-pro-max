@@ -3,7 +3,8 @@
 Apple TV now opens a remote-friendly launcher with Game, Graphics, Fixes and Extras tabs. Its existing settings persist between launches; the title and Play button stay fixed while tabs change. Compile Shaders is the last Game option. It prepares pipelines recorded by earlier runs, shows shader-function and pipeline progress separately, and supports cancellation with saved work retained. Play stays locked until compilation and archive writes finish. A ready cache disables the action; an empty cache asks you to play first. Previously unseen pipelines may still compile during gameplay. Metal HUD support is enabled only when Performance overlay is on; enabling it after cache inspection may require relaunching the app.
 
 The Mac's launcher has four tabs. **General**: the game folder, full screen
-or a window (on a display with a notch, also the whole screen), vertical sync,
+(on a display with a notch, the screen below it, or the whole screen) or a
+window, vertical sync,
 a frame limit (off, 30, 60 or 120 fps), anti-aliasing (TAA, SMAA, MetalFX)
 with the MetalFX resolution and sharpening, the console gamma (off, the
 Xbox 360's or the PS3's contrast), Auto HDR (off, subtle, balanced or
