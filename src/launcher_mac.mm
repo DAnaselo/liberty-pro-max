@@ -746,6 +746,9 @@ static NSString* AchievementGameTitle(gtaiv::achievements::Game game) {
 @property(strong) NSPopUpButton* language;
 @property(strong) NSPopUpButton* antialiasing;
 @property(strong) NSPopUpButton* metalfxScale;
+@property(strong) NSPopUpButton* drsTarget;
+@property(strong) NSButton* frameGen;
+@property BOOL frameGenSupported;
 @property(strong) NSPopUpButton* sharpening;
 @property(strong) NSPopUpButton* consoleGamma;
 @property(strong) NSPopUpButton* colourFilter;
@@ -912,6 +915,15 @@ constexpr CGFloat kWindowWidth = 760, kNoteWidth = 520;
                          selected:std::clamp<NSInteger>([d integerForKey:kMetalFXScaleKey], 0, 3)];
   self.metalfxScale.target = self;
   self.metalfxScale.action = @selector(generalOptionChanged:);
+  self.drsTarget = [self popup:@[ @"Off", @"Target 60 fps", @"Target 120 fps" ]
+                      selected:std::clamp<NSInteger>([d integerForKey:kDrsTargetKey], 0, 2)];
+  self.drsTarget.target = self;
+  self.drsTarget.action = @selector(generalOptionChanged:);
+  self.frameGenSupported = recomp::gfx::FrameGenSupportedHere();
+  self.frameGen = [NSButton checkboxWithTitle:@"MetalFX frame generation (interpolates extra frames; keeps HUD sharp)"
+                                       target:self
+                                       action:@selector(generalOptionChanged:)];
+  self.frameGen.state = (self.frameGenSupported && [d boolForKey:kFrameGenKey]) ? NSControlStateValueOn : NSControlStateValueOff;
   self.sharpening = [self popup:@[ @"Off", @"Low", @"Medium", @"High" ]
                        selected:std::clamp<NSInteger>([d integerForKey:kTaaSharpeningKey], 0, 3)];
   self.sharpening.target = self;
@@ -974,7 +986,7 @@ constexpr CGFloat kWindowWidth = 760, kNoteWidth = 520;
   self.savesSyncNote.font = [NSFont systemFontOfSize:NSFont.smallSystemFontSize];
   self.savesSyncNote.preferredMaxLayoutWidth = kNoteWidth;
 
-  self.denoiseNote = [NSTextField labelWithString:@"Ray tracing uses the GPU's denoiser in its place."];
+  self.denoiseNote = [NSTextField labelWithString:@"Ray tracing uses MetalFX's denoiser & upscaler at the MetalFX resolution below."];
   self.denoiseNote.textColor = NSColor.secondaryLabelColor;
   self.denoiseNote.font = [NSFont systemFontOfSize:NSFont.smallSystemFontSize];
   NSGridView* grid = [NSGridView gridViewWithViews:@[
@@ -988,6 +1000,8 @@ constexpr CGFloat kWindowWidth = 760, kNoteWidth = 520;
     @[ [self label:@"Anti-aliasing:"], self.antialiasing ],
     @[ NSGridCell.emptyContentView, self.denoiseNote ],
     @[ [self label:@"MetalFX resolution:"], self.metalfxScale ],
+    @[ [self label:@"Dynamic resolution:"], self.drsTarget ],
+    @[ NSGridCell.emptyContentView, self.frameGen ],
     @[ NSGridCell.emptyContentView, aaNote ],
     @[ [self label:@"Sharpening:"], self.sharpening ],
     @[ [self label:@"Console gamma:"], self.consoleGamma ],
@@ -1009,6 +1023,7 @@ constexpr CGFloat kWindowWidth = 760, kNoteWidth = 520;
   BOOL notch = NO;
   for (NSScreen* s in NSScreen.screens) notch = notch || s.safeAreaInsets.top > 0;
   [grid cellForView:self.overNotch].row.hidden = !notch;
+  [grid cellForView:self.frameGen].row.hidden = !self.frameGenSupported;
   grid.columnSpacing = 10;
   [grid columnAtIndex:0].xPlacement = NSGridCellPlacementTrailing;
   grid.rowAlignment = NSGridRowAlignmentFirstBaseline;
@@ -1030,7 +1045,7 @@ constexpr CGFloat kWindowWidth = 760, kNoteWidth = 520;
                       selected:std::clamp<NSInteger>([d integerForKey:kRtQualityKey], 0, 2)];
   self.rtQuality.target = self;
   self.rtQuality.action = @selector(advancedOptionChanged:);
-  self.rtDenoiser = [NSButton checkboxWithTitle:@"MetalFX temporal ray denoiser (replaces Anti-aliasing)"
+  self.rtDenoiser = [NSButton checkboxWithTitle:@"MetalFX temporal ray denoiser + upscaler (uses MetalFX resolution)"
                                          target:self
                                          action:@selector(rayTracingChanged:)];
   self.rtDenoiser.state = [d boolForKey:kRtDenoiseKey] ? NSControlStateValueOn : NSControlStateValueOff;
@@ -1447,8 +1462,13 @@ static NSString* DefaultPlayerName() {
   self.rtQuality.enabled = rtOn;
   self.rtDenoiser.enabled = rtOn && self.denoiser;
   const BOOL replaced = self.denoiser && rtOn && self.rtDenoiser.state == NSControlStateValueOn;
-  for (NSPopUpButton* p in @[ self.antialiasing, self.metalfxScale, self.sharpening ]) p.enabled = !replaced;
-  if (!replaced) self.sharpening.enabled = SharpeningApplies(self.antialiasing.indexOfSelectedItem);
+  // MetalFX temporal ray denoiser now upscales too, so keep MetalFX resolution
+  // and Dynamic resolution enabled while only Anti-aliasing & Sharpening yield.
+  self.antialiasing.enabled = !replaced;
+  const NSInteger aa = self.antialiasing.indexOfSelectedItem;
+  self.metalfxScale.enabled = replaced || aa == 2 || aa == 4;
+  self.drsTarget.enabled = replaced || aa == 2;
+  self.sharpening.enabled = !replaced && SharpeningApplies(aa);
   [self.generalGrid cellForView:self.denoiseNote].row.hidden = !replaced;
   if (!_applyingPreset && sender) [self.preset selectItemAtIndex:0];
   if (self.fixSearch) [self updateAdvancedFilter];
@@ -1593,6 +1613,8 @@ static NSString* DefaultPlayerName() {
   [d setObject:LauncherLanguageCode(self.language.indexOfSelectedItem) forKey:kGameLanguageKey];
   Store(d, kAntiAliasingKey, @(self.antialiasing.indexOfSelectedItem));
   Store(d, kMetalFXScaleKey, @(self.metalfxScale.indexOfSelectedItem));
+  Store(d, kDrsTargetKey, @(self.drsTarget.indexOfSelectedItem));
+  Store(d, kFrameGenKey, @(self.frameGenSupported && self.frameGen.state == NSControlStateValueOn));
   Store(d, kTaaSharpeningKey, @(self.sharpening.indexOfSelectedItem));
   Store(d, kConsoleGammaKey, @(self.consoleGamma.indexOfSelectedItem));
   Store(d, kColourFilterKey, @(self.colourFilter.indexOfSelectedItem));
@@ -1637,7 +1659,10 @@ static NSString* DefaultPlayerName() {
 - (void)antialiasingChanged:(id)sender {
   const BOOL replaced = self.denoiser && self.rayTracing && self.rayTracing.indexOfSelectedItem > 0 &&
                         self.rtDenoiser.state == NSControlStateValueOn;
-  self.sharpening.enabled = !replaced && SharpeningApplies(self.antialiasing.indexOfSelectedItem);
+  const NSInteger aa = self.antialiasing.indexOfSelectedItem;
+  self.metalfxScale.enabled = replaced || aa == 2 || aa == 4;
+  self.drsTarget.enabled = replaced || aa == 2;
+  self.sharpening.enabled = !replaced && SharpeningApplies(aa);
   if (!_applyingPreset && sender) [self.preset selectItemAtIndex:0];
 }
 

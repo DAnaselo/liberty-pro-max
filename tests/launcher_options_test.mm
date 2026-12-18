@@ -527,13 +527,38 @@ void TestLowLatencyFrameLimitsAndRtQuality() {
   EXPECT(std::string(std::getenv("GTAIV_RT_FORWARD_LIGHTS_HALF") ?: "") == "0");
   EXPECT(std::getenv("RECOMP_FOG") == nullptr);
 
-  // Modified summaries + ResetAdvancedDefaults restores RT keys while keeping LowLatency.
+  // MetalFX DRS + Frame Gen + Denoiser Upscaling render scale.
+  EXPECT([d integerForKey:kDrsTargetKey] == 0);
+  EXPECT(![d boolForKey:kFrameGenKey]);
+  EXPECT(std::getenv("RECOMP_DRS_TARGET_FPS") == nullptr);
+  EXPECT(std::string(std::getenv("RECOMP_FRAME_GEN") ?: "") == "0");
+
+  [d setInteger:1 forKey:kDrsTargetKey];
+  [d setBool:YES forKey:kFrameGenKey];
+  [d setInteger:3 forKey:kAntiAliasingKey];  // TAA selected, but RT + denoiser active -> render scale still applies
+  [d setInteger:2 forKey:kRayTracingKey];
+  [d setInteger:2 forKey:kMetalFXScaleKey];  // Balanced (0.58)
+  unsetenv("RECOMP_RENDER_SCALE");
+  ApplyOptions(d);
+  EXPECT(std::string(std::getenv("RECOMP_DRS_TARGET_FPS") ?: "") == "60");
+  EXPECT(std::string(std::getenv("RECOMP_FRAME_GEN") ?: "") == "1");
+  EXPECT(std::string(std::getenv("RECOMP_RENDER_SCALE") ?: "") == "0.58");
+
+  [d setInteger:2 forKey:kDrsTargetKey];
+  ApplyOptions(d);
+  EXPECT(std::string(std::getenv("RECOMP_DRS_TARGET_FPS") ?: "") == "120");
+
+  // Modified summaries + ResetAdvancedDefaults restores RT keys while keeping General keys.
   NSArray<NSString*>* mods = ModifiedOptionSummaries(d);
   EXPECT([mods containsObject:@"LowLatency = 0"]);
+  EXPECT([mods containsObject:@"MetalFXDynamicRes = 2"]);
+  EXPECT([mods containsObject:@"MetalFXFrameGen = 1"]);
   EXPECT([mods containsObject:@"RayTracingQuality = 2"]);
   EXPECT([mods containsObject:@"RayTracingDenoiser = 1"]);
   ResetAdvancedDefaults(d);
   EXPECT(![d boolForKey:kLowLatencyKey]);
+  EXPECT([d integerForKey:kDrsTargetKey] == 2);
+  EXPECT([d boolForKey:kFrameGenKey]);
   EXPECT([d integerForKey:kRtQualityKey] == 1);
   EXPECT(![d boolForKey:kRtDenoiseKey]);
 
