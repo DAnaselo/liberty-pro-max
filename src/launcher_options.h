@@ -561,6 +561,10 @@ void ApplyOptions(NSUserDefaults* d) {
   // The Metal renderer (its anti-aliasing, upscalers and fixes): without
   // GTAIV_GFX the runtime takes its generic SDL GPU path, much slower.
   setenv("GTAIV_GFX", "metal", 0);
+  // Safe Metal depth-clear savings (skip redundant DepthProxy copy on clear
+  // and avoid loading colour when clearing depth/stencil alone).
+  setenv("RECOMP_SKIP_CLEARED_DEPTH_COPY", "1", 0);
+  setenv("RECOMP_DEPTH_ONLY_CLEAR", "1", 0);
   static const char* const kScales[] = {"1.0", "0.67", "0.58", "0.5"};
   const char* scale_str = kScales[std::clamp<NSInteger>([d integerForKey:kMetalFXScaleKey], 0, 3)];
   switch ([d integerForKey:kAntiAliasingKey]) {
