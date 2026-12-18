@@ -23,10 +23,12 @@ case "${1:-}" in
     compile_check RadioRestorationCheck
     compile_check ToolsAdviceCheck
     compile_check IconCheck
+    compile_check BuildCacheCheck
     "$checks/GameInputCheck"
     "$checks/RadioRestorationCheck"
     "$checks/ToolsAdviceCheck"
     "$checks/IconCheck"
+    "$checks/BuildCacheCheck"
     ;;
   game)
     shift
@@ -56,8 +58,12 @@ case "${1:-}" in
     compile_check ToolsAdviceCheck
     "$checks/ToolsAdviceCheck"
     ;;
+  cache)
+    compile_check BuildCacheCheck
+    "$checks/BuildCacheCheck"
+    ;;
   *)
-    echo "Usage: builder/check_builder.sh [game PATCH_8 [GAME_FOLDER] | radio DATA1_DAT RESTORATION_RPF | icon GAME_FOLDER REFERENCE_ICONS | tools]" >&2
+    echo "Usage: builder/check_builder.sh [game PATCH_8 [GAME_FOLDER] | radio DATA1_DAT RESTORATION_RPF | icon GAME_FOLDER REFERENCE_ICONS | tools | cache]" >&2
     exit 2
     ;;
 esac

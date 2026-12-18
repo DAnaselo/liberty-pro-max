@@ -14,6 +14,7 @@ enum Run {
   /// first), or stdout goes to `stdoutFile` when given.
   static func run(_ exe: String, _ args: [String], cwd: String? = nil, env: [String: String] = [:],
                   stdoutFile: String? = nil) async -> RunResult {
+    if Task.isCancelled { return RunResult(status: -1, output: "") }
     let p = Process()
     p.executableURL = URL(fileURLWithPath: exe)
     p.arguments = args
@@ -43,24 +44,34 @@ enum Run {
     done.enter()
     p.terminationHandler = { _ in done.leave() }
 
+    let guardState = ProcessCancelGuard(p)
     let status: Int32 = await withTaskCancellationHandler {
       await withCheckedContinuation { cont in
         var started = true
-        do {
-          try p.run()
-        } catch {
+        if !guardState.startIfNotCancelled() {
           started = false
-          err.note("cannot start \(exe): \(error.localizedDescription)")
           p.terminationHandler = nil
           done.leave()
           err.close()
           out?.close()
+        } else {
+          do {
+            try p.run()
+          } catch {
+            started = false
+            err.note("cannot start \(exe): \(error.localizedDescription)")
+            p.terminationHandler = nil
+            done.leave()
+            err.close()
+            out?.close()
+          }
+          if started { guardState.markRunning() }
         }
         let ran = started
         done.notify(queue: .global()) { cont.resume(returning: ran ? p.terminationStatus : -1) }
       }
     } onCancel: {
-      if p.isRunning { p.terminate() }
+      guardState.cancel()
     }
     try? file?.close()
     return RunResult(status: status, output: (out?.text ?? "") + err.text)
@@ -71,6 +82,39 @@ enum Run {
     let r = await run(exe, args, env: env)
     guard r.ok else { return nil }
     return r.output.split(separator: "\n").first.map(String.init)
+  }
+}
+
+/// Coordinates process launch and task cancellation so a task cancelled before
+/// `Process.run()` never spawns a child and one cancelled mid-launch still terminates it.
+private final class ProcessCancelGuard: @unchecked Sendable {
+  private let lock = NSLock()
+  private let process: Process
+  private var cancelled = false
+  private var running = false
+
+  init(_ process: Process) { self.process = process }
+
+  func startIfNotCancelled() -> Bool {
+    lock.lock()
+    defer { lock.unlock() }
+    return !cancelled
+  }
+
+  func markRunning() {
+    lock.lock()
+    running = true
+    let shouldStop = cancelled
+    lock.unlock()
+    if shouldStop && process.isRunning { process.terminate() }
+  }
+
+  func cancel() {
+    lock.lock()
+    cancelled = true
+    let shouldStop = running
+    lock.unlock()
+    if shouldStop && process.isRunning { process.terminate() }
   }
 }
 

@@ -28,6 +28,7 @@ enum Main {
       let patch = fileArgument("--patch", in: args)
       let radio = fileArgument("--radio", in: args)
       let fusionFix = fileArgument("--fusionfix", in: args)
+      let noCache = args.contains("--no-cache")
       if args.contains("--fusionfix") && fusionFix == nil {
         print("Supply --fusionfix /path/to/GTAIV.EFLC.FusionFix.zip.")
         exit(2)
@@ -40,7 +41,8 @@ enum Main {
                                  beta: args.contains("--radio-beta"), split: !args.contains("--radio-shared"))
       Task { @MainActor in
         exit(await Engine.headless(game: URL(fileURLWithPath: args[i + 1]),
-                                   patch: patch, radio: radio, options: options, fusionFix: fusionFix))
+                                   patch: patch, radio: radio, options: options,
+                                   fusionFix: fusionFix, noCache: noCache))
       }
       dispatchMain()
     }
@@ -181,13 +183,18 @@ struct ContentView: View {
       }
     } else if engine.building {
       VStack(alignment: .leading, spacing: 8) {
-        Text(engine.step).font(.headline)
+        HStack {
+          Text(engine.step).font(.headline)
+          Spacer()
+          Button(engine.cancelling ? "Cancelling…" : "Cancel") { engine.cancelBuild() }
+            .disabled(engine.cancelling)
+        }
         if engine.progress >= 0 {
           ProgressView(value: engine.progress)
         } else {
           ProgressView().progressViewStyle(.linear)
         }
-        Text("This takes 10 to 20 minutes. The Mac may get warm and loud.")
+        Text("This takes 10 to 20 minutes on the first build. Repeat builds reuse cached files.")
           .font(.caption).foregroundStyle(.secondary)
       }
     } else {
@@ -200,6 +207,10 @@ struct ContentView: View {
           Text("The finished app goes to Applications.").foregroundStyle(.secondary)
         }
         Spacer()
+        if engine.cacheBytes > 0 {
+          Button("Clear cache (\(Self.formatBytes(engine.cacheBytes)))") { engine.clearCache() }
+            .controlSize(.small)
+        }
         if let folder = engine.existingRadioMod {
           Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([folder]) }
         }
@@ -222,6 +233,10 @@ struct ContentView: View {
       }
       .font(.caption)
     }
+  }
+
+  private static func formatBytes(_ bytes: Int64) -> String {
+    ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
   }
 }
 
