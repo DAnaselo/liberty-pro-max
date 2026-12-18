@@ -23,10 +23,12 @@
 
 #include <cstdint>
 #include <cstdlib>
+#include <cstring>
 #include <initializer_list>
 
 #include "runtime/lifted.h"
 #include "runtime/runtime.h"
+#include "runtime/hle/kernel32_state.h"
 
 namespace recomp::gen {
 
@@ -34,10 +36,7 @@ namespace {
 
 constexpr uint32_t kPools = 0x18E7514;      // job pool pointers
 constexpr uint32_t kPoolCount = 0x018E7534;
-constexpr uint32_t kWaitForSingleObject = 0x00D6B1D4;  // IAT entries
-constexpr uint32_t kSetEvent = 0x00D6B220;
-constexpr uint32_t kLeaveCs = 0x00D6B230;
-constexpr uint32_t kEnterCs = 0x00D6B234;
+constexpr uint32_t kWaitForSingleObject = 0x00D6B1D4;  // IAT entry
 constexpr uint32_t kStackMargin = 0x10000;  // left for the job itself
 
 bool HelpOn() {
@@ -57,7 +56,7 @@ uint32_t TakeHead(Ctx& c, uint32_t queue, uint32_t count, uint32_t jobs) {
   if (Rd32(queue + 0x428) == 0) return 0;  // racy peek, rechecked below
   const uint32_t cs = queue + 0x400;
   const bool locked = Rd32(cs) != 0;  // as the game: no lock before it is made
-  if (locked) Import(c, kEnterCs, {cs});
+  if (locked) hle::EnterCs(cs);
   uint32_t job = 0;
   if (Rd32(queue + 0x428) != 0) {
     const uint32_t next = (Rd32(queue + 0x424) + 1) & 0xFF;
@@ -70,7 +69,7 @@ uint32_t TakeHead(Ctx& c, uint32_t queue, uint32_t count, uint32_t jobs) {
       job = head;
     }
   }
-  if (locked) Import(c, kLeaveCs, {cs});
+  if (locked) hle::LeaveCs(cs);
   return job;
 }
 
@@ -81,11 +80,11 @@ void Run(Ctx& c, uint32_t pool, uint32_t job) {
   const uint32_t scratch = c.esp;
   c.esp = (c.esp - 0xA0) & ~0xFu;
   const uint32_t frame = c.esp;  // the worker's +0x20: the slot's copy
-  for (uint32_t i = 0; i < 0x9C; i += 4) Wr32(frame + i, Rd32(job + i));
+  std::memcpy(GPtr(frame), GPtr(job), 0x9C);
   Wr32(frame + 0x40, scratch);  // arguments+0x38
   CallGuest(c, Rd32(frame + 4), {frame + 8});
   c.esp = esp;
-  Import(c, kSetEvent, {Rd32(job + 0x9C)});
+  SignalEventHandle(Rd32(job + 0x9C), false);
 }
 
 }  // namespace
