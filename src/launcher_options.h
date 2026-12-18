@@ -20,9 +20,11 @@ NSString* const kWindowKey = @"Windowed";
 NSString* const kTouchKey = @"TouchControls";
 NSString* const kOverNotchKey = @"FullScreenOverNotch";
 NSString* const kVsyncKey = @"VerticalSync";  // 0 the game's setting, 1 on, 2 off
-// The Mac's frame limit (the iPad has its own, launcher_ios.mm): 0 off, 1-3 an entry of kMacFrameLimits.
+// The Mac's frame limit (the iPad has its own, launcher_ios.mm): 0 off, 1-5 an entry of kMacFrameLimits.
 NSString* const kFrameLimitKey = @"FrameLimit";
-const int kMacFrameLimits[] = {0, 30, 60, 120};
+const int kMacFrameLimits[] = {0, 30, 60, 120, 144, 240};
+// Low-latency frame pacing (RECOMP_LOW_LATENCY / GTAIV_LOW_LATENCY): on by default.
+NSString* const kLowLatencyKey = @"LowLatency";
 NSString* const kMetalFXKey = @"MetalFX";      // earlier versions: on/off
 NSString* const kAntiAliasingKey = @"AntiAliasing";  // 0 off, 1 SMAA, 2 MetalFX, 3 TAA, 4 SMAA + MetalFX spatial
 NSString* const kMetalFXScaleKey = @"MetalFXScale";  // 0 native, 1 quality, 2 balanced, 3 performance
@@ -118,6 +120,10 @@ NSString* const kReflectionsKey = @"ReflectionResolution";
 // traces rays in hardware: x86recomp's RtSupported, runtime/gfx/
 // rt_support.h.
 NSString* const kRayTracingKey = @"RayTracing";
+// Ray tracing quality preset: 0 performance, 1 balanced (default), 2 quality.
+NSString* const kRtQualityKey = @"RayTracingQuality";
+// MetalFX temporal ray denoiser (GTAIV_RT_DENOISE): off by default.
+NSString* const kRtDenoiseKey = @"RayTracingDenoiser";
 NSString* const kFastLoadingKey = @"FastLoading";
 NSString* const kFovKey = @"ExtraFieldOfView";  // 0-4: +0, +5, +10, +15, +20 degrees
 NSString* const kStunPunchKey = @"StunPunchAnywhere";
@@ -453,8 +459,8 @@ inline bool FixMatchesSearch(const Fix& f, NSString* query) {
 // registered defaults. Preserves General, Extras, Network, Achievements and GameFolder.
 inline void ResetAdvancedDefaults(NSUserDefaults* d) {
   for (NSString* key in @[
-         kShadowsKey, kReflectionsKey, kRayTracingKey, kFovKey, kFastLoadingKey,
-         kStunPunchKey, kExecutionsKey, kBloomKey, kBloomInGameKey,
+         kShadowsKey, kReflectionsKey, kRayTracingKey, kRtQualityKey, kRtDenoiseKey,
+         kFovKey, kFastLoadingKey, kStunPunchKey, kExecutionsKey, kBloomKey, kBloomInGameKey,
        ]) {
     [d removeObjectForKey:key];
   }
@@ -472,11 +478,11 @@ inline NSArray<NSString*>* ModifiedOptionSummaries(NSUserDefaults* d) {
   NSDictionary* reg = [d volatileDomainForName:NSRegistrationDomain];
   NSMutableArray<NSString*>* keys = [NSMutableArray array];
   [keys addObjectsFromArray:@[
-    kWindowKey, kOverNotchKey, kVsyncKey, kFrameLimitKey, kAntiAliasingKey, kMetalFXScaleKey,
+    kWindowKey, kOverNotchKey, kVsyncKey, kFrameLimitKey, kLowLatencyKey, kAntiAliasingKey, kMetalFXScaleKey,
     kTaaSharpeningKey, kConsoleGammaKey, kColourFilterKey, kHdrKey, kHudKey, kSkipIntroKey,
     kContinueKey, kGameLanguageKey, kModsKey, kNetLanKey, kShadowsKey, kReflectionsKey,
-    kRayTracingKey, kFovKey, kFastLoadingKey, kStunPunchKey, kExecutionsKey, kBloomInGameKey,
-    kAchievementStyleKey, kAchievementPositionKey,
+    kRayTracingKey, kRtQualityKey, kRtDenoiseKey, kFovKey, kFastLoadingKey, kStunPunchKey,
+    kExecutionsKey, kBloomInGameKey, kAchievementStyleKey, kAchievementPositionKey,
   ]];
   for (const Fix& f : kFixes) [keys addObject:f.key];
   for (const ShaderChoice& sc : kShaderChoices) [keys addObject:sc.key];
@@ -499,7 +505,7 @@ inline NSArray<NSString*>* ModifiedOptionSummaries(NSUserDefaults* d) {
 // The defaults of every option (the player's choices override them).
 void RegisterDefaults(NSUserDefaults* d) {
   NSMutableDictionary* defaults =
-      [NSMutableDictionary dictionaryWithDictionary:@{kHudKey : @YES, kTouchKey : @YES, kSkipIntroKey : @YES, kFastLoadingKey : @YES, kModsKey : @YES, kStunPunchKey : @YES, kExecutionsKey : @YES, kContinueKey : @YES, kSystemLanguageKey : @YES, kMetalFXScaleKey : @1, kTaaSharpeningKey : @2, kAntiAliasingKey : @3, kAchievementStyleKey : @"classic", kAchievementPositionKey : @"default"}];
+      [NSMutableDictionary dictionaryWithDictionary:@{kHudKey : @YES, kTouchKey : @YES, kLowLatencyKey : @YES, kRtQualityKey : @1, kRtDenoiseKey : @NO, kSkipIntroKey : @YES, kFastLoadingKey : @YES, kModsKey : @YES, kStunPunchKey : @YES, kExecutionsKey : @YES, kContinueKey : @YES, kSystemLanguageKey : @YES, kMetalFXScaleKey : @1, kTaaSharpeningKey : @2, kAntiAliasingKey : @3, kAchievementStyleKey : @"classic", kAchievementPositionKey : @"default"}];
   for (const Fix& f : kFixes) defaults[f.key] = @(f.on);
   for (const ShaderChoice& sc : kShaderChoices) defaults[sc.key] = @(sc.def);
   [d registerDefaults:defaults];
@@ -541,8 +547,13 @@ void ApplyOptions(NSUserDefaults* d) {
   }
   // At most this many frames a second (the runtime's limiter); off, the
   // variable is left as it is.
-  if (const int limit = kMacFrameLimits[std::clamp<NSInteger>([d integerForKey:kFrameLimitKey], 0, 3)])
+  if (const int limit = kMacFrameLimits[std::clamp<NSInteger>([d integerForKey:kFrameLimitKey], 0, 5)])
     setenv("GTAIV_FPS_LIMIT", std::to_string(limit).c_str(), 1);
+  // Low-latency pacing (Metal Reflex-style JIT pacing + main-thread pacer +
+  // 5 ms audio mixer period).
+  const char* low_lat = [d boolForKey:kLowLatencyKey] ? "1" : "0";
+  setenv("RECOMP_LOW_LATENCY", low_lat, 1);
+  setenv("GTAIV_LOW_LATENCY", low_lat, 1);
   // The Metal renderer (its anti-aliasing, upscalers and fixes): without
   // GTAIV_GFX the runtime takes its generic SDL GPU path, much slower.
   setenv("GTAIV_GFX", "metal", 0);
@@ -596,6 +607,25 @@ void ApplyOptions(NSUserDefaults* d) {
   // written, so that with Off a value from the shell does not reach the game.
   static const char* const kRayTracing[] = {"off", "shadows", "reflections"};
   setenv("GTAIV_RT", kRayTracing[RayTracingIndex(d)], 1);
+  // Ray tracing quality preset: 0 performance, 1 balanced (default), 2 quality.
+  const NSInteger rtq = std::clamp<NSInteger>([d integerForKey:kRtQualityKey], 0, 2);
+  if (rtq == 0) {
+    setenv("GTAIV_RT_BOUNCE", "0", 1);
+    setenv("GTAIV_RT_OCCLUSION", "0", 1);
+    setenv("GTAIV_RT_FORWARD_LIGHTS_HALF", "1", 1);
+    setenv("RECOMP_FOG", "", 1);
+  } else if (rtq == 2) {
+    setenv("GTAIV_RT_BOUNCE", "1", 1);
+    setenv("GTAIV_RT_OCCLUSION", "1", 1);
+    setenv("GTAIV_RT_FORWARD_LIGHTS_HALF", "0", 1);
+    unsetenv("RECOMP_FOG");
+  } else {
+    setenv("GTAIV_RT_BOUNCE", "1", 1);
+    setenv("GTAIV_RT_OCCLUSION", "0", 1);
+    setenv("GTAIV_RT_FORWARD_LIGHTS_HALF", "0", 1);
+    unsetenv("RECOMP_FOG");
+  }
+  setenv("GTAIV_RT_DENOISE", [d boolForKey:kRtDenoiseKey] ? "1" : "0", 1);
   setenv("GTAIV_CONTINUE", [d boolForKey:kContinueKey] ? "1" : "0", 1);
   // The game's process reads the system's language itself (main.cpp).
   setenv("GTAIV_SYSTEM_LANGUAGE", [d boolForKey:kSystemLanguageKey] ? "1" : "0", 1);

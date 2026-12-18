@@ -32,8 +32,15 @@ struct Recipe: Decodable {
     let src: String
     let out: String
     let args: [String]
+    let usePch: Bool?
+  }
+  struct Pch: Decodable {
+    let header: String
+    let out: String
+    let args: [String]
   }
   let clang: Int  // the reference build's clang major version
+  let pch: Pch?
   let compile: [Unit]
   let link: [String]
 
@@ -44,9 +51,10 @@ struct Recipe: Decodable {
 }
 
 extension String {
-  func expanded(work: String, sdk: String) -> String {
+  func expanded(work: String, sdk: String, cpu: String = "apple-m1") -> String {
     replacingOccurrences(of: "@KIT@", with: Kit.root.path)
       .replacingOccurrences(of: "@WORK@", with: work)
       .replacingOccurrences(of: "@SDK@", with: sdk)
+      .replacingOccurrences(of: "@CPU@", with: cpu)
   }
 }

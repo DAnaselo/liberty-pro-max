@@ -737,9 +737,12 @@ static NSString* AchievementGameTitle(gtaiv::achievements::Game game) {
 @property(strong) NSWindow* window;
 @property(strong) NSTextField* folderField;
 @property(strong) NSTextField* problem;
+@property(strong) NSPopUpButton* preset;
 @property(strong) NSPopUpButton* display;
+@property(strong) NSTextField* displayInfo;
 @property(strong) NSPopUpButton* vsync;
 @property(strong) NSPopUpButton* frameLimit;
+@property(strong) NSButton* lowLatency;
 @property(strong) NSPopUpButton* language;
 @property(strong) NSPopUpButton* antialiasing;
 @property(strong) NSPopUpButton* metalfxScale;
@@ -759,6 +762,8 @@ static NSString* AchievementGameTitle(gtaiv::achievements::Game game) {
 @property(strong) NSPopUpButton* shadows;
 @property(strong) NSPopUpButton* reflections;
 @property(strong) NSPopUpButton* rayTracing;
+@property(strong) NSPopUpButton* rtQuality;
+@property(strong) NSButton* rtDenoiser;
 // The anti-aliasing row's note while ray tracing on a GPU with MetalFX's
 // denoiser: the denoiser replaces it (rayTracingChanged:).
 @property(strong) NSTextField* denoiseNote;
@@ -811,7 +816,10 @@ static NSString* AchievementGameTitle(gtaiv::achievements::Game game) {
   std::vector<NSGridRow*> _fixRows;
   NSGridRow* _bloomRow;
   NSGridRow* _rayTracingRow;
+  NSGridRow* _rtQualityRow;
+  NSGridRow* _rtDenoiserRow;
   NSGridRow* _rayNoteRow;
+  BOOL _applyingPreset;
 }
 
 // The window's width; notes wrap within the grid's second column.
@@ -854,11 +862,45 @@ constexpr CGFloat kWindowWidth = 760, kNoteWidth = 520;
   NSButton* choose = [NSButton buttonWithTitle:@"Choose…" target:self action:@selector(choose:)];
   NSStackView* folderRow = [NSStackView stackViewWithViews:@[ self.folderField, choose ]];
 
+  const bool rays = recomp::gfx::RtSupportedHere();
+  self.raysSupported = rays;
+  NSMutableArray<NSString*>* presetTitles =
+      [NSMutableArray arrayWithArray:@[ @"Custom", @"Max FPS", @"Balanced", @"Visuals" ]];
+  if (rays) [presetTitles addObject:@"Visuals + Ray Tracing"];
+  self.preset = [self popup:presetTitles selected:0];
+  self.preset.target = self;
+  self.preset.action = @selector(presetChanged:);
+
   self.display = [self popup:@[ @"Full screen", @"Window" ] selected:[d boolForKey:kWindowKey] ? 1 : 0];
+  NSScreen* mainScr = NSScreen.mainScreen ?: NSScreen.screens.firstObject;
+  NSString* scrInfo = @"";
+  if (mainScr) {
+    const CGFloat scale = mainScr.backingScaleFactor > 0 ? mainScr.backingScaleFactor : 1.0;
+    const long pw = lround(mainScr.frame.size.width * scale);
+    const long ph = lround(mainScr.frame.size.height * scale);
+    const long hz = (long)mainScr.maximumFramesPerSecond;
+    scrInfo = hz > 0 ? [NSString stringWithFormat:@"%ld×%ld · %ld Hz", pw, ph, hz]
+                     : [NSString stringWithFormat:@"%ld×%ld", pw, ph];
+  }
+  self.displayInfo = [NSTextField labelWithString:scrInfo];
+  self.displayInfo.textColor = NSColor.secondaryLabelColor;
+  self.displayInfo.font = [NSFont systemFontOfSize:NSFont.smallSystemFontSize];
+  NSStackView* displayRow = [NSStackView stackViewWithViews:@[ self.display, self.displayInfo ]];
+  displayRow.alignment = NSLayoutAttributeCenterY;
+  displayRow.spacing = 10;
+
   self.vsync = [self popup:@[ @"As set in the game", @"On", @"Off" ]
                   selected:std::clamp<NSInteger>([d integerForKey:kVsyncKey], 0, 2)];
-  self.frameLimit = [self popup:@[ @"Off", @"30 fps", @"60 fps", @"120 fps" ]
-                       selected:std::clamp<NSInteger>([d integerForKey:kFrameLimitKey], 0, 3)];
+  self.vsync.target = self;
+  self.vsync.action = @selector(generalOptionChanged:);
+  self.frameLimit = [self popup:@[ @"Off", @"30 fps", @"60 fps", @"120 fps", @"144 fps", @"240 fps" ]
+                       selected:std::clamp<NSInteger>([d integerForKey:kFrameLimitKey], 0, 5)];
+  self.frameLimit.target = self;
+  self.frameLimit.action = @selector(generalOptionChanged:);
+  self.lowLatency = [NSButton checkboxWithTitle:@"Low-latency frame pacing (reduces input and audio lag)"
+                                         target:self
+                                         action:@selector(generalOptionChanged:)];
+  self.lowLatency.state = [d boolForKey:kLowLatencyKey] ? NSControlStateValueOn : NSControlStateValueOff;
   self.language = [self popup:LauncherLanguageTitles() selected:LauncherLanguageIndex(d)];
   self.antialiasing = [self popup:@[
     @"Off", @"SMAA (light)", @"MetalFX (temporal)", @"TAA (temporal, light)", @"SMAA + MetalFX spatial (fast)"
@@ -868,8 +910,12 @@ constexpr CGFloat kWindowWidth = 760, kNoteWidth = 520;
   self.antialiasing.action = @selector(antialiasingChanged:);
   self.metalfxScale = [self popup:@[ @"Native (100%)", @"Quality (67%)", @"Balanced (58%)", @"Performance (50%)" ]
                          selected:std::clamp<NSInteger>([d integerForKey:kMetalFXScaleKey], 0, 3)];
+  self.metalfxScale.target = self;
+  self.metalfxScale.action = @selector(generalOptionChanged:);
   self.sharpening = [self popup:@[ @"Off", @"Low", @"Medium", @"High" ]
                        selected:std::clamp<NSInteger>([d integerForKey:kTaaSharpeningKey], 0, 3)];
+  self.sharpening.target = self;
+  self.sharpening.action = @selector(generalOptionChanged:);
   [self antialiasingChanged:nil];
   self.consoleGamma = [self popup:@[ @"Off", @"Xbox 360", @"PS3" ]
                          selected:std::clamp<NSInteger>([d integerForKey:kConsoleGammaKey], 0, 2)];
@@ -933,10 +979,12 @@ constexpr CGFloat kWindowWidth = 760, kNoteWidth = 520;
   self.denoiseNote.font = [NSFont systemFontOfSize:NSFont.smallSystemFontSize];
   NSGridView* grid = [NSGridView gridViewWithViews:@[
     @[ [self label:@"Game folder:"], folderRow ],
-    @[ [self label:@"Display:"], self.display ],
+    @[ [self label:@"Preset:"], self.preset ],
+    @[ [self label:@"Display:"], displayRow ],
     @[ NSGridCell.emptyContentView, self.overNotch ],
     @[ [self label:@"Vertical sync:"], self.vsync ],
     @[ [self label:@"Frame limit:"], self.frameLimit ],
+    @[ NSGridCell.emptyContentView, self.lowLatency ],
     @[ [self label:@"Anti-aliasing:"], self.antialiasing ],
     @[ NSGridCell.emptyContentView, self.denoiseNote ],
     @[ [self label:@"MetalFX resolution:"], self.metalfxScale ],
@@ -978,6 +1026,14 @@ constexpr CGFloat kWindowWidth = 760, kNoteWidth = 520;
   NSTextField* reflNote = [NSTextField labelWithString:@"Sharper reflections on water and cars."];
   // (Shown only where the GPU traces rays in hardware, below.)
   self.rayTracing = [self popup:@[ @"Off", @"Shadows", @"Shadows and reflections" ] selected:RayTracingIndex(d)];
+  self.rtQuality = [self popup:@[ @"Performance (faster, no RT fog/bounce)", @"Balanced (default)", @"Quality (adds RT ambient occlusion)" ]
+                      selected:std::clamp<NSInteger>([d integerForKey:kRtQualityKey], 0, 2)];
+  self.rtQuality.target = self;
+  self.rtQuality.action = @selector(advancedOptionChanged:);
+  self.rtDenoiser = [NSButton checkboxWithTitle:@"MetalFX temporal ray denoiser (replaces Anti-aliasing)"
+                                         target:self
+                                         action:@selector(rayTracingChanged:)];
+  self.rtDenoiser.state = [d boolForKey:kRtDenoiseKey] ? NSControlStateValueOn : NSControlStateValueOff;
   NSTextField* rayNote = [NSTextField
       wrappingLabelWithString:@"Shadows: sun, street-light and headlight shadows traced by the GPU. Shadows and "
                               @"reflections: also reflections on wet streets, windows and car glass. "
@@ -1011,6 +1067,8 @@ constexpr CGFloat kWindowWidth = 760, kNoteWidth = 520;
     @[ [self label:@"Reflections:"], self.reflections ],
     @[ NSGridCell.emptyContentView, reflNote ],
     @[ [self label:@"Ray tracing (experimental):"], self.rayTracing ],
+    @[ [self label:@"Ray tracing quality:"], self.rtQuality ],
+    @[ NSGridCell.emptyContentView, self.rtDenoiser ],
     @[ NSGridCell.emptyContentView, rayNote ],
     @[ [self label:@"Field of view:"], self.fov ],
     @[ NSGridCell.emptyContentView, fovNote ],
@@ -1077,11 +1135,14 @@ constexpr CGFloat kWindowWidth = 760, kNoteWidth = 520;
   adv.columnSpacing = 10;
   [adv columnAtIndex:0].xPlacement = NSGridCellPlacementTrailing;
   adv.rowAlignment = NSGridRowAlignmentFirstBaseline;
-  const bool rays = recomp::gfx::RtSupportedHere();
-  self.raysSupported = rays;
+  self.denoiser = rays && recomp::gfx::RtDenoiseSupported(MTLCreateSystemDefaultDevice());
   _rayTracingRow = [adv cellForView:self.rayTracing].row;
+  _rtQualityRow = [adv cellForView:self.rtQuality].row;
+  _rtDenoiserRow = [adv cellForView:self.rtDenoiser].row;
   _rayNoteRow = [adv cellForView:rayNote].row;
   _rayTracingRow.hidden = !rays;
+  _rtQualityRow.hidden = !rays;
+  _rtDenoiserRow.hidden = !self.denoiser;
   _rayNoteRow.hidden = !rays;
   _advHeaderRows.clear();
   for (NSUInteger r = 0; r < headerRowCount; r++) _advHeaderRows.push_back([adv rowAtIndex:NSInteger(r)]);
@@ -1092,10 +1153,6 @@ constexpr CGFloat kWindowWidth = 760, kNoteWidth = 520;
       _fixRows[i] = [adv cellForView:self.fixes[i]].row;
   }
   self.generalGrid = grid;
-  // The lit scene's denoiser is off unless asked for (GTAIV_RT_DENOISE=1):
-  // without it ray tracing keeps the anti-aliasing and resolution chosen.
-  const char* dn = std::getenv("GTAIV_RT_DENOISE");
-  self.denoiser = rays && dn && *dn == '1' && recomp::gfx::RtDenoiseSupported(MTLCreateSystemDefaultDevice());
   self.rayTracing.target = self;
   self.rayTracing.action = @selector(rayTracingChanged:);
   [self rayTracingChanged:nil];
@@ -1386,10 +1443,101 @@ static NSString* DefaultPlayerName() {
 // anti-aliasing's place (the renderer replaces it), so its choices are off
 // and the note says why.
 - (void)rayTracingChanged:(id)sender {
-  const BOOL replaced = self.denoiser && self.rayTracing.indexOfSelectedItem > 0;
+  const BOOL rtOn = self.rayTracing.indexOfSelectedItem > 0;
+  self.rtQuality.enabled = rtOn;
+  self.rtDenoiser.enabled = rtOn && self.denoiser;
+  const BOOL replaced = self.denoiser && rtOn && self.rtDenoiser.state == NSControlStateValueOn;
   for (NSPopUpButton* p in @[ self.antialiasing, self.metalfxScale, self.sharpening ]) p.enabled = !replaced;
+  if (!replaced) self.sharpening.enabled = SharpeningApplies(self.antialiasing.indexOfSelectedItem);
   [self.generalGrid cellForView:self.denoiseNote].row.hidden = !replaced;
+  if (!_applyingPreset && sender) [self.preset selectItemAtIndex:0];
   if (self.fixSearch) [self updateAdvancedFilter];
+}
+
+- (void)generalOptionChanged:(id)sender {
+  if (!_applyingPreset) [self.preset selectItemAtIndex:0];
+}
+
+- (void)setFixKey:(NSString*)key state:(BOOL)on {
+  for (size_t i = 0; i < std::size(kFixes); i++) {
+    if ([kFixes[i].key isEqualToString:key] && i < self.fixes.count) {
+      self.fixes[i].state = on ? NSControlStateValueOn : NSControlStateValueOff;
+      break;
+    }
+  }
+}
+
+- (void)presetChanged:(id)sender {
+  const NSInteger p = self.preset.indexOfSelectedItem;
+  if (p <= 0) return;
+  _applyingPreset = YES;
+  switch (p) {
+    case 1:  // Max FPS
+      [self.vsync selectItemAtIndex:2];        // Off
+      [self.frameLimit selectItemAtIndex:0];   // Off
+      self.lowLatency.state = NSControlStateValueOn;
+      [self.antialiasing selectItemAtIndex:4]; // SMAA + MetalFX spatial
+      [self.metalfxScale selectItemAtIndex:3]; // Performance (50%)
+      [self.sharpening selectItemAtIndex:2];   // Medium
+      [self.shadows selectItemAtIndex:0];
+      [self.reflections selectItemAtIndex:0];
+      [self.rayTracing selectItemAtIndex:0];
+      [self.rtQuality selectItemAtIndex:0];
+      self.rtDenoiser.state = NSControlStateValueOff;
+      [self setFixKey:@"ShadowReuse" state:YES];
+      [self setFixKey:@"ReflectionCulling" state:YES];
+      break;
+    case 2:  // Balanced
+      [self.vsync selectItemAtIndex:1];        // On
+      [self.frameLimit selectItemAtIndex:0];   // Off
+      self.lowLatency.state = NSControlStateValueOn;
+      [self.antialiasing selectItemAtIndex:3]; // TAA
+      [self.metalfxScale selectItemAtIndex:1]; // Quality (67%)
+      [self.sharpening selectItemAtIndex:2];   // Medium
+      [self.shadows selectItemAtIndex:0];
+      [self.reflections selectItemAtIndex:0];
+      [self.rayTracing selectItemAtIndex:0];
+      [self.rtQuality selectItemAtIndex:1];
+      self.rtDenoiser.state = NSControlStateValueOff;
+      [self setFixKey:@"ShadowReuse" state:NO];
+      [self setFixKey:@"ReflectionCulling" state:NO];
+      break;
+    case 3:  // Visuals
+      [self.vsync selectItemAtIndex:1];        // On
+      [self.frameLimit selectItemAtIndex:0];   // Off
+      self.lowLatency.state = NSControlStateValueOn;
+      [self.antialiasing selectItemAtIndex:2]; // MetalFX temporal
+      [self.metalfxScale selectItemAtIndex:0]; // Native (100%)
+      [self.sharpening selectItemAtIndex:2];   // Medium
+      [self.shadows selectItemAtIndex:1];      // High
+      [self.reflections selectItemAtIndex:1];  // High
+      [self.rayTracing selectItemAtIndex:0];
+      [self.rtQuality selectItemAtIndex:1];
+      self.rtDenoiser.state = NSControlStateValueOff;
+      [self setFixKey:@"ShadowReuse" state:NO];
+      [self setFixKey:@"ReflectionCulling" state:NO];
+      break;
+    case 4:  // Visuals + Ray Tracing
+      [self.vsync selectItemAtIndex:1];        // On
+      [self.frameLimit selectItemAtIndex:0];   // Off
+      self.lowLatency.state = NSControlStateValueOn;
+      [self.antialiasing selectItemAtIndex:2]; // MetalFX temporal
+      [self.metalfxScale selectItemAtIndex:1]; // Quality (67%)
+      [self.sharpening selectItemAtIndex:2];   // Medium
+      [self.shadows selectItemAtIndex:0];
+      [self.reflections selectItemAtIndex:0];
+      [self.rayTracing selectItemAtIndex:self.raysSupported ? 2 : 0];
+      [self.rtQuality selectItemAtIndex:1];    // Balanced
+      self.rtDenoiser.state = NSControlStateValueOff;
+      [self setFixKey:@"ShadowReuse" state:NO];
+      [self setFixKey:@"ReflectionCulling" state:NO];
+      break;
+    default: break;
+  }
+  [self antialiasingChanged:nil];
+  [self rayTracingChanged:nil];
+  [self updateAdvancedFilter];
+  _applyingPreset = NO;
 }
 // Shows or hides the shader preparation strip under the buttons, growing or
 // shrinking the window slightly while keeping it strictly inside the screen's
@@ -1441,6 +1589,7 @@ static NSString* DefaultPlayerName() {
   Store(d, kOverNotchKey, @(self.overNotch.state == NSControlStateValueOn));
   Store(d, kVsyncKey, @(self.vsync.indexOfSelectedItem));
   Store(d, kFrameLimitKey, @(self.frameLimit.indexOfSelectedItem));
+  Store(d, kLowLatencyKey, @(self.lowLatency.state == NSControlStateValueOn));
   [d setObject:LauncherLanguageCode(self.language.indexOfSelectedItem) forKey:kGameLanguageKey];
   Store(d, kAntiAliasingKey, @(self.antialiasing.indexOfSelectedItem));
   Store(d, kMetalFXScaleKey, @(self.metalfxScale.indexOfSelectedItem));
@@ -1461,6 +1610,8 @@ static NSString* DefaultPlayerName() {
   Store(d, kShadowsKey, @(self.shadows.indexOfSelectedItem));
   Store(d, kReflectionsKey, @(self.reflections.indexOfSelectedItem));
   Store(d, kRayTracingKey, @(self.rayTracing.indexOfSelectedItem));
+  Store(d, kRtQualityKey, @(self.rtQuality.indexOfSelectedItem));
+  Store(d, kRtDenoiseKey, @(self.rtDenoiser.state == NSControlStateValueOn));
   Store(d, kFovKey, @(self.fov.indexOfSelectedItem));
   Store(d, kFastLoadingKey, @(self.fastLoading.state == NSControlStateValueOn));
   Store(d, kStunPunchKey, @(self.stunPunch.state == NSControlStateValueOn));
@@ -1484,7 +1635,10 @@ static NSString* DefaultPlayerName() {
 
 // Sharpening follows TAA and MetalFX only: greyed with the others.
 - (void)antialiasingChanged:(id)sender {
-  self.sharpening.enabled = SharpeningApplies(self.antialiasing.indexOfSelectedItem);
+  const BOOL replaced = self.denoiser && self.rayTracing && self.rayTracing.indexOfSelectedItem > 0 &&
+                        self.rtDenoiser.state == NSControlStateValueOn;
+  self.sharpening.enabled = !replaced && SharpeningApplies(self.antialiasing.indexOfSelectedItem);
+  if (!_applyingPreset && sender) [self.preset selectItemAtIndex:0];
 }
 
 - (void)tabView:(NSTabView*)tabView didSelectTabViewItem:(NSTabViewItem*)item {
@@ -1574,6 +1728,7 @@ static NSString* DefaultPlayerName() {
 }
 
 - (void)advancedOptionChanged:(id)sender {
+  if (!_applyingPreset && sender) [self.preset selectItemAtIndex:0];
   [self updateAdvancedFilter];
 }
 
@@ -1584,8 +1739,10 @@ static NSString* DefaultPlayerName() {
   const BOOL filtering = trimmed.length > 0 || onlyMod;
 
   for (NSGridRow* row : _advHeaderRows) {
-    if (row == _rayTracingRow || row == _rayNoteRow)
+    if (row == _rayTracingRow || row == _rtQualityRow || row == _rayNoteRow)
       row.hidden = !self.raysSupported || filtering;
+    else if (row == _rtDenoiserRow)
+      row.hidden = !self.denoiser || filtering;
     else
       row.hidden = filtering;
   }
@@ -1617,6 +1774,7 @@ static NSString* DefaultPlayerName() {
   const BOOL anyAdvModified =
       modifiedFixes > 0 || bloomModified || self.shadows.indexOfSelectedItem != 0 ||
       self.reflections.indexOfSelectedItem != 0 || self.rayTracing.indexOfSelectedItem != 0 ||
+      self.rtQuality.indexOfSelectedItem != 1 || self.rtDenoiser.state != NSControlStateValueOff ||
       self.fov.indexOfSelectedItem != 0 || self.fastLoading.state != NSControlStateValueOn ||
       self.stunPunch.state != NSControlStateValueOn || self.executions.state != NSControlStateValueOn;
   self.resetAdvanced.enabled = anyAdvModified;
@@ -1647,6 +1805,8 @@ static NSString* DefaultPlayerName() {
     [self.shadows selectItemAtIndex:0];
     [self.reflections selectItemAtIndex:0];
     [self.rayTracing selectItemAtIndex:0];
+    [self.rtQuality selectItemAtIndex:1];
+    self.rtDenoiser.state = NSControlStateValueOff;
     [self.fov selectItemAtIndex:0];
     self.fastLoading.state = NSControlStateValueOn;
     self.stunPunch.state = NSControlStateValueOn;

@@ -541,6 +541,36 @@ replace 00CA3F90 Native_00CA3F90
 replace 00CF5620 Native_00CF5620
 replace 00CF72E0 Native_00CF72E0
 replace 00CF931C Native_00CF931C
+replace 00405500 Native_00405500
+replace 00405540 Native_00405540
+replace 00405A40 Native_00405A40
+replace 00407600 Native_00407600
+replace 00407FD0 Native_00407FD0
+replace 0040B660 Native_0040B660
+replace 00418260 Native_00418260
+replace 00440410 Native_00440410
+replace 0044D370 Native_0044D370
+replace 004758B0 Native_004758B0
+replace 00475C40 Native_00475C40
+replace 004AD0B0 Native_004AD0B0
+replace 00510230 Native_00510230
+replace 006F4160 Native_006F4160
+replace 00790810 Native_00790810
+replace 007CCAC0 Native_007CCAC0
+replace 007CD230 Native_007CD230
+replace 008478F0 Native_008478F0
+replace 0086A940 Native_0086A940
+replace 008C3370 Native_008C3370
+replace 008E0500 Native_008E0500
+replace 00904FB0 Native_00904FB0
+replace 00904FF0 Native_00904FF0
+replace 00905110 Native_00905110
+replace 00905150 Native_00905150
+replace 00906770 Native_00906770
+replace 00922B00 Native_00922B00
+replace 00A339A0 Native_00A339A0
+replace 00A3C9B0 Native_00A3C9B0
+replace 00B90F60 Native_00B90F60
 hook 004A18E3 004A18E9   # start's loading screens: 64 fps cap, none with GTAIV_FAST_LOADING
 # The community's fixes, each an option (src/community_fixes.cpp).
 hook 00C77C7D 00C77C83   # ladders: heading within 0.1, as the slide

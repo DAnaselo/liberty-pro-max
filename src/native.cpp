@@ -442,6 +442,36 @@ void Anticull_00A1DC10(Ctx& c);
 #include "native/00CF5620.inc"
 #include "native/00CF72E0.inc"
 #include "native/00CF931C.inc"
+#include "native/00405500.inc"
+#include "native/00405540.inc"
+#include "native/00405A40.inc"
+#include "native/00407600.inc"
+#include "native/00407FD0.inc"
+#include "native/0040B660.inc"
+#include "native/00418260.inc"
+#include "native/00440410.inc"
+#include "native/0044D370.inc"
+#include "native/004758B0.inc"
+#include "native/00475C40.inc"
+#include "native/004AD0B0.inc"
+#include "native/00510230.inc"
+#include "native/006F4160.inc"
+#include "native/00790810.inc"
+#include "native/007CCAC0.inc"
+#include "native/007CD230.inc"
+#include "native/008478F0.inc"
+#include "native/0086A940.inc"
+#include "native/008C3370.inc"
+#include "native/008E0500.inc"
+#include "native/00904FB0.inc"
+#include "native/00904FF0.inc"
+#include "native/00905110.inc"
+#include "native/00905150.inc"
+#include "native/00906770.inc"
+#include "native/00922B00.inc"
+#include "native/00A339A0.inc"
+#include "native/00A3C9B0.inc"
+#include "native/00B90F60.inc"
 
 #define NATIVE(VA)                                                      \
   void f_##VA##_lifted(Ctx& c);                                         \
@@ -1107,5 +1137,35 @@ NATIVE(00CA3F90)
 NATIVE(00CF5620)
 NATIVE(00CF72E0)
 NATIVE(00CF931C)
+NATIVE(00405500)
+NATIVE(00405540)
+NATIVE(00405A40)
+NATIVE(00407600)
+NATIVE(00407FD0)
+NATIVE(0040B660)
+NATIVE(00418260)
+NATIVE(00440410)
+NATIVE(0044D370)
+NATIVE(004758B0)
+NATIVE(00475C40)
+NATIVE(004AD0B0)
+NATIVE(00510230)
+NATIVE(006F4160)
+NATIVE(00790810)
+NATIVE(007CCAC0)
+NATIVE(007CD230)
+NATIVE(008478F0)
+NATIVE(0086A940)
+NATIVE(008C3370)
+NATIVE(008E0500)
+NATIVE(00904FB0)
+NATIVE(00904FF0)
+NATIVE(00905110)
+NATIVE(00905150)
+NATIVE(00906770)
+NATIVE(00922B00)
+NATIVE(00A339A0)
+NATIVE(00A3C9B0)
+NATIVE(00B90F60)
 
 }  // namespace recomp::gen

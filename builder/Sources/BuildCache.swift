@@ -7,7 +7,7 @@ import CryptoKit
 import Foundation
 
 struct BuildCache {
-  static let schemaVersion = "v1"
+  static let schemaVersion = "v2"
   static let fingerprintFile = ".cache-fingerprint"
   static let liftMarker = ".lift-complete"
   static let linkMarker = ".link-complete"

@@ -68,19 +68,49 @@ def sysroot(args):
 
 # The compile steps of the game (gtaiv) and its lifted code (gtaiv_lifted).
 units = []
+pch = None
 for c in json.load(open(os.path.join(build, 'compile_commands.json'))):
     rel = os.path.relpath(os.path.join(c['directory'], c.get('output', '')), build)
     if not rel.startswith(('CMakeFiles/gtaiv.dir/', 'CMakeFiles/gtaiv_lifted.dir/')):
         continue
+    is_lifted = rel.startswith('CMakeFiles/gtaiv_lifted.dir/')
     args = sysroot(shlex.split(c['command'])[1:])  # without the compiler: xcrun clang++
     i = args.index('-o')
     obj = '@WORK@/obj/' + rel.removeprefix('CMakeFiles/')
     args[i + 1] = obj
     args = [rewrite(a) for a in args]
+    if is_lifted:
+        # Tune locally compiled lifted code for the player's own Apple Silicon CPU.
+        args = ['-mcpu=@CPU@' if a.startswith('-mcpu=') else a for a in args]
     if c['file'].endswith('.mm') and '-x' not in args:
         args = ['-x', 'objective-c++'] + args
     check(args, c['file'])
-    units.append({'src': rewrite(real(c['file'])), 'out': obj, 'args': args})
+    src_rewritten = rewrite(real(c['file']))
+    use_pch = is_lifted and os.path.basename(c['file']).startswith('gen_') and c['file'].endswith('.cpp')
+    if use_pch and pch is None:
+        # Build a shared precompiled header for runtime/lifted.h using the exact
+        # lifted compile flags (minus -c, source path, and -o output path).
+        pch_args = []
+        skip_next = False
+        for a in args:
+            if skip_next:
+                skip_next = False
+                continue
+            if a in ('-o', '-MF', '-MT'):
+                skip_next = True
+                continue
+            if a in ('-c', '-MD', src_rewritten):
+                continue
+            pch_args.append(a)
+        pch_header = '@KIT@/include/runtime/runtime/lifted.h'
+        pch_out = '@WORK@/obj/lifted.pch'
+        pch_args += ['-x', 'c++-header', pch_header, '-o', pch_out]
+        check(pch_args, 'lifted.pch')
+        pch = {'header': pch_header, 'out': pch_out, 'args': pch_args}
+    unit = {'src': src_rewritten, 'out': obj, 'args': args}
+    if use_pch:
+        unit['usePch'] = True
+    units.append(unit)
 if not units:
     sys.exit('make_recipe: no compile steps for gtaiv in compile_commands.json')
 
@@ -137,7 +167,8 @@ check([a for a in link if not a.startswith(app_fw)], 'link')
 
 # Every @KIT@ path the recipe names must be in the kit.
 missing = set()
-for a in [x for u in units for x in u['args']] + link:
+pch_args_check = pch['args'] if pch else []
+for a in [x for u in units for x in u['args']] + pch_args_check + link:
     a = re.sub(r'^-(I|isystem|L)', '', a)
     if a.startswith('@KIT@') and not os.path.exists(a.replace('@KIT@', kit, 1)):
         missing.add(a)
@@ -149,5 +180,7 @@ if missing:
 # tools), not the one making this kit: the Builder refuses anything older.
 MIN_CLANG = 17
 recipe = {'clang': MIN_CLANG, 'compile': units, 'link': link}
+if pch is not None:
+    recipe['pch'] = pch
 json.dump(recipe, open(os.path.join(kit, 'recipe.json'), 'w'), indent=1)
-print(f'make_recipe: {len(units)} files, link with {len(link)} arguments, clang {MIN_CLANG} or newer')
+print(f'make_recipe: {len(units)} files (pch={pch is not None}), link with {len(link)} arguments, clang {MIN_CLANG} or newer')

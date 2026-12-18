@@ -424,6 +424,14 @@ final class Engine: ObservableObject {
       throw Failure("Apple's Command Line Tools are not ready.")
     }
     let clangVersion = await Run.line("/usr/bin/xcrun", ["clang++", "--version"], env: toolchain) ?? ""
+    // Tune locally compiled lifted code for this Mac's exact Apple Silicon CPU
+    // (-mcpu=native) when the installed clang accepts it; otherwise fall back
+    // to portable apple-m1.
+    let nativeProbe = await Run.run("/usr/bin/xcrun",
+                                    ["clang++", "-mcpu=native", "-x", "c++", "-fsyntax-only", "/dev/null"],
+                                    env: toolchain)
+    let cpuTarget = nativeProbe.ok ? "native" : "apple-m1"
+    say("== target CPU: -mcpu=\(cpuTarget)")
     try Task.checkCancellation()
 
     let kitInputs = [
@@ -438,7 +446,7 @@ final class Engine: ObservableObject {
       Kit.root.appendingPathComponent("app/\(Kit.appName)/Contents/Frameworks"),
     ]
     let fingerprint = try await Task.detached {
-      try BuildCache.fingerprint(exeSHA256: Kit.exeSHA256, clangVersion: clangVersion,
+      try BuildCache.fingerprint(exeSHA256: Kit.exeSHA256, clangVersion: "\(clangVersion)|cpu=\(cpuTarget)",
                                  sdkName: URL(fileURLWithPath: sdk).lastPathComponent, kitInputs: kitInputs)
     }.value
     let cacheHit = try cache.prepare(fingerprint: fingerprint, forceClean: forceClean)
@@ -522,21 +530,52 @@ final class Engine: ObservableObject {
 
     // 3. Compiled with the Mac's own compiler.
     let pendingCompile = recipe.compile.filter { u in
-      let outURL = URL(fileURLWithPath: u.out.expanded(work: work.path, sdk: sdk))
-      let srcURL = URL(fileURLWithPath: u.src.expanded(work: work.path, sdk: sdk))
+      let outURL = URL(fileURLWithPath: u.out.expanded(work: work.path, sdk: sdk, cpu: cpuTarget))
+      let srcURL = URL(fileURLWithPath: u.src.expanded(work: work.path, sdk: sdk, cpu: cpuTarget))
       return BuildCache.needsOutput(output: outURL, newerThan: srcURL)
     }
     if pendingCompile.isEmpty {
       say("== using \(recipe.compile.count) cached object files")
     } else {
+      // Precompile runtime/lifted.h once so the ~270 lifted gen_*.cpp units
+      // skip re-parsing C++20/x87/SSE headers on every invocation.
+      var pchPath: String? = nil
+      if let pch = recipe.pch, pendingCompile.contains(where: { $0.usePch == true }) {
+        let pchOut = pch.out.expanded(work: work.path, sdk: sdk, cpu: cpuTarget)
+        let pchOutURL = URL(fileURLWithPath: pchOut)
+        let pchHeaderURL = URL(fileURLWithPath: pch.header.expanded(work: work.path, sdk: sdk, cpu: cpuTarget))
+        if !BuildCache.needsOutput(output: pchOutURL, newerThan: pchHeaderURL) {
+          pchPath = pchOut
+        } else {
+          step = "Precompiling runtime header"
+          progress = -1
+          say("== precompiling lifted header")
+          try? FileManager.default.createDirectory(atPath: (pchOut as NSString).deletingLastPathComponent,
+                                                   withIntermediateDirectories: true)
+          let r = await Run.run("/usr/bin/xcrun",
+                                ["clang++"] + pch.args.map { $0.expanded(work: work.path, sdk: sdk, cpu: cpuTarget) },
+                                env: toolchain)
+          try Task.checkCancellation()
+          if r.ok {
+            pchPath = pchOut
+          } else {
+            try? FileManager.default.removeItem(atPath: pchOut)
+            say("== PCH skipped (falling back to regular headers)")
+          }
+        }
+      }
       let cached = recipe.compile.count - pendingCompile.count
       say("== compiling \(pendingCompile.count) files" + (cached > 0 ? " (\(cached) cached)" : ""))
+      let activePch = pchPath
       try await parallel(pendingCompile, label: "Compiling") { u in
-        let out = u.out.expanded(work: work.path, sdk: sdk)
+        let out = u.out.expanded(work: work.path, sdk: sdk, cpu: cpuTarget)
         try? FileManager.default.createDirectory(atPath: (out as NSString).deletingLastPathComponent,
                                                  withIntermediateDirectories: true)
-        let r = await Run.run("/usr/bin/xcrun", ["clang++"] + u.args.map { $0.expanded(work: work.path, sdk: sdk) },
-                              env: toolchain)
+        var args = u.args.map { $0.expanded(work: work.path, sdk: sdk, cpu: cpuTarget) }
+        if u.usePch == true, let activePch {
+          args = ["-include-pch", activePch] + args
+        }
+        let r = await Run.run("/usr/bin/xcrun", ["clang++"] + args, env: toolchain)
         if !r.ok { try? FileManager.default.removeItem(atPath: out) }
         return r.ok ? nil : "\(u.src):\n\(r.output.suffix(1500))"
       }
