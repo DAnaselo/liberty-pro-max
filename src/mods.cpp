@@ -21,6 +21,7 @@
 #include <cstring>
 #include <map>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 #include "option.h"
@@ -38,13 +39,25 @@ namespace {
 // Install-relative path (lowercase, '/' separated) -> the file's path below
 // C:\ (guest form) in its mod. Built once at startup, before any guest
 // thread runs, and read-only afterwards.
-std::map<std::string, std::string> g_files;
+std::unordered_map<std::string, std::string> g_files;
 bool g_log = false;
 
 std::string Lower(std::string s) {
   for (char& ch : s)
     if (ch >= 'A' && ch <= 'Z') ch = char(ch - 'A' + 'a');
   return s;
+}
+
+bool PrefixMatchesFoldAscii(const std::string& path, const std::string& prefix) {
+  if (path.size() <= prefix.size() || path[prefix.size()] != '\\') return false;
+  for (size_t i = 0; i < prefix.size(); i++) {
+    unsigned char a = static_cast<unsigned char>(path[i]);
+    unsigned char b = static_cast<unsigned char>(prefix[i]);
+    if (a >= 'A' && a <= 'Z') a = static_cast<unsigned char>(a - 'A' + 'a');
+    if (b >= 'A' && b <= 'Z') b = static_cast<unsigned char>(b - 'A' + 'a');
+    if (a != b) return false;
+  }
+  return true;
 }
 
 // The port's per-user data directory, mirroring the runtime's DataDir()
@@ -109,17 +122,25 @@ void GtaivModsInit() {
 // or "" for the file itself. Paths arrive absolute and normalised (the
 // runtime's AbsGuest).
 std::string GtaivModsRedirect(const std::string& guest_path) {
+  if (g_files.empty()) return {};
   const std::string& install = recomp::Game().guest_dir;
-  const std::string lg = Lower(guest_path), li = Lower(install);
-  if (lg.size() <= li.size() || lg.compare(0, li.size(), li) != 0 || guest_path[li.size()] != '\\')
-    return {};
-  const std::string rel = Lower(guest_path.substr(li.size() + 1));
-  std::string key = rel;
-  for (char& ch : key)
-    if (ch == '\\') ch = '/';
+  if (!PrefixMatchesFoldAscii(guest_path, install)) return {};
+  const size_t start = install.size() + 1;
+  const size_t len = guest_path.size() - start;
+  thread_local std::string key;
+  key.resize(len);
+  for (size_t i = 0; i < len; i++) {
+    char ch = guest_path[start + i];
+    if (ch >= 'A' && ch <= 'Z') ch = char(ch - 'A' + 'a');
+    else if (ch == '\\') ch = '/';
+    key[i] = ch;
+  }
   auto it = g_files.find(key);
   if (it == g_files.end()) return {};
-  if (recomp::gen::UpdateFolderEpisodeData(rel)) return {};
-  if (g_log) std::fprintf(stderr, "mods: %s -> %s\n", guest_path.c_str(), it->second.c_str());
-  return it->second;
+  const std::string& target = it->second;
+  for (char& ch : key)
+    if (ch == '/') ch = '\\';
+  if (recomp::gen::UpdateFolderEpisodeData(key)) return {};
+  if (g_log) std::fprintf(stderr, "mods: %s -> %s\n", guest_path.c_str(), target.c_str());
+  return target;
 }

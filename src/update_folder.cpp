@@ -191,6 +191,7 @@ bool GameHasFile(const std::string& lower_rel) {
 // The file a mod brings for this read of the game's shader folders, without
 // FusionFix's shaders: only what the game does not have itself.
 std::string ModShaderFile(const std::string& rel) {
+  if (g_mod_fxc.empty() && g_mod_shader_files.empty()) return {};
   const std::string dir = "common\\shaders\\";
   if (rel.rfind(dir, 0) != 0) return {};
   const size_t slash = rel.find('\\', dir.size());
@@ -394,15 +395,30 @@ bool UpdateFolderEpisodeData(const std::string& rel) {
 // folder when it has one.
 std::string UpdateFolderRedirect(const std::string& guest_path) {
   if (!FfData()) return {};
-  const std::string& dir = Game().guest_dir;
-  if (guest_path.size() <= dir.size() + 1 || Lower(guest_path.substr(0, dir.size())) != Lower(dir) ||
-      guest_path[dir.size()] != '\\')
-    return {};
-  std::string rel = Lower(guest_path.substr(dir.size() + 1));
-  std::replace(rel.begin(), rel.end(), '/', '\\');
-  if (rel.rfind("update\\", 0) == 0) return {};
   const UpdateFolder& f = Folder();
-  if (!FfShaders()) {
+  const bool check_mod_shaders = !FfShaders() && (!g_mod_fxc.empty() || !g_mod_shader_files.empty());
+  if (f.files.empty() && !check_mod_shaders) return {};
+  const std::string& dir = Game().guest_dir;
+  if (guest_path.size() <= dir.size() + 1 || guest_path[dir.size()] != '\\') return {};
+  for (size_t i = 0; i < dir.size(); i++) {
+    unsigned char a = static_cast<unsigned char>(guest_path[i]);
+    unsigned char b = static_cast<unsigned char>(dir[i]);
+    if (a >= 'A' && a <= 'Z') a = static_cast<unsigned char>(a - 'A' + 'a');
+    if (b >= 'A' && b <= 'Z') b = static_cast<unsigned char>(b - 'A' + 'a');
+    if (a != b) return {};
+  }
+  const size_t start = dir.size() + 1;
+  const size_t len = guest_path.size() - start;
+  thread_local std::string rel;
+  rel.resize(len);
+  for (size_t i = 0; i < len; i++) {
+    char ch = guest_path[start + i];
+    if (ch >= 'A' && ch <= 'Z') ch = char(ch - 'A' + 'a');
+    else if (ch == '/') ch = '\\';
+    rel[i] = ch;
+  }
+  if (rel.rfind("update\\", 0) == 0) return {};
+  if (check_mod_shaders) {
     const std::string own = ModShaderFile(rel);
     if (!own.empty()) {
       WarnF("gtaiv: mods: %s read from %s\n", rel.c_str(), own.c_str());
