@@ -29,6 +29,7 @@
 #include <mutex>
 #include <thread>
 
+#include "save_cloud_util.h"
 #include "save_paths.h"
 
 namespace {
@@ -60,18 +61,14 @@ NSString* DeviceName() {
 // The container's Documents folder, or nil (no iCloud, or not signed in).
 NSString* CloudDir() {
   static NSString* dir = [] () -> NSString* {
-    NSFileManager* fm = NSFileManager.defaultManager;
     if (const char* t = std::getenv("GTAIV_ICLOUD_DIR"); t && *t) return @(t);  // tests: any folder
 #if TARGET_OS_OSX
     NSString* mobile = [NSHomeDirectory() stringByAppendingPathComponent:@"Library/Mobile Documents"];
-    NSString* name = nil;
-    if (const char* e = std::getenv("GTAIV_ICLOUD_CONTAINER"); e && *e) name = @(e);
-    if (!name)
-      for (NSString* n in [fm contentsOfDirectoryAtPath:mobile error:nil])
-        if ([n rangeOfString:@"libertypromax"].location != NSNotFound) name = n;
-    if (!name) return nil;
-    return [[mobile stringByAppendingPathComponent:name] stringByAppendingPathComponent:@"Documents"];
+    const char* e = std::getenv("GTAIV_ICLOUD_CONTAINER");
+    NSString* overrideName = (e && *e) ? @(e) : nil;
+    return gtaiv::save_cloud::MacCloudDocumentsDir(nil, overrideName, mobile);
 #else
+    NSFileManager* fm = NSFileManager.defaultManager;
     NSURL* u = [fm URLForUbiquityContainerIdentifier:nil];  // slow the first time: not on the main thread
     return u ? [u.path stringByAppendingPathComponent:@"Documents"] : nil;
 #endif
@@ -142,31 +139,16 @@ void Fetch(NSString* file) {
 }
 
 void Backup(NSString* cloud, NSString* path, NSString* rel, NSString* side) {
-  static NSString* stamp = [] {
-    NSDateFormatter* f = [NSDateFormatter new];
-    f.dateFormat = @"yyyy-MM-dd HH-mm-ss";
-    return [f stringFromDate:NSDate.date];
-  }();
-  NSString* dest = [[[cloud stringByAppendingPathComponent:@"Backups"]
-      stringByAppendingPathComponent:[NSString stringWithFormat:@"%@ %@ (%@)", stamp, DeviceName(), side]]
-      stringByAppendingPathComponent:rel];
+  NSString* dest = gtaiv::save_cloud::UniqueBackupPath(cloud, NSDate.date, DeviceName(), side, rel);
   NSFileManager* fm = NSFileManager.defaultManager;
   [fm createDirectoryAtPath:dest.stringByDeletingLastPathComponent withIntermediateDirectories:YES attributes:nil
                       error:nil];
-  [fm removeItemAtPath:dest error:nil];
   [fm copyItemAtPath:path toPath:dest error:nil];
 }
 
-// Copies `from` over `to` through a temporary file next to it.
+// Copies `from` over `to` atomically through a temporary file next to it.
 bool Replace(NSString* from, NSString* to) {
-  NSFileManager* fm = NSFileManager.defaultManager;
-  [fm createDirectoryAtPath:to.stringByDeletingLastPathComponent withIntermediateDirectories:YES attributes:nil
-                      error:nil];
-  NSString* tmp = [to stringByAppendingString:@".part"];
-  [fm removeItemAtPath:tmp error:nil];
-  if (![fm copyItemAtPath:from toPath:tmp error:nil]) return false;
-  [fm removeItemAtPath:to error:nil];
-  return [fm moveItemAtPath:tmp toPath:to error:nil];
+  return gtaiv::save_cloud::ReplaceFileAtomically(from, to);
 }
 
 std::mutex g_mu;
