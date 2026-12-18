@@ -16,12 +16,15 @@
 // CTheScripts::FindNativeAddress and NativeInvoke), from the main loop,
 // right after it has waited for the render thread (008A1860).
 
+#include <SDL3/SDL.h>
+
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <initializer_list>
 
+#include "main_pacer.h"
 #include "runtime/lifted.h"
 #include "runtime/log.h"
 #include "runtime/runtime.h"
@@ -135,6 +138,14 @@ void GtaivNowPlayingFrame(Ctx& c);  // now_playing.cpp
 
 // The main loop's wait for the render thread (thiscall, no arguments).
 void f_008A1860(Ctx& c) {
+  static const bool low_latency = [] {
+    if (const char* e = std::getenv("RECOMP_LOW_LATENCY"); e && *e == '0') return false;
+    if (const char* e = std::getenv("GTAIV_LOW_LATENCY"); e && *e == '0') return false;
+    return true;
+  }();
+  static gtaiv::MainThreadPacer pacer;
+  const bool single_threaded = c.ecx ? (Rd8(c.ecx + 0xFC8) != 0) : false;
+  const uint64_t t_enter = low_latency ? SDL_GetTicksNS() : 0;
   MainLoopWaitRender(c);
   GtaivBloomSettingsFrame(c);
   GtaivTrainerFrame(c);
@@ -142,6 +153,16 @@ void f_008A1860(Ctx& c) {
   GtaivPadFeedbackFrame(c);
   GtaivAchievementVehicleFrame(c);
   GtaivNowPlayingFrame(c);
+  if (low_latency) {
+    const uint64_t t_exit = SDL_GetTicksNS();
+    const uint64_t sleep_ns = pacer.ComputeSleepNs(t_enter, t_exit, single_threaded);
+    if (sleep_ns > 0) {
+      SDL_DelayPrecise(sleep_ns);
+      pacer.NoteWake(SDL_GetTicksNS());
+    } else {
+      pacer.NoteWake(t_exit);
+    }
+  }
 #if defined(TARGET_OS_IOS) && TARGET_OS_IOS && !TARGET_OS_TV
   // The touch controls' layout, a few times a second.
   static uint32_t touch_frames = 0;
