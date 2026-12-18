@@ -21,6 +21,7 @@
 #include <ifaddrs.h>
 #include <net/if.h>
 #include <netinet/in.h>
+#include <sys/sysctl.h>
 #include <unistd.h>
 
 #include <algorithm>
@@ -37,7 +38,9 @@
 #include "achievements.h"
 #include "game_exe.h"
 #include "launch_failure.h"
+#include "launcher_diagnostics.h"
 #include "launcher_options.h"
+#include "mods_config.h"
 #include "save_paths.h"
 #include "runtime/gfx/prewarm.h"
 #include "runtime/gfx/rt_denoise.h"
@@ -446,7 +449,292 @@ static NSString* AchievementGameTitle(gtaiv::achievements::Game game) {
 
 @end
 
-@interface GtaivLauncher : NSObject <NSApplicationDelegate, NSWindowDelegate, NSTabViewDelegate>
+// Mod manager sheet: per-mod enable/disable, load order, conflict detection
+// and warnings for unsupported Windows binaries (.asi/.dll/.exe/.bat/.cmd).
+@interface GtaivModsSheet : NSObject <NSTableViewDataSource, NSTableViewDelegate>
+@property(strong) NSWindow* sheet;
+@property(strong) NSTableView* table;
+@property(strong) NSButton* moveUp;
+@property(strong) NSButton* moveDown;
+@property(strong) NSTextField* summary;
+@property(strong) NSTextView* details;
+@property(copy) void (^onClose)(void);
+@end
+
+@implementation GtaivModsSheet {
+  std::vector<gtaiv::mods::ModEntry> _entries;
+  gtaiv::mods::Inspection _inspection;
+}
+
++ (NSString*)summaryTextForInspection:(const gtaiv::mods::Inspection&)ins {
+  if (ins.mods.empty()) {
+    return @"Each folder there is a mod: its files replace the game's at the same path. "
+           @"Your game folder is not changed.";
+  }
+  NSMutableArray<NSString*>* parts = [NSMutableArray array];
+  [parts addObject:[NSString stringWithFormat:@"%zu %@ active", ins.enabled_count,
+                                              ins.enabled_count == 1 ? @"mod" : @"mods"]];
+  if (ins.disabled_count > 0)
+    [parts addObject:[NSString stringWithFormat:@"%zu disabled", ins.disabled_count]];
+  if (ins.total_conflicts > 0)
+    [parts addObject:[NSString stringWithFormat:@"%zu file %@", ins.total_conflicts,
+                                                ins.total_conflicts == 1 ? @"conflict" : @"conflicts"]];
+  if (ins.total_unsupported_binaries > 0)
+    [parts addObject:[NSString stringWithFormat:@"%zu .asi/.dll ignored", ins.total_unsupported_binaries]];
+  return [[parts componentsJoinedByString:@" · "] stringByAppendingString:@". Later mods win."];
+}
+
+- (void)presentOnWindow:(NSWindow*)parent {
+  _entries = gtaiv::mods::Resolve(ModsFolder().fileSystemRepresentation, ModsConfigFile().fileSystemRepresentation);
+  [self reinspect];
+
+  self.sheet = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 660, 460)
+                                           styleMask:NSWindowStyleMaskTitled
+                                             backing:NSBackingStoreBuffered
+                                               defer:NO];
+  self.sheet.title = @"Manage Mods";
+
+  NSTextField* heading = [NSTextField labelWithString:@"Mod Load Order"];
+  heading.font = [NSFont boldSystemFontOfSize:NSFont.systemFontSize + 2];
+  NSTextField* hint = [NSTextField wrappingLabelWithString:
+      @"Mods load from top to bottom; later mods win when two replace the same file. "
+      @"Windows script binaries (.asi, .dll) are listed as warnings and do not run."];
+  hint.textColor = NSColor.secondaryLabelColor;
+  hint.font = [NSFont systemFontOfSize:NSFont.smallSystemFontSize];
+
+  self.table = [[NSTableView alloc] initWithFrame:NSZeroRect];
+  self.table.usesAlternatingRowBackgroundColors = YES;
+  self.table.rowHeight = 24;
+  self.table.dataSource = self;
+  self.table.delegate = self;
+  for (NSArray* col in @[
+         @[ @"enabled", @"", @28 ],
+         @[ @"order", @"#", @34 ],
+         @[ @"name", @"Mod Folder", @240 ],
+         @[ @"files", @"Files", @56 ],
+         @[ @"status", @"Status", @250 ],
+       ]) {
+    NSTableColumn* c = [[NSTableColumn alloc] initWithIdentifier:col[0]];
+    c.title = col[1];
+    c.width = [col[2] doubleValue];
+    c.editable = NO;
+    [self.table addTableColumn:c];
+  }
+  NSScrollView* tableScroll = [[NSScrollView alloc] initWithFrame:NSZeroRect];
+  tableScroll.hasVerticalScroller = YES;
+  tableScroll.borderType = NSBezelBorder;
+  tableScroll.documentView = self.table;
+  tableScroll.translatesAutoresizingMaskIntoConstraints = NO;
+  [tableScroll.heightAnchor constraintGreaterThanOrEqualToConstant:190].active = YES;
+
+  self.moveUp = [NSButton buttonWithTitle:@"Move Up" target:self action:@selector(moveSelectedUp:)];
+  self.moveDown = [NSButton buttonWithTitle:@"Move Down" target:self action:@selector(moveSelectedDown:)];
+  NSButton* refresh = [NSButton buttonWithTitle:@"Refresh" target:self action:@selector(refreshFromDisk:)];
+  NSButton* openFolder = [NSButton buttonWithTitle:@"Open Folder" target:self action:@selector(openModsFolder:)];
+  NSView* barSpacer = [NSView new];
+  [barSpacer setContentHuggingPriority:NSLayoutPriorityDefaultLow forOrientation:NSLayoutConstraintOrientationHorizontal];
+  NSStackView* orderBar = [NSStackView stackViewWithViews:@[ self.moveUp, self.moveDown, barSpacer, refresh, openFolder ]];
+
+  self.summary = [NSTextField labelWithString:@""];
+  self.summary.font = [NSFont systemFontOfSize:NSFont.smallSystemFontSize];
+  self.summary.textColor = NSColor.secondaryLabelColor;
+
+  self.details = [[NSTextView alloc] initWithFrame:NSMakeRect(0, 0, 600, 90)];
+  self.details.editable = NO;
+  self.details.selectable = YES;
+  self.details.font = [NSFont monospacedSystemFontOfSize:11 weight:NSFontWeightRegular];
+  self.details.drawsBackground = YES;
+  self.details.backgroundColor = NSColor.textBackgroundColor;
+  self.details.autoresizingMask = NSViewWidthSizable;
+  NSScrollView* detailScroll = [[NSScrollView alloc] initWithFrame:NSZeroRect];
+  detailScroll.hasVerticalScroller = YES;
+  detailScroll.borderType = NSBezelBorder;
+  detailScroll.documentView = self.details;
+  detailScroll.translatesAutoresizingMaskIntoConstraints = NO;
+  [detailScroll.heightAnchor constraintEqualToConstant:96].active = YES;
+
+  NSButton* cancel = [NSButton buttonWithTitle:@"Cancel" target:self action:@selector(cancelSheet:)];
+  cancel.keyEquivalent = @"\e";
+  NSButton* done = [NSButton buttonWithTitle:@"Done" target:self action:@selector(closeSheet:)];
+  done.keyEquivalent = @"\r";
+  NSView* btnSpacer = [NSView new];
+  [btnSpacer setContentHuggingPriority:NSLayoutPriorityDefaultLow forOrientation:NSLayoutConstraintOrientationHorizontal];
+  NSStackView* bottom = [NSStackView stackViewWithViews:@[ btnSpacer, cancel, done ]];
+
+  NSStackView* stack = [NSStackView stackViewWithViews:@[ heading, hint, tableScroll, orderBar, self.summary, detailScroll, bottom ]];
+  stack.orientation = NSUserInterfaceLayoutOrientationVertical;
+  stack.alignment = NSLayoutAttributeLeading;
+  stack.spacing = 10;
+  stack.edgeInsets = NSEdgeInsetsMake(18, 20, 18, 20);
+  stack.translatesAutoresizingMaskIntoConstraints = NO;
+  NSView* content = self.sheet.contentView;
+  [content addSubview:stack];
+  [NSLayoutConstraint activateConstraints:@[
+    [stack.leadingAnchor constraintEqualToAnchor:content.leadingAnchor],
+    [stack.trailingAnchor constraintEqualToAnchor:content.trailingAnchor],
+    [stack.topAnchor constraintEqualToAnchor:content.topAnchor],
+    [stack.bottomAnchor constraintEqualToAnchor:content.bottomAnchor],
+    [hint.widthAnchor constraintEqualToAnchor:stack.widthAnchor constant:-40],
+    [tableScroll.widthAnchor constraintEqualToAnchor:stack.widthAnchor constant:-40],
+    [orderBar.widthAnchor constraintEqualToAnchor:stack.widthAnchor constant:-40],
+    [detailScroll.widthAnchor constraintEqualToAnchor:stack.widthAnchor constant:-40],
+    [bottom.widthAnchor constraintEqualToAnchor:stack.widthAnchor constant:-40],
+  ]];
+
+  [self updateUI];
+  [parent beginSheet:self.sheet completionHandler:^(NSModalResponse) {
+    if (self.onClose) self.onClose();
+  }];
+}
+
+- (void)reinspect {
+  _inspection = gtaiv::mods::Inspect(ModsFolder().fileSystemRepresentation, _entries);
+}
+
+- (void)updateUI {
+  self.summary.stringValue = [GtaivModsSheet summaryTextForInspection:_inspection];
+  const NSInteger row = self.table.selectedRow;
+  self.moveUp.enabled = row > 0;
+  self.moveDown.enabled = row >= 0 && row + 1 < NSInteger(_entries.size());
+  [self updateDetailsForRow:row];
+}
+
+- (void)updateDetailsForRow:(NSInteger)row {
+  NSMutableString* text = [NSMutableString string];
+  if (row >= 0 && size_t(row) < _inspection.mods.size()) {
+    const gtaiv::mods::ModReport& r = _inspection.mods[size_t(row)];
+    [text appendFormat:@"%@ — %zu %@%@\n", @(r.name.c_str()), r.file_count, r.file_count == 1 ? @"file" : @"files",
+                       r.enabled ? @"" : @" (disabled)"];
+    for (const auto& c : r.overridden_by_later)
+      [text appendFormat:@"  overridden by %@: %@\n", @(c.other_mod.c_str()), @(c.rel_path.c_str())];
+    for (const auto& c : r.overrides_earlier)
+      [text appendFormat:@"  overrides %@: %@\n", @(c.other_mod.c_str()), @(c.rel_path.c_str())];
+    for (const std::string& bin : r.unsupported_binaries)
+      [text appendFormat:@"  unsupported binary (ignored): %@\n", @(bin.c_str())];
+    if (r.overridden_by_later.empty() && r.overrides_earlier.empty() && r.unsupported_binaries.empty())
+      [text appendString:@"  No conflicts or unsupported binaries."];
+  } else if (_inspection.mods.empty()) {
+    [text appendString:@"No mod folders found. Click Open Folder and drop mod folders inside."];
+  } else {
+    [text appendString:@"Select a mod to inspect conflicting files or unsupported binaries."];
+  }
+  self.details.string = text;
+}
+
+- (void)toggleMod:(NSButton*)sender {
+  const NSInteger row = sender.tag;
+  if (row < 0 || size_t(row) >= _entries.size()) return;
+  _entries[size_t(row)].enabled = (sender.state == NSControlStateValueOn);
+  [self reinspect];
+  const NSInteger selected = self.table.selectedRow;
+  [self.table reloadData];
+  if (selected >= 0 && selected < NSInteger(_entries.size()))
+    [self.table selectRowIndexes:[NSIndexSet indexSetWithIndex:NSUInteger(selected)] byExtendingSelection:NO];
+  [self updateUI];
+}
+
+- (void)moveSelectedUp:(id)sender {
+  const NSInteger row = self.table.selectedRow;
+  if (row <= 0 || size_t(row) >= _entries.size()) return;
+  std::swap(_entries[size_t(row)], _entries[size_t(row - 1)]);
+  [self reinspect];
+  [self.table reloadData];
+  [self.table selectRowIndexes:[NSIndexSet indexSetWithIndex:NSUInteger(row - 1)] byExtendingSelection:NO];
+  [self updateUI];
+}
+
+- (void)moveSelectedDown:(id)sender {
+  const NSInteger row = self.table.selectedRow;
+  if (row < 0 || size_t(row + 1) >= _entries.size()) return;
+  std::swap(_entries[size_t(row)], _entries[size_t(row + 1)]);
+  [self reinspect];
+  [self.table reloadData];
+  [self.table selectRowIndexes:[NSIndexSet indexSetWithIndex:NSUInteger(row + 1)] byExtendingSelection:NO];
+  [self updateUI];
+}
+
+- (void)refreshFromDisk:(id)sender {
+  const auto on_disk = gtaiv::mods::DiscoverFolders(ModsFolder().fileSystemRepresentation);
+  const std::set<std::string> disk_set(on_disk.begin(), on_disk.end());
+  std::vector<gtaiv::mods::ModEntry> merged;
+  std::set<std::string> listed;
+  for (const auto& e : _entries)
+    if (disk_set.count(e.name) && listed.insert(e.name).second) merged.push_back(e);
+  for (const auto& name : on_disk)
+    if (listed.insert(name).second) merged.push_back(gtaiv::mods::ModEntry{name, true});
+  _entries = std::move(merged);
+  [self reinspect];
+  [self.table reloadData];
+  [self updateUI];
+}
+
+- (void)openModsFolder:(id)sender {
+  [NSFileManager.defaultManager createDirectoryAtPath:ModsFolder() withIntermediateDirectories:YES attributes:nil error:nil];
+  [NSWorkspace.sharedWorkspace openURL:[NSURL fileURLWithPath:ModsFolder()]];
+}
+
+- (void)cancelSheet:(id)sender {
+  [self.sheet.sheetParent endSheet:self.sheet returnCode:NSModalResponseCancel];
+}
+
+- (void)closeSheet:(id)sender {
+  gtaiv::mods::SaveConfig(ModsConfigFile().fileSystemRepresentation, _entries);
+  [self.sheet.sheetParent endSheet:self.sheet returnCode:NSModalResponseOK];
+}
+
+- (NSInteger)numberOfRowsInTableView:(NSTableView*)tableView {
+  return NSInteger(_inspection.mods.size());
+}
+
+- (NSView*)tableView:(NSTableView*)tableView viewForTableColumn:(NSTableColumn*)col row:(NSInteger)row {
+  if (row < 0 || size_t(row) >= _inspection.mods.size()) return nil;
+  const gtaiv::mods::ModReport& r = _inspection.mods[size_t(row)];
+  if ([col.identifier isEqualToString:@"enabled"]) {
+    NSButton* check = [NSButton checkboxWithTitle:@"" target:self action:@selector(toggleMod:)];
+    check.state = r.enabled ? NSControlStateValueOn : NSControlStateValueOff;
+    check.tag = row;
+    return check;
+  }
+  NSTextField* label = [NSTextField labelWithString:@""];
+  label.lineBreakMode = NSLineBreakByTruncatingTail;
+  label.font = [NSFont systemFontOfSize:NSFont.smallSystemFontSize];
+  if ([col.identifier isEqualToString:@"order"]) {
+    label.stringValue = [NSString stringWithFormat:@"%ld", (long)(row + 1)];
+    label.textColor = NSColor.secondaryLabelColor;
+  } else if ([col.identifier isEqualToString:@"name"]) {
+    label.stringValue = @(r.name.c_str());
+    label.textColor = r.enabled ? NSColor.labelColor : NSColor.secondaryLabelColor;
+  } else if ([col.identifier isEqualToString:@"files"]) {
+    label.stringValue = [NSString stringWithFormat:@"%zu", r.file_count];
+    label.textColor = NSColor.secondaryLabelColor;
+  } else if ([col.identifier isEqualToString:@"status"]) {
+    NSMutableArray<NSString*>* tags = [NSMutableArray array];
+    if (!r.enabled) {
+      [tags addObject:@"Disabled"];
+    } else {
+      if (!r.overrides_earlier.empty())
+        [tags addObject:[NSString stringWithFormat:@"Overrides %zu", r.overrides_earlier.size()]];
+      if (!r.overridden_by_later.empty())
+        [tags addObject:[NSString stringWithFormat:@"Overridden (%zu)", r.overridden_by_later.size()]];
+    }
+    if (!r.unsupported_binaries.empty())
+      [tags addObject:[NSString stringWithFormat:@"%zu .asi/.dll ignored", r.unsupported_binaries.size()]];
+    label.stringValue = tags.count ? [tags componentsJoinedByString:@" · "] : @"OK";
+    if (!r.unsupported_binaries.empty() || !r.overridden_by_later.empty())
+      label.textColor = NSColor.systemOrangeColor;
+    else
+      label.textColor = NSColor.secondaryLabelColor;
+  }
+  return label;
+}
+
+- (void)tableViewSelectionDidChange:(NSNotification*)notification {
+  [self updateUI];
+}
+
+@end
+
+@interface GtaivLauncher : NSObject <NSApplicationDelegate, NSWindowDelegate, NSTabViewDelegate, NSSearchFieldDelegate>
 @property(strong) NSWindow* window;
 @property(strong) NSTextField* folderField;
 @property(strong) NSTextField* problem;
@@ -484,6 +772,14 @@ static NSString* AchievementGameTitle(gtaiv::achievements::Game game) {
 @property(strong) NSButton* executions;
 @property(strong) NSMutableArray<NSButton*>* fixes;
 @property(strong) NSMutableArray<NSPopUpButton*>* shaderChoices;
+@property(strong) NSGridView* advGrid;
+@property(strong) NSSearchField* fixSearch;
+@property(strong) NSButton* modifiedOnly;
+@property(strong) NSTextField* fixCountLabel;
+@property(strong) NSButton* resetAdvanced;
+@property(strong) NSButton* diagnosticsButton;
+@property(strong) GtaivModsSheet* modsSheet;
+@property BOOL raysSupported;
 @property(strong) NSButton* skip;
 @property(strong) NSButton* play;
 @property(strong) NSTextField* preparing;
@@ -505,7 +801,13 @@ static NSString* AchievementGameTitle(gtaiv::achievements::Game game) {
 }
 @end
 
-@implementation GtaivLauncher
+@implementation GtaivLauncher {
+  std::vector<NSGridRow*> _advHeaderRows;
+  std::vector<NSGridRow*> _fixRows;
+  NSGridRow* _bloomRow;
+  NSGridRow* _rayTracingRow;
+  NSGridRow* _rayNoteRow;
+}
 
 // The window's width; notes wrap within the grid's second column.
 constexpr CGFloat kWindowWidth = 760, kNoteWidth = 520;
@@ -599,13 +901,18 @@ constexpr CGFloat kWindowWidth = 760, kNoteWidth = 520;
   self.mods = [NSButton checkboxWithTitle:@"Load mods" target:nil action:nil];
   self.mods.state = [d boolForKey:kModsKey] ? NSControlStateValueOn : NSControlStateValueOff;
   NSButton* modsFolder = [NSButton buttonWithTitle:@"Open Mods Folder" target:self action:@selector(openMods:)];
+  NSButton* manageMods = [NSButton buttonWithTitle:@"Manage Mods…" target:self action:@selector(manageMods:)];
+  NSStackView* modsRow = [NSStackView stackViewWithViews:@[ modsFolder, manageMods ]];
   self.modsNote = [NSTextField
       wrappingLabelWithString:@"Each folder there is a mod: its files replace the game's at the same path. "
                                "Your game folder is not changed."];
   self.modsNote.textColor = NSColor.secondaryLabelColor;
   self.modsNote.font = [NSFont systemFontOfSize:NSFont.smallSystemFontSize];
-  // The folder the game reads its saves from (SGTA400 to SGTA414).
+  // The folder the game reads its saves from (SGTA400 to SGTA414), plus log & diagnostics.
   NSButton* savesFolder = [NSButton buttonWithTitle:@"Open Saves Folder" target:self action:@selector(openSaves:)];
+  NSButton* revealLog = [NSButton buttonWithTitle:@"Reveal Log" target:self action:@selector(revealLog:)];
+  self.diagnosticsButton = [NSButton buttonWithTitle:@"Copy Diagnostics" target:self action:@selector(copyDiagnostics:)];
+  NSStackView* toolsRow = [NSStackView stackViewWithViews:@[ savesFolder, revealLog, self.diagnosticsButton ]];
 
   self.denoiseNote = [NSTextField labelWithString:@"Ray tracing uses the GPU's denoiser in its place."];
   self.denoiseNote.textColor = NSColor.secondaryLabelColor;
@@ -630,9 +937,9 @@ constexpr CGFloat kWindowWidth = 760, kNoteWidth = 520;
     @[ NSGridCell.emptyContentView, self.continueSave ],
     @[ [self label:@"Language:"], self.language ],
     @[ [self label:@"Mods:"], self.mods ],
-    @[ NSGridCell.emptyContentView, modsFolder ],
+    @[ NSGridCell.emptyContentView, modsRow ],
     @[ NSGridCell.emptyContentView, self.modsNote ],
-    @[ [self label:@"Saves:"], savesFolder ],
+    @[ [self label:@"Saves & logs:"], toolsRow ],
   ]];
   grid.rowSpacing = 10;
   BOOL notch = NO;
@@ -645,9 +952,13 @@ constexpr CGFloat kWindowWidth = 760, kNoteWidth = 520;
   // Advanced: the port's improvements, each on its own.
   self.shadows = [self popup:@[ @"As in the game", @"High (twice the resolution)" ]
                     selected:std::clamp<NSInteger>([d integerForKey:kShadowsKey], 0, 1)];
+  self.shadows.target = self;
+  self.shadows.action = @selector(advancedOptionChanged:);
   NSTextField* shadowNote = [NSTextField labelWithString:@"Sharper shadow edges; about 3 ms of GPU time a frame."];
   self.reflections = [self popup:@[ @"As in the game", @"High (twice the resolution)" ]
                         selected:std::clamp<NSInteger>([d integerForKey:kReflectionsKey], 0, 1)];
+  self.reflections.target = self;
+  self.reflections.action = @selector(advancedOptionChanged:);
   NSTextField* reflNote = [NSTextField labelWithString:@"Sharper reflections on water and cars."];
   // (Shown only where the GPU traces rays in hardware, below.)
   self.rayTracing = [self popup:@[ @"Off", @"Shadows", @"Shadows and reflections" ] selected:RayTracingIndex(d)];
@@ -658,13 +969,15 @@ constexpr CGFloat kWindowWidth = 760, kNoteWidth = 520;
                               @"(M3 and newer); best with TAA."];
   self.fov = [self popup:@[ @"As in the game", @"+5°", @"+10°", @"+15°", @"+20°" ]
                 selected:std::clamp<NSInteger>([d integerForKey:kFovKey], 0, 4)];
+  self.fov.target = self;
+  self.fov.action = @selector(advancedOptionChanged:);
   NSTextField* fovNote = [NSTextField labelWithString:@"A wider view for wide and ultrawide screens."];
-  self.fastLoading = [NSButton checkboxWithTitle:@"Fast loading" target:nil action:nil];
+  self.fastLoading = [NSButton checkboxWithTitle:@"Fast loading" target:self action:@selector(advancedOptionChanged:)];
   self.fastLoading.state = [d boolForKey:kFastLoadingKey] ? NSControlStateValueOn : NSControlStateValueOff;
   NSTextField* loadNote = [NSTextField labelWithString:@"No idle waits while loading screens are up."];
-  self.stunPunch = [NSButton checkboxWithTitle:@"Stun punch on anyone" target:nil action:nil];
+  self.stunPunch = [NSButton checkboxWithTitle:@"Stun punch on anyone" target:self action:@selector(advancedOptionChanged:)];
   self.stunPunch.state = [d boolForKey:kStunPunchKey] ? NSControlStateValueOn : NSControlStateValueOff;
-  self.executions = [NSButton checkboxWithTitle:@"Executions on anyone" target:nil action:nil];
+  self.executions = [NSButton checkboxWithTitle:@"Executions on anyone" target:self action:@selector(advancedOptionChanged:)];
   self.executions.state = [d boolForKey:kExecutionsKey] ? NSControlStateValueOn : NSControlStateValueOff;
   NSTextField* meleeNote = [NSTextField
       wrappingLabelWithString:@"Moves the game keeps for a few missions: sneak up unarmed (or with a pistol), lock on, attack."];
@@ -698,6 +1011,7 @@ constexpr CGFloat kWindowWidth = 760, kNoteWidth = 520;
     [self.shaderChoices addObject:p];  // (not shown: FixShown)
   }
   // The fixes on the Advanced tab, the port's own additions on Extras.
+  const NSUInteger headerRowCount = rows.count;
   self.fixes = [NSMutableArray new];
   NSMutableArray<NSArray<NSView*>*>* extraRows = [NSMutableArray new];
   BOOL fixesLabelled = NO;
@@ -707,6 +1021,8 @@ constexpr CGFloat kWindowWidth = 760, kNoteWidth = 520;
     [self.fixes addObject:b];
     if ([f.key isEqual:kBloomKey]) {
       self.bloom = [self popup:@[@"Off", @"On", @"Use in-game setting (Display)"] selected:BloomSelection(d)];
+      self.bloom.target = self;
+      self.bloom.action = @selector(advancedOptionChanged:);
       [rows addObject:@[[self label:@"Bloom:"], self.bloom]];
       continue;
     }
@@ -725,6 +1041,8 @@ constexpr CGFloat kWindowWidth = 760, kNoteWidth = 520;
       }
       if ([f.key isEqualToString:@"Episodes"]) [extraRows addObject:@[ self.episodesNote ]];
     } else if (AdvancedFixShown(f)) {
+      b.target = self;
+      b.action = @selector(advancedOptionChanged:);
       [rows addObject:@[ fixesLabelled ? NSGridCell.emptyContentView : [self label:@"Fixes:"], b ]];
       fixesLabelled = YES;
     }
@@ -738,13 +1056,25 @@ constexpr CGFloat kWindowWidth = 760, kNoteWidth = 520;
   noteCell.customPlacementConstraints =
       @[ [self.episodesNote.leadingAnchor constraintEqualToAnchor:extras.leadingAnchor constant:20] ];
   NSGridView* adv = [NSGridView gridViewWithViews:rows];
+  self.advGrid = adv;
   adv.rowSpacing = 10;
   adv.columnSpacing = 10;
   [adv columnAtIndex:0].xPlacement = NSGridCellPlacementTrailing;
   adv.rowAlignment = NSGridRowAlignmentFirstBaseline;
   const bool rays = recomp::gfx::RtSupportedHere();
-  [adv cellForView:self.rayTracing].row.hidden = !rays;
-  [adv cellForView:rayNote].row.hidden = !rays;
+  self.raysSupported = rays;
+  _rayTracingRow = [adv cellForView:self.rayTracing].row;
+  _rayNoteRow = [adv cellForView:rayNote].row;
+  _rayTracingRow.hidden = !rays;
+  _rayNoteRow.hidden = !rays;
+  _advHeaderRows.clear();
+  for (NSUInteger r = 0; r < headerRowCount; r++) _advHeaderRows.push_back([adv rowAtIndex:NSInteger(r)]);
+  _bloomRow = self.bloom ? [adv cellForView:self.bloom].row : nil;
+  _fixRows.assign(std::size(kFixes), nil);
+  for (size_t i = 0; i < std::size(kFixes); i++) {
+    if (!kFixes[i].extra && ![kFixes[i].key isEqual:kBloomKey] && AdvancedFixShown(kFixes[i]))
+      _fixRows[i] = [adv cellForView:self.fixes[i]].row;
+  }
   self.generalGrid = grid;
   // The lit scene's denoiser is off unless asked for (GTAIV_RT_DENOISE=1):
   // without it ray tracing keeps the anti-aliasing and resolution chosen.
@@ -754,11 +1084,31 @@ constexpr CGFloat kWindowWidth = 760, kNoteWidth = 520;
   self.rayTracing.action = @selector(rayTracingChanged:);
   [self rayTracingChanged:nil];
 
-  // The Advanced grid scrolls: it outgrows the tab.
+  // The Advanced grid scrolls: it outgrows the tab. A pinned filter/reset bar
+  // sits above it so players can search the ~100 fixes and revert changes.
+  self.fixSearch = [NSSearchField new];
+  self.fixSearch.placeholderString = @"Filter fixes…";
+  self.fixSearch.delegate = self;
+  self.fixSearch.sendsSearchStringImmediately = YES;
+  [self.fixSearch.widthAnchor constraintEqualToConstant:210].active = YES;
+  self.modifiedOnly = [NSButton checkboxWithTitle:@"Modified only" target:self action:@selector(advancedOptionChanged:)];
+  self.fixCountLabel = [NSTextField labelWithString:@""];
+  self.fixCountLabel.font = [NSFont systemFontOfSize:NSFont.smallSystemFontSize];
+  self.fixCountLabel.textColor = NSColor.secondaryLabelColor;
+  self.resetAdvanced = [NSButton buttonWithTitle:@"Reset to Defaults…" target:self action:@selector(resetAdvanced:)];
+  NSView* advSpacer = [NSView new];
+  [advSpacer setContentHuggingPriority:NSLayoutPriorityDefaultLow forOrientation:NSLayoutConstraintOrientationHorizontal];
+  NSStackView* advToolbar = [NSStackView stackViewWithViews:@[
+    self.fixSearch, self.modifiedOnly, self.fixCountLabel, advSpacer, self.resetAdvanced,
+  ]];
+  advToolbar.spacing = 10;
+  advToolbar.translatesAutoresizingMaskIntoConstraints = NO;
+
   NSScrollView* advScroll = [NSScrollView new];
   advScroll.hasVerticalScroller = YES;
   advScroll.drawsBackground = NO;
   advScroll.borderType = NSNoBorder;
+  advScroll.translatesAutoresizingMaskIntoConstraints = NO;
   GtaivFlippedView* advDoc = [GtaivFlippedView new];
   adv.translatesAutoresizingMaskIntoConstraints = NO;
   [advDoc addSubview:adv];
@@ -770,6 +1120,20 @@ constexpr CGFloat kWindowWidth = 760, kNoteWidth = 520;
     [adv.bottomAnchor constraintEqualToAnchor:advDoc.bottomAnchor constant:-14],
     [advDoc.widthAnchor constraintEqualToAnchor:advScroll.contentView.widthAnchor],
   ]];
+
+  NSView* advContainer = [NSView new];
+  [advContainer addSubview:advToolbar];
+  [advContainer addSubview:advScroll];
+  [NSLayoutConstraint activateConstraints:@[
+    [advToolbar.leadingAnchor constraintEqualToAnchor:advContainer.leadingAnchor],
+    [advToolbar.trailingAnchor constraintEqualToAnchor:advContainer.trailingAnchor constant:-10],
+    [advToolbar.topAnchor constraintEqualToAnchor:advContainer.topAnchor],
+    [advScroll.leadingAnchor constraintEqualToAnchor:advContainer.leadingAnchor],
+    [advScroll.trailingAnchor constraintEqualToAnchor:advContainer.trailingAnchor],
+    [advScroll.topAnchor constraintEqualToAnchor:advToolbar.bottomAnchor constant:10],
+    [advScroll.bottomAnchor constraintEqualToAnchor:advContainer.bottomAnchor],
+  ]];
+  [self updateAdvancedFilter];
 
   self.achievementsTab = [GtaivAchievementsTab new];
   [self.achievementsTab buildWithDefaults:d];
@@ -783,7 +1147,7 @@ constexpr CGFloat kWindowWidth = 760, kNoteWidth = 520;
   self.tabs = [NSTabView new];
   self.tabs.delegate = self;
   for (NSArray* tab in @[ @[ @"General", grid ], @[ @"Extras", extras ], @[ @"Achievements", self.achievementsTab.view ],
-                          @[ @"Network", network ], @[ @"Advanced", advScroll ] ]) {
+                          @[ @"Network", network ], @[ @"Advanced", advContainer ] ]) {
     NSTabViewItem* item = [[NSTabViewItem alloc] initWithIdentifier:tab[0]];
     item.label = tab[0];
     NSView* page = [NSView new];
@@ -794,7 +1158,7 @@ constexpr CGFloat kWindowWidth = 760, kNoteWidth = 520;
       [g.leadingAnchor constraintEqualToAnchor:page.leadingAnchor constant:14],
       [g.topAnchor constraintEqualToAnchor:page.topAnchor constant:14],
     ]];
-    if (g == advScroll || g == self.achievementsTab.view)  // fills the page, scrolls inside
+    if (g == advContainer || g == self.achievementsTab.view)  // fills the page, scrolls inside
       [NSLayoutConstraint activateConstraints:@[
         [g.trailingAnchor constraintEqualToAnchor:page.trailingAnchor constant:-4],
         [g.bottomAnchor constraintEqualToAnchor:page.bottomAnchor constant:-4],
@@ -854,6 +1218,7 @@ constexpr CGFloat kWindowWidth = 760, kNoteWidth = 520;
     [self.folderField.widthAnchor constraintGreaterThanOrEqualToConstant:300],
   ]];
   [self showFolder];
+  [self refreshModsNote];
   // As tall as its content (the General tab's grid sets the minimum).
   [self.window layoutIfNeeded];
   [self.window setContentSize:all.fittingSize];
@@ -956,6 +1321,7 @@ static NSString* DefaultPlayerName() {
   const BOOL replaced = self.denoiser && self.rayTracing.indexOfSelectedItem > 0;
   for (NSPopUpButton* p in @[ self.antialiasing, self.metalfxScale, self.sharpening ]) p.enabled = !replaced;
   [self.generalGrid cellForView:self.denoiseNote].row.hidden = !replaced;
+  if (self.fixSearch) [self updateAdvancedFilter];
 }
 // The line under the buttons: `text`, or none (nil). The window grows or
 // shrinks by its height, its top staying where it is.
@@ -1060,6 +1426,23 @@ static NSString* DefaultPlayerName() {
   [NSWorkspace.sharedWorkspace openURL:[NSURL fileURLWithPath:ModsFolder()]];
 }
 
+- (void)refreshModsNote {
+  const auto entries =
+      gtaiv::mods::Resolve(ModsFolder().fileSystemRepresentation, ModsConfigFile().fileSystemRepresentation);
+  const auto inspection = gtaiv::mods::Inspect(ModsFolder().fileSystemRepresentation, entries);
+  self.modsNote.stringValue = [GtaivModsSheet summaryTextForInspection:inspection];
+}
+
+- (void)manageMods:(id)sender {
+  self.modsSheet = [GtaivModsSheet new];
+  __weak GtaivLauncher* weakSelf = self;
+  self.modsSheet.onClose = ^{
+    [weakSelf refreshModsNote];
+    weakSelf.modsSheet = nil;
+  };
+  [self.modsSheet presentOnWindow:self.window];
+}
+
 // The saves' folder of the profile the game reads (save_paths.h), made if
 // the game has not run yet.
 - (void)openSaves:(id)sender {
@@ -1067,6 +1450,152 @@ static NSString* DefaultPlayerName() {
       stringByAppendingPathComponent:@(std::string(save_paths::kGameProfile).c_str())];
   [NSFileManager.defaultManager createDirectoryAtPath:saves withIntermediateDirectories:YES attributes:nil error:nil];
   [NSWorkspace.sharedWorkspace openURL:[NSURL fileURLWithPath:saves]];
+}
+
+- (void)revealLog:(id)sender {
+  NSString* logPath = gtaiv::diagnostics::LogFilePath();
+  if ([NSFileManager.defaultManager fileExistsAtPath:logPath]) {
+    [NSWorkspace.sharedWorkspace activateFileViewerSelectingURLs:@[ [NSURL fileURLWithPath:logPath] ]];
+  } else {
+    [NSWorkspace.sharedWorkspace openURL:[NSURL fileURLWithPath:gtaiv::diagnostics::LogsDirectory()]];
+  }
+}
+
+- (void)copyDiagnostics:(id)sender {
+  NSString* version = [NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"] ?: @"dev";
+  NSString* build = [NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleVersion"];
+  NSString* appVersion = build.length ? [NSString stringWithFormat:@"%@ (%@)", version, build] : version;
+
+  char brand[128] = {};
+  size_t brandLen = sizeof brand;
+  if (sysctlbyname("machdep.cpu.brand_string", brand, &brandLen, nullptr, 0) != 0) brand[0] = '\0';
+  const unsigned long long memGb = NSProcessInfo.processInfo.physicalMemory / (1024ULL * 1024ULL * 1024ULL);
+  NSString* hw = brand[0] ? [NSString stringWithFormat:@"%s (%llu GB RAM)", brand, memGb]
+                          : [NSString stringWithFormat:@"Apple silicon (%llu GB RAM)", memGb];
+
+  NSString* logPath = gtaiv::diagnostics::LogFilePath();
+  NSString* logContent = [NSString stringWithContentsOfFile:logPath encoding:NSUTF8StringEncoding error:nil];
+
+  gtaiv::diagnostics::ReportInput in;
+  in.appVersion = appVersion;
+  in.osVersion = NSProcessInfo.processInfo.operatingSystemVersionString;
+  in.hardware = hw;
+  in.gameStatus = HasGame(self.folder) ? @"ready" : (FolderProblem(GameFolder(self.folder)) ?: @"not ready");
+  in.modifiedOptions = ModifiedOptionSummaries(NSUserDefaults.standardUserDefaults);
+  in.modsSummary = self.modsNote.stringValue;
+  in.logTail = gtaiv::diagnostics::TailLines(logContent, 80);
+  in.homeDirectory = NSHomeDirectory();
+
+  NSString* report = gtaiv::diagnostics::FormatReport(in);
+  NSPasteboard* pb = NSPasteboard.generalPasteboard;
+  [pb clearContents];
+  [pb setString:report forType:NSPasteboardTypeString];
+
+  self.diagnosticsButton.title = @"Copied";
+  __weak NSButton* button = self.diagnosticsButton;
+  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 1500 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
+    button.title = @"Copy Diagnostics";
+  });
+}
+
+- (void)controlTextDidChange:(NSNotification*)notification {
+  if (notification.object == self.fixSearch) [self updateAdvancedFilter];
+}
+
+- (void)advancedOptionChanged:(id)sender {
+  [self updateAdvancedFilter];
+}
+
+- (void)updateAdvancedFilter {
+  NSString* query = self.fixSearch.stringValue ?: @"";
+  NSString* trimmed = [query stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+  const BOOL onlyMod = self.modifiedOnly.state == NSControlStateValueOn;
+  const BOOL filtering = trimmed.length > 0 || onlyMod;
+
+  for (NSGridRow* row : _advHeaderRows) {
+    if (row == _rayTracingRow || row == _rayNoteRow)
+      row.hidden = !self.raysSupported || filtering;
+    else
+      row.hidden = filtering;
+  }
+
+  const BOOL bloomModified = self.bloom && self.bloom.indexOfSelectedItem != 1;
+  if (_bloomRow) {
+    const BOOL bloomMatches =
+        !trimmed.length || [@"Bloom" rangeOfString:trimmed options:NSCaseInsensitiveSearch].location != NSNotFound;
+    _bloomRow.hidden = !(bloomMatches && (!onlyMod || bloomModified));
+  }
+
+  NSFont* normalFont = [NSFont systemFontOfSize:NSFont.systemFontSize];
+  NSFont* boldFont = [NSFont boldSystemFontOfSize:NSFont.systemFontSize];
+  NSUInteger totalFixes = 0, shownFixes = 0, modifiedFixes = 0;
+  for (size_t i = 0; i < std::size(kFixes); i++) {
+    NSGridRow* row = _fixRows[i];
+    if (!row) continue;
+    totalFixes++;
+    NSButton* b = self.fixes[i];
+    const BOOL isOn = b.state == NSControlStateValueOn;
+    const BOOL isMod = isOn != kFixes[i].on;
+    b.font = isMod ? boldFont : normalFont;
+    if (isMod) modifiedFixes++;
+    const BOOL matches = FixMatchesSearch(kFixes[i], query) && (!onlyMod || isMod);
+    row.hidden = !matches;
+    if (matches) shownFixes++;
+  }
+
+  const BOOL anyAdvModified =
+      modifiedFixes > 0 || bloomModified || self.shadows.indexOfSelectedItem != 0 ||
+      self.reflections.indexOfSelectedItem != 0 || self.rayTracing.indexOfSelectedItem != 0 ||
+      self.fov.indexOfSelectedItem != 0 || self.fastLoading.state != NSControlStateValueOn ||
+      self.stunPunch.state != NSControlStateValueOn || self.executions.state != NSControlStateValueOn;
+  self.resetAdvanced.enabled = anyAdvModified;
+
+  if (filtering) {
+    self.fixCountLabel.stringValue =
+        [NSString stringWithFormat:@"%lu of %lu fixes · %lu modified", (unsigned long)shownFixes,
+                                   (unsigned long)totalFixes, (unsigned long)modifiedFixes];
+  } else if (modifiedFixes > 0) {
+    self.fixCountLabel.stringValue =
+        [NSString stringWithFormat:@"%lu fixes · %lu modified", (unsigned long)totalFixes,
+                                   (unsigned long)modifiedFixes];
+  } else {
+    self.fixCountLabel.stringValue = [NSString stringWithFormat:@"%lu fixes", (unsigned long)totalFixes];
+  }
+}
+
+- (void)resetAdvanced:(id)sender {
+  NSAlert* alert = [NSAlert new];
+  alert.messageText = @"Reset Advanced options and fixes to defaults?";
+  alert.informativeText = @"General settings, Extras, Network, Achievements and your game folder are not changed.";
+  [alert addButtonWithTitle:@"Reset"];
+  [alert addButtonWithTitle:@"Cancel"];
+  alert.alertStyle = NSAlertStyleWarning;
+  void (^apply)(NSModalResponse) = ^(NSModalResponse response) {
+    if (response != NSAlertFirstButtonReturn) return;
+    ResetAdvancedDefaults(NSUserDefaults.standardUserDefaults);
+    [self.shadows selectItemAtIndex:0];
+    [self.reflections selectItemAtIndex:0];
+    [self.rayTracing selectItemAtIndex:0];
+    [self.fov selectItemAtIndex:0];
+    self.fastLoading.state = NSControlStateValueOn;
+    self.stunPunch.state = NSControlStateValueOn;
+    self.executions.state = NSControlStateValueOn;
+    if (self.bloom) [self.bloom selectItemAtIndex:1];
+    for (size_t i = 0; i < std::size(kFixes); i++) {
+      if (!kFixes[i].extra && ![kFixes[i].key isEqual:kBloomKey])
+        self.fixes[i].state = kFixes[i].on ? NSControlStateValueOn : NSControlStateValueOff;
+    }
+    for (size_t i = 0; i < std::size(kShaderChoices); i++)
+      [self.shaderChoices[i] selectItemAtIndex:kShaderChoices[i].def];
+    self.fixSearch.stringValue = @"";
+    self.modifiedOnly.state = NSControlStateValueOff;
+    [self rayTracingChanged:nil];
+    [self updateAdvancedFilter];
+  };
+  if (self.window)
+    [alert beginSheetModalForWindow:self.window completionHandler:apply];
+  else
+    apply([alert runModal]);
 }
 
 // If the caches lack shaders earlier runs compiled: compiled again in the

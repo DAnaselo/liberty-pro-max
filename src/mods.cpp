@@ -24,6 +24,7 @@
 #include <unordered_map>
 #include <vector>
 
+#include "mods_config.h"
 #include "option.h"
 #include "runtime/platform.h"
 #include "runtime/runtime.h"
@@ -72,7 +73,7 @@ std::string DataRoot() {
 }
 
 // The files below `dir` (rel: its path in the mod, guest: the mod's folder).
-void Scan(const std::string& dir, const std::string& rel, const std::string& guest) {
+void Scan(const std::string& dir, const std::string& rel, const std::string& guest, size_t* overrides) {
   DIR* d = opendir(dir.c_str());
   if (!d) return;
   struct stat st;
@@ -82,12 +83,23 @@ void Scan(const std::string& dir, const std::string& rel, const std::string& gue
     const std::string r = rel.empty() ? std::string(e->d_name) : rel + "/" + e->d_name;
     if (stat(path.c_str(), &st) != 0) continue;
     if (S_ISDIR(st.st_mode)) {
-      Scan(path, r, guest);
+      Scan(path, r, guest, overrides);
     } else if (S_ISREG(st.st_mode)) {
       std::string in_mod = r;
       if (Lower(r).rfind("update/", 0) == 0) in_mod.erase(0, 7);
       const std::string key = recomp::gen::UpdateFolderAddModFile(in_mod, guest + r);
-      if (!key.empty()) g_files[key] = guest + r;
+      if (!key.empty()) {
+        auto it = g_files.find(key);
+        if (it != g_files.end()) {
+          if (overrides) (*overrides)++;
+          if (g_log)
+            std::fprintf(stderr, "mods: override %s: %s -> %s\n", key.c_str(), it->second.c_str(),
+                         (guest + r).c_str());
+          it->second = guest + r;
+        } else {
+          g_files.emplace(key, guest + r);
+        }
+      }
     }
   }
   closedir(d);
@@ -102,20 +114,25 @@ void GtaivModsInit() {
     return e && *e && *e != '0';
   }();
   if (!OptionOn("GTAIV_MODS", true)) return;
-  const std::string root = DataRoot() + "/drive_c/mods";
-  std::vector<std::string> mods;
-  if (DIR* d = opendir(root.c_str())) {
-    while (dirent* e = readdir(d))
-      if (e->d_name[0] != '.') mods.push_back(e->d_name);
-    closedir(d);
-  }
-  std::sort(mods.begin(), mods.end());
-  for (const std::string& m : mods) {
-    Scan(root + "/" + m, "", "C:/mods/" + m + "/");
+  const std::string data = DataRoot();
+  const std::string root = data + "/drive_c/mods";
+  const std::vector<gtaiv::mods::ModEntry> entries = gtaiv::mods::Resolve(root, data + "/mods.conf");
+  size_t enabled = 0, disabled = 0, overrides = 0;
+  for (const gtaiv::mods::ModEntry& entry : entries) {
+    if (!entry.enabled) {
+      disabled++;
+      continue;
+    }
+    enabled++;
+    Scan(root + "/" + entry.name, "", "C:/mods/" + entry.name + "/", &overrides);
     recomp::gen::UpdateFolderEndMod();
   }
-  if (!g_files.empty())
-    std::fprintf(stderr, "mods: %zu files from %zu folders in %s\n", g_files.size(), mods.size(), root.c_str());
+  if (!g_files.empty() || disabled > 0) {
+    std::fprintf(stderr, "mods: %zu files from %zu folders", g_files.size(), enabled);
+    if (disabled > 0) std::fprintf(stderr, " (%zu disabled)", disabled);
+    if (overrides > 0) std::fprintf(stderr, ", %zu overrides", overrides);
+    std::fprintf(stderr, " in %s\n", root.c_str());
+  }
 }
 
 // GameConfig::read_redirect: the file to read in place of this guest path,

@@ -201,6 +201,10 @@ if(GTAIV_TESTS AND NOT RECOMP_IOS)
   add_executable(gtaiv_episode_files_test tests/episode_files_test.cpp)
   target_include_directories(gtaiv_episode_files_test PRIVATE src)
   add_test(NAME episode_files COMMAND gtaiv_episode_files_test)
+  add_executable(gtaiv_mods_config_test tests/mods_config_test.cpp)
+  target_include_directories(gtaiv_mods_config_test PRIVATE src)
+  target_compile_features(gtaiv_mods_config_test PRIVATE cxx_std_20)
+  add_test(NAME mods_config COMMAND gtaiv_mods_config_test)
   # Which GTAIV.exe the game starts from and whether it is the supported one
   # (src/game_exe.h), on files made by the test; the SHA-256 read from
   # every place it is written (install.sh, tools/lift.sh, the Builder, the
@@ -334,6 +338,11 @@ if(GTAIV_TESTS AND NOT RECOMP_IOS)
     target_compile_options(gtaiv_launch_failure_test PRIVATE -fobjc-arc)
     target_link_libraries(gtaiv_launch_failure_test PRIVATE "-framework Foundation")
     add_test(NAME launch_failure COMMAND gtaiv_launch_failure_test)
+    add_executable(gtaiv_launcher_diagnostics_test tests/launcher_diagnostics_test.mm)
+    target_include_directories(gtaiv_launcher_diagnostics_test PRIVATE src)
+    target_compile_options(gtaiv_launcher_diagnostics_test PRIVATE -fobjc-arc)
+    target_link_libraries(gtaiv_launcher_diagnostics_test PRIVATE "-framework Foundation")
+    add_test(NAME launcher_diagnostics COMMAND gtaiv_launcher_diagnostics_test)
   endif()
 endif()
 

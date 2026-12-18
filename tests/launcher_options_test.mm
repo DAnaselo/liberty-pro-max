@@ -419,7 +419,60 @@ void TestBloomOwnership() {
   ApplyBloomOwner(d);
   EXPECT(std::getenv("GTAIV_BLOOM_OWNER") == nullptr);
   EXPECT(std::string(std::getenv("GTAIV_BLOOM") ?: "") == "0");
+  [d setVolatileDomain:@{} forName:NSArgumentDomain];
   [d removeVolatileDomainForName:NSArgumentDomain];
+}
+
+void TestSearchResetAndModifiedSummaries() {
+  const Fix* bike = Find(@"TladBikeCamera");
+  EXPECT(bike != nullptr);
+  if (bike) {
+    EXPECT(FixMatchesSearch(*bike, @""));
+    EXPECT(FixMatchesSearch(*bike, @"   "));
+    EXPECT(FixMatchesSearch(*bike, @"bike"));
+    EXPECT(FixMatchesSearch(*bike, @"TLADBIKECAMERA"));
+    EXPECT(FixMatchesSearch(*bike, @"gtaiv_tlad_bike_camera"));
+    EXPECT(!FixMatchesSearch(*bike, @"nonexistent_term_xyz"));
+  }
+
+  NSString* suite = [@"launcher_options_test.reset." stringByAppendingString:NSUUID.UUID.UUIDString];
+  NSUserDefaults* d = [[NSUserDefaults alloc] initWithSuiteName:suite];
+  RegisterDefaults(d);
+  EXPECT(ModifiedOptionSummaries(d).count == 0);
+
+  // Set a mix of General, Extras, and Advanced options.
+  [d setObject:@"/tmp/fake-gtaiv" forKey:kFolderKey];
+  [d setBool:YES forKey:kWindowKey];
+  [d setBool:YES forKey:@"Episodes"];
+  [d setInteger:1 forKey:kShadowsKey];
+  [d setInteger:3 forKey:kFovKey];
+  [d setBool:NO forKey:kFastLoadingKey];
+  [d setBool:YES forKey:@"TladBikeCamera"];
+  [d setBool:YES forKey:kBloomInGameKey];
+
+  NSArray<NSString*>* modsBefore = ModifiedOptionSummaries(d);
+  EXPECT(modsBefore.count == 7);
+  EXPECT([modsBefore containsObject:@"Windowed = 1"]);
+  EXPECT([modsBefore containsObject:@"Episodes = 1"]);
+  EXPECT([modsBefore containsObject:@"ShadowResolution = 1"]);
+  EXPECT([modsBefore containsObject:@"TladBikeCamera = 1"]);
+  EXPECT(![modsBefore containsObject:@"GameFolder = /tmp/fake-gtaiv"]);
+
+  ResetAdvancedDefaults(d);
+  // General, Extras and GameFolder preserved.
+  EXPECT([[d stringForKey:kFolderKey] isEqualToString:@"/tmp/fake-gtaiv"]);
+  EXPECT([d boolForKey:kWindowKey]);
+  EXPECT([d boolForKey:@"Episodes"]);
+  // Advanced options and non-extra fixes reverted to defaults.
+  EXPECT([d integerForKey:kShadowsKey] == 0);
+  EXPECT([d integerForKey:kFovKey] == 0);
+  EXPECT([d boolForKey:kFastLoadingKey]);
+  EXPECT(![d boolForKey:@"TladBikeCamera"]);
+  EXPECT(![d boolForKey:kBloomInGameKey]);
+  EXPECT(BloomSelection(d) == 1);
+
+  EXPECT(ModifiedOptionSummaries(d).count == 2);
+  [d removePersistentDomainForName:suite];
 }
 
 }  // namespace
@@ -449,6 +502,7 @@ int main() {
     TestTvDefaults();
     TestLauncherLanguage();
     TestRayTracing();
+    TestSearchResetAndModifiedSummaries();
   }
   if (g_failures) return 1;
   std::puts("launcher_options_test: ok");

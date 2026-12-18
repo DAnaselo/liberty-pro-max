@@ -432,6 +432,70 @@ NSString* ModsFolder() {
   return [DataFolder() stringByAppendingPathComponent:@"drive_c/mods"];
 }
 
+// Per-mod enable/disable state and load order (mods_config.h).
+NSString* ModsConfigFile() {
+  return [DataFolder() stringByAppendingPathComponent:@"mods.conf"];
+}
+
+// Whether a fix matches a launcher search string (case-insensitive substring
+// across its visible title, key and environment variable). Empty query matches all.
+inline bool FixMatchesSearch(const Fix& f, NSString* query) {
+  NSString* trimmed = [query stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+  if (!trimmed.length) return true;
+  const NSStringCompareOptions opts = NSCaseInsensitiveSearch | NSDiacriticInsensitiveSearch;
+  if ([f.title rangeOfString:trimmed options:opts].location != NSNotFound) return true;
+  if ([f.key rangeOfString:trimmed options:opts].location != NSNotFound) return true;
+  if (f.env && [@(f.env) rangeOfString:trimmed options:opts].location != NSNotFound) return true;
+  return false;
+}
+
+// Removes all Advanced tab options and fixes from `d` so they return to their
+// registered defaults. Preserves General, Extras, Network, Achievements and GameFolder.
+inline void ResetAdvancedDefaults(NSUserDefaults* d) {
+  for (NSString* key in @[
+         kShadowsKey, kReflectionsKey, kRayTracingKey, kFovKey, kFastLoadingKey,
+         kStunPunchKey, kExecutionsKey, kBloomKey, kBloomInGameKey,
+       ]) {
+    [d removeObjectForKey:key];
+  }
+  for (const Fix& f : kFixes) {
+    if (!f.extra) [d removeObjectForKey:f.key];
+  }
+  for (const ShaderChoice& sc : kShaderChoices) {
+    [d removeObjectForKey:sc.key];
+  }
+}
+
+// Sorted "Key = value" lines for every launcher option stored in `d` whose
+// value differs from its registered default (excluding internal/path keys).
+inline NSArray<NSString*>* ModifiedOptionSummaries(NSUserDefaults* d) {
+  NSDictionary* reg = [d volatileDomainForName:NSRegistrationDomain];
+  NSMutableArray<NSString*>* keys = [NSMutableArray array];
+  [keys addObjectsFromArray:@[
+    kWindowKey, kOverNotchKey, kVsyncKey, kFrameLimitKey, kAntiAliasingKey, kMetalFXScaleKey,
+    kTaaSharpeningKey, kConsoleGammaKey, kColourFilterKey, kHdrKey, kHudKey, kSkipIntroKey,
+    kContinueKey, kGameLanguageKey, kModsKey, kNetLanKey, kShadowsKey, kReflectionsKey,
+    kRayTracingKey, kFovKey, kFastLoadingKey, kStunPunchKey, kExecutionsKey, kBloomInGameKey,
+    kAchievementStyleKey, kAchievementPositionKey,
+  ]];
+  for (const Fix& f : kFixes) [keys addObject:f.key];
+  for (const ShaderChoice& sc : kShaderChoices) [keys addObject:sc.key];
+  NSMutableSet<NSString*>* seen = [NSMutableSet set];
+  NSMutableArray<NSString*>* lines = [NSMutableArray array];
+  for (NSString* key in keys) {
+    if ([seen containsObject:key]) continue;
+    [seen addObject:key];
+    id val = [d objectForKey:key];
+    if (!val) continue;
+    id def = reg[key] ?: @0;
+    if ([key isEqualToString:kGameLanguageKey]) def = @"system";
+    if ([val isEqual:def]) continue;
+    [lines addObject:[NSString stringWithFormat:@"%@ = %@", key, val]];
+  }
+  [lines sortUsingSelector:@selector(compare:)];
+  return lines;
+}
+
 // The defaults of every option (the player's choices override them).
 void RegisterDefaults(NSUserDefaults* d) {
   NSMutableDictionary* defaults =
