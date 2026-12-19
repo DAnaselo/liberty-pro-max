@@ -195,7 +195,7 @@ final class Engine: ObservableObject {
 
   var canBuild: Bool {
     if building || (needsPatch && (patch == nil || GameInput.extractor == nil))
-      || (restoreRadio && radioInput == nil) {
+      || (restoreRadio && (radioInput == nil || GameInput.extractor == nil)) {
       return false
     }
     if case .ok = game, case .ok = tools { return true }
@@ -246,7 +246,7 @@ final class Engine: ObservableObject {
     await e.checkTools()
     guard e.canBuild else {
       if e.needsPatch && e.patch == nil { print("Supply --patch PATCH_8_INSTALLER.") }
-      if e.needsPatch && GameInput.extractor == nil { print(GameInput.missingExtractorMessage) }
+      if (e.needsPatch || e.restoreRadio) && GameInput.extractor == nil { print(GameInput.missingExtractorMessage) }
       if case .bad(let message) = e.radioCheck { print(message) }
       print("not ready: game \(e.game), tools \(e.tools)")
       return 2
@@ -810,7 +810,7 @@ final class Engine: ObservableObject {
     guard let radio else { return nil }
     step = "Preparing Radio Restoration"
     progress = -1
-    say("== verifying Radio Restoration files")
+    say("== verifying Radio Restoration archive")
     return try await PreparedRadio.prepare(
       radio, in: PreparedRadio.modsFolder, catalog: Kit.root.appendingPathComponent("radio/Catalog.json"))
   }

@@ -49,8 +49,17 @@ case "${1:-}" in
     ;;
   radio)
     shift
-    compile_check RadioRestorationCheck
-    "$checks/RadioRestorationCheck" "$@"
+    if [[ $# == 0 ]]; then
+      compile_check RadioRestorationCheck
+      "$checks/RadioRestorationCheck"
+    else
+      app="$checks/RadioRestorationCheck.app"
+      mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+      cp builder/Info.plist "$app/Contents/Info.plist"
+      builder/bundle_7zz.sh "$app/Contents/Resources"
+      compile_check RadioRestorationCheck "$app/Contents/MacOS/Builder"
+      "$app/Contents/MacOS/Builder" "$@"
+    fi
     ;;
   icon)
     shift
@@ -66,7 +75,7 @@ case "${1:-}" in
     "$checks/BuildCacheCheck"
     ;;
   *)
-    echo "Usage: builder/check_builder.sh [game PATCH_8 [GAME_FOLDER] | radio DATA1_DAT RESTORATION_RPF | icon GAME_FOLDER REFERENCE_ICONS | tools | cache]" >&2
+    echo "Usage: builder/check_builder.sh [game PATCH_8 [GAME_FOLDER] | radio RADIO_RESTORATION_RAR | icon GAME_FOLDER REFERENCE_ICONS | tools | cache]" >&2
     exit 2
     ;;
 esac

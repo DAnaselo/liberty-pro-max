@@ -83,14 +83,13 @@ These steps follow SteamCMD's documentation and were not tried here.
 
 ### Restore the radio
 
-1. Download Tomasak's 23 May 2025 release. Extract `Resources/Radio Restorer`
-   and keep its DAT files together.
+1. Download Tomasak's 23 May 2025 Radio Restoration archive
+   (`Radio.Restoration.Mod.23-05-2025.rar`).
    [Original Radio Restoration release](https://github.com/Tomasak/GTA-Downgraders/releases/tag/iv-latest)
-2. In the Builder, turn on **Restore the radio** and choose `data1.dat`.
-   The Builder extracts the radio archive, station listings and episode
-   audio. If you already unpacked `data1.dat`, you can choose
-   `update/pc/audio/sfx/RADIO_RESTORATION.rpf` instead. Keep the extracted
-   `update` folder beside the playlist DAT files.
+2. In the Builder, turn on **Restore the radio** and drop or choose
+   `Radio.Restoration.Mod.23-05-2025.rar`. The Builder verifies the
+   archive and uses its bundled 7-Zip to extract the radio archive,
+   station listings and episode audio directly from it.
 3. Choose **Pre-cut** or **Pre-cut + post-cut Vladivostok**. You can include
    restored beta songs. **Separate GTA IV and Episodes** gives GTA IV its
    original station lineup and uses a different playlist for the episodes.
@@ -166,7 +165,7 @@ Run the same offline build from Terminal using the Builder app on disk:
 ```
 
 The offline command accepts local inputs with `--patch FILE`,
-`--radio FILE` and `--fusionfix ZIP`. Use a Builder release that includes
+`--radio RAR` and `--fusionfix ZIP`. Use a Builder release that includes
 FusionFix import to use the last option.
 
 To package the Builder itself offline, first put the pinned x86recomp checkout

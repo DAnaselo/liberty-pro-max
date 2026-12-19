@@ -1,4 +1,4 @@
-// Verify both radio inputs using the original archive and its extracted tree.
+// Verify Radio Restoration archive selection, extraction, and playlist installs.
 
 import Foundation
 
@@ -11,31 +11,33 @@ struct RadioRestorationCheck {
     try await checkExistingMod()
     print("PASS: build ready with radio disabled, all eight radio preset mappings and the existing mod's folder")
     if CommandLine.arguments.count == 1 { return }
-    guard CommandLine.arguments.count == 3 else {
-      throw Failure("Pass data1.dat and the extracted RADIO_RESTORATION.rpf.")
+    guard CommandLine.arguments.count == 2 else {
+      throw Failure("Pass the Radio Restoration .rar archive (\(RadioInput.archiveName)).")
     }
-    let args = CommandLine.arguments.dropFirst().map { URL(fileURLWithPath: $0) }
+    let resources = Bundle.main.bundleURL.appendingPathComponent("Contents/Resources")
+    try require(GameInput.extractor == resources.appendingPathComponent("7zz").path,
+                "Radio Restoration uses the bundled 7-Zip")
+    let source = URL(fileURLWithPath: CommandLine.arguments[1])
     let catalog = URL(fileURLWithPath: "builder/RadioResources/Catalog.json")
     let fm = FileManager.default
     let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     try fm.createDirectory(at: root, withIntermediateDirectories: false)
     defer { try? fm.removeItem(at: root) }
 
-    for (index, source) in args.enumerated() {
-      let mods = root.appendingPathComponent("mods-\(index)")
-      let input = try RadioInput(source)
-      try require(input.isUnpacked == (index == 1), "Recognized archive type")
-      try await checkInstall(input, mods: mods, catalog: catalog)
-    }
+    let input = try RadioInput(source)
+    let mods = root.appendingPathComponent("mods")
+    try await checkInstall(input, mods: mods, catalog: catalog)
     let sharedMod = root.appendingPathComponent("shared-mod")
-    try await checkSharedInstall(try RadioInput(args[1]), mods: sharedMod, catalog: catalog)
-    try await rejectMissingCompanions(root, catalog: catalog)
-    print("PASS: DAT and RPF installs, and safe failures")
+    try await checkSharedInstall(input, mods: sharedMod, catalog: catalog)
+    try await rejectInvalidArchive(source, root: root, catalog: catalog)
+    print("PASS: RAR installs and safe failures")
   }
 
   @MainActor
   private static func checkOptionalSelection() throws {
-    let url = URL(fileURLWithPath: "/check").appendingPathComponent(RadioInput.rpfPath)
+    let rar = URL(fileURLWithPath: "/check").appendingPathComponent(RadioInput.archiveName)
+    let dat = URL(fileURLWithPath: "/check/data1.dat")
+    let rpf = URL(fileURLWithPath: "/check").appendingPathComponent(RadioInput.rpfPath)
     let engine = Engine(loadSavedGame: false)
     engine.game = .ok("GTA IV")
     engine.tools = .ok("Command Line Tools")
@@ -43,13 +45,19 @@ struct RadioRestorationCheck {
     try require(engine.canBuild, "Radio is optional")
     engine.restoreRadio = true
     try require(!engine.canBuild, "Radio needs a selection when enabled")
-    engine.setRadio(url.deletingLastPathComponent().appendingPathComponent("unrelated.rpf"))
-    try require(!engine.canBuild, "The Builder rejects an unrecognized RPF")
+    for rejected in [dat, rpf, URL(fileURLWithPath: "/check/Radio.zip")] {
+      engine.setRadio(rejected)
+      try require(engine.radioInput == nil && !engine.canBuild,
+                  "The Builder rejects \(rejected.lastPathComponent)")
+    }
     engine.restoreRadio = false
     try require(engine.canBuild, "Radio errors do not block a build with radio disabled")
     engine.restoreRadio = true
-    engine.setRadio(url)
-    try require(engine.canBuild, "The selected RPF enables the build")
+    engine.setRadio(rar)
+    try require(engine.radioInput?.source.path == rar.path && engine.radioCheck == .none,
+                "The selected RAR is accepted")
+    try require(engine.canBuild == (GameInput.extractor != nil),
+                "Readiness with RAR follows bundled 7-Zip availability")
   }
 
   private static func checkPresets() throws {
@@ -77,7 +85,7 @@ struct RadioRestorationCheck {
     let kept = folder.appendingPathComponent("kept.bin")
     let bytes = Data([0x52, 0x41, 0x44, 0x49, 0x4f, 0x00, 0xff])
     try bytes.write(to: kept)
-    let source = root.appendingPathComponent(RadioInput.rpfPath)
+    let source = root.appendingPathComponent(RadioInput.archiveName)
     let request = RadioRequest(input: try RadioInput(source), options: RadioOptions())
     let catalog = URL(fileURLWithPath: "builder/RadioResources/Catalog.json")
     let engine = Engine(loadSavedGame: false)
@@ -152,21 +160,28 @@ struct RadioRestorationCheck {
     try RadioStationList(Data(contentsOf: file)).stationIDs
   }
 
-  private static func rejectMissingCompanions(_ root: URL, catalog: URL) async throws {
-    let mods = root.appendingPathComponent("incomplete-mods")
-    let source = root.appendingPathComponent(RadioInput.rpfPath)
+  private static func rejectInvalidArchive(_ validArchive: URL, root: URL, catalog: URL) async throws {
     let fm = FileManager.default
-    try fm.createDirectory(at: source.deletingLastPathComponent(), withIntermediateDirectories: true)
-    try Data([0]).write(to: source)
-    let request = RadioRequest(input: try RadioInput(source), options: RadioOptions())
-    do {
-      let staged = try await PreparedRadio.prepare(request, in: mods, catalog: catalog)
-      staged.discard()
-    } catch {
-      try require(fm.contentsOfDirectory(atPath: mods.path).isEmpty, "Failed preparation cleans up")
-      return
+    let truncated = root.appendingPathComponent("truncated.rar")
+    try Data([0]).write(to: truncated)
+    let changed = root.appendingPathComponent("changed.rar")
+    try fm.copyItem(at: validArchive, to: changed)
+    let handle = try FileHandle(forWritingTo: changed)
+    try handle.write(contentsOf: Data([0]))
+    try handle.close()
+
+    for (index, bad) in [truncated, changed].enumerated() {
+      let mods = root.appendingPathComponent("invalid-mods-\(index)")
+      let request = RadioRequest(input: try RadioInput(bad), options: RadioOptions())
+      do {
+        let staged = try await PreparedRadio.prepare(request, in: mods, catalog: catalog)
+        staged.discard()
+      } catch {
+        try require(fm.contentsOfDirectory(atPath: mods.path).isEmpty, "Failed preparation cleans up")
+        continue
+      }
+      throw Failure("The Builder accepted an invalid archive (\(bad.lastPathComponent)).")
     }
-    throw Failure("The Builder accepted an RPF without companion files.")
   }
 
   private static func require(_ condition: @autoclosure () throws -> Bool, _ message: String) throws {

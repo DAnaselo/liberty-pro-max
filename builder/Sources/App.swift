@@ -6,7 +6,7 @@ import UniformTypeIdentifiers
 @main
 enum Main {
   static func main() {
-    // Builder --build GAME_FOLDER [--patch INSTALLER] [--radio FILE] runs without the
+    // Builder --build GAME_FOLDER [--patch INSTALLER] [--radio RAR] runs without the
     // window, its log on stdout (for testing the kit); exit status 0 when
     // the app was installed.
     let args = CommandLine.arguments
@@ -34,7 +34,7 @@ enum Main {
         exit(2)
       }
       if args.contains("--radio") && radio == nil {
-        print("Supply --radio data1.dat or --radio RADIO_RESTORATION.rpf.")
+        print("Supply --radio /path/to/\(RadioInput.archiveName).")
         exit(2)
       }
       let options = RadioOptions(postCut: args.contains("--radio-post-cut"),
@@ -151,14 +151,15 @@ struct ContentView: View {
     VStack(alignment: .leading, spacing: 8) {
       Toggle("Restore the radio", isOn: $engine.restoreRadio)
       if engine.restoreRadio {
-        Link("Get the original Radio Restoration files", destination: RadioInput.releaseURL)
-        DropZone(text: engine.radioInput?.source.lastPathComponent ?? "Drop data1.dat here",
+        Link("Download the original Radio Restoration archive", destination: RadioInput.releaseURL)
+        if GameInput.extractor == nil {
+          Text(GameInput.missingExtractorMessage)
+            .font(.callout)
+        }
+        DropZone(text: engine.radioInput?.source.lastPathComponent ?? "Drop \(RadioInput.archiveName) here",
                  symbol: "waveform", allowsDirectories: false) { url in
           engine.setRadio(url)
         }
-        Text("If you already unpacked data1.dat, choose RADIO_RESTORATION.rpf.")
-          .font(.caption)
-          .foregroundStyle(.secondary)
         Picker("Base playlist", selection: $engine.radioOptions.postCut) {
           Text("Pre-cut").tag(false)
           Text("Pre-cut + post-cut Vladivostok").tag(true)
