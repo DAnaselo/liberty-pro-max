@@ -15,18 +15,13 @@
 #include <vector>
 
 #include "achievements.h"
-#include "launcher_options.h"
+#include "launcher_mobile_fps.h"
 #if !TARGET_OS_TV
 #include "launcher_shader_preparation.h"
 #endif
 
 namespace {
 
-// The game's resolution (its -width/-height) and frame limit.
-NSString* const kIosResolutionKey = @"IosResolution";  // index into Resolutions()
-// 0: 60 (the display's own pace where it shows no more), 1: 40, 2: 30,
-// 3: off (no limiter; the display still paces).
-NSString* const kIosFrameLimitKey = @"IosFrameLimit";
 struct Resolution {
   int w, h;
   NSString* title;
@@ -55,18 +50,6 @@ const std::array<Resolution, 4>& Resolutions() {
   }();
   return device;
 }
-// GTAIV_FPS_LIMIT for a stored frame limit (0: none). The first choice is
-// 60: no limiter on a 60 Hz screen, which paces the frames itself (as
-// before there were faster screens here), a limiter of 60 on a faster one.
-int FrameLimit(NSInteger choice) {
-  switch (choice) {
-    case 1: return 40;
-    case 2: return 30;
-    case 3: return 0;
-    default: return UIScreen.mainScreen.maximumFramesPerSecond > 60 ? 60 : 0;
-  }
-}
-
 bool g_play = false;
 
 }  // namespace
@@ -232,17 +215,7 @@ static NSArray* GameRows() {
 static NSArray* GraphicsRows() {
   NSMutableArray* res = [NSMutableArray array];
   for (const Resolution& r : Resolutions()) [res addObject:r.title];
-  return @[
-    @[ @"Resolution", kIosResolutionKey, res ],
-    @[ @"Anti-aliasing", kAntiAliasingKey, @[ @"Off", @"SMAA", @"TAA" ] ],
-    @[ @"Sharpening", kTaaSharpeningKey, @[ @"Off", @"Low", @"Medium", @"High" ] ],
-    @[ @"Console gamma", kConsoleGammaKey, @[ @"Off", @"Xbox 360", @"PS3" ] ],
-    @[ @"Frame limit", kIosFrameLimitKey, @[ @"60", @"40", @"30", @"Off" ] ],
-    @[ @"Shadows", kShadowsKey, @[ @"Game's", @"High" ] ],
-    @[ @"Reflections", kReflectionsKey, @[ @"Game's", @"High" ] ],
-    @[ @"Field of view", kFovKey, @[ @"+0", @"+5", @"+10", @"+15", @"+20" ] ],
-    @[ @"Performance overlay", kHudKey, @[ @"Off", @"On" ] ],
-  ];
+  return MobileGraphicsRows(false, res);
 }
 
 - (NSInteger)tableView:(UITableView*)t numberOfRowsInSection:(NSInteger)s {
@@ -349,6 +322,35 @@ static NSInteger AaValue(NSInteger seg) { return seg == 1 ? 1 : seg == 2 ? 3 : 0
     key = sc.key;
     items = sc.items;
     value = [_d integerForKey:key];
+  }
+  if ([key isEqual:kIosFrameLimitKey]) {
+    // A menu fits narrow phones and lets the user reselect Custom to edit it.
+    UIButton* button = [UIButton buttonWithType:UIButtonTypeSystem];
+    button.accessibilityIdentifier = key;
+    value = std::clamp<NSInteger>(value, 0, kMobileCustomLimit);
+    NSString* title = value == kMobileCustomLimit ? MobileCustomFpsTitle(_d) : items[value];
+    [button setTitle:title forState:UIControlStateNormal];
+    NSMutableArray* actions = [NSMutableArray array];
+    __weak LpmLauncher* weakSelf = self;
+    for (NSInteger index = 0; index < NSInteger(items.count); ++index) {
+      UIAction* action = [UIAction actionWithTitle:items[index] image:nil identifier:nil handler:^(UIAction*) {
+        LpmLauncher* owner = weakSelf;
+        if (!owner) return;
+        if (index == kMobileCustomLimit) {
+          EditMobileFps(owner, owner->_d, key, ^{ [weakSelf.table reloadData]; });
+        } else {
+          [owner->_d setInteger:index forKey:key];
+          [owner.table reloadData];
+        }
+      }];
+      action.state = index == value ? UIMenuElementStateOn : UIMenuElementStateOff;
+      [actions addObject:action];
+    }
+    button.menu = [UIMenu menuWithChildren:actions];
+    button.showsMenuAsPrimaryAction = YES;
+    [button sizeToFit];
+    cell.accessoryView = button;
+    return cell;
   }
   UISegmentedControl* seg = [[UISegmentedControl alloc] initWithItems:items];
   seg.selectedSegmentIndex = std::clamp<NSInteger>(value, 0, NSInteger(items.count) - 1);
@@ -697,8 +699,7 @@ void RunIosLauncher(std::vector<std::string>* launcher_args) {
     // Nor does its keeping running behind other windows (not shown here;
     // iOS suspends an app that is not in front), even if saved on before.
     setenv("GTAIV_RUN_IN_BACKGROUND", "0", 1);
-    const int limit = FrameLimit([d integerForKey:kIosFrameLimitKey]);
-    if (limit) setenv("GTAIV_FPS_LIMIT", std::to_string(limit).c_str(), 1);
+    ApplyMobileFrameLimit(d, false, UIScreen.mainScreen.maximumFramesPerSecond);
     const auto& resolutions = Resolutions();
     const Resolution& r = resolutions[std::clamp<NSInteger>([d integerForKey:kIosResolutionKey], 0, NSInteger(resolutions.size()) - 1)];
     *launcher_args = {"-width", std::to_string(r.w), "-height", std::to_string(r.h)};

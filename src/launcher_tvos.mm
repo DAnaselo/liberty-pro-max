@@ -15,7 +15,7 @@
 #include <string>
 #include <vector>
 
-#include "launcher_mobile_options.h"
+#include "launcher_mobile_fps.h"
 #include "launcher_shader_preparation.h"
 
 namespace {
@@ -236,7 +236,8 @@ static NSInteger AaValue(NSInteger seg) { return seg == 1 ? 1 : seg == 2 ? 3 : 0
     cell.accessoryType = self.shaderCompileEnabled ? UITableViewCellAccessoryDisclosureIndicator : UITableViewCellAccessoryNone;
     cell.accessibilityTraits = UIAccessibilityTraitButton | (self.shaderCompileEnabled ? 0 : UIAccessibilityTraitNotEnabled);
   } else if (items.count) {
-    value = items[std::clamp<NSInteger>([self tvValue:key],0,NSInteger(items.count)-1)];
+    NSInteger choice = std::clamp<NSInteger>([self tvValue:key],0,NSInteger(items.count)-1);
+    value = [key isEqual:kTvFrameLimitKey] && choice == kMobileCustomLimit ? MobileCustomFpsTitle(_d) : items[choice];
     cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
   } else {
     const BOOL on = [_d boolForKey:key];
@@ -318,6 +319,10 @@ static NSInteger AaValue(NSInteger seg) { return seg == 1 ? 1 : seg == 2 ? 3 : 0
     [choices addAction:[UIAlertAction actionWithTitle:title style:UIAlertActionStyleDefault handler:^(UIAlertAction*) {
       LpmLauncher* controller = weakSelf;
       if (!controller) return;
+      if ([key isEqual:kTvFrameLimitKey] && i == kMobileCustomLimit) {
+        EditMobileFps(controller, controller->_d, key, ^{ [weakSelf refreshTvRows]; });
+        return;
+      }
       if ([key isEqual:kHudKey]) [controller->_d setBool:i == 1 forKey:key];
       else [controller->_d setInteger:[key isEqual:kAntiAliasingKey] ? AaValue(i) : i forKey:key];
       [controller refreshTvRows];

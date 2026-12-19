@@ -50,6 +50,17 @@ int main() {
           "TV HUD Off explicitly disables the layer overlay");
     check(std::strcmp(getenv("GTAIV_SYSTEM_LANGUAGE"),"1") == 0,"system language setting reaches runtime");
     check(std::strcmp(getenv("GTAIV_TOUCH"),"0") == 0,"touch remains off on TV");
+    for (bool tv : {false, true}) {
+      NSArray* rows = MobileGraphicsRows(tv, @[]);
+      NSArray* frameRow = [rows filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(NSArray* row, NSDictionary*) {
+        return [row[1] isEqual:MobileFrameLimitKey(tv)];
+      }]].firstObject;
+      check([frameRow[2][kMobileCustomLimit] isEqual:@"Custom…"],"Custom follows existing presets");
+      [d setInteger:kMobileCustomLimit forKey:MobileFrameLimitKey(tv)];
+      [d setInteger:48 forKey:kCustomFpsKey];
+      ApplyMobileOptions(d,tv,60);
+      check(std::string(getenv("GTAIV_FPS_LIMIT") ?: "") == "48","custom FPS reaches runtime");
+    }
     [d setInteger:3 forKey:kTvFrameLimitKey];
     ApplyMobileOptions(d,true,60);
     check(getenv("GTAIV_FPS_LIMIT") == nullptr,"Off clears an earlier cap");

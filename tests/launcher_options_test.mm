@@ -495,6 +495,22 @@ void TestLowLatencyFrameLimitsAndRtQuality() {
   EXPECT(std::getenv("RECOMP_FOG") == nullptr);
   EXPECT(std::string(std::getenv("GTAIV_RT_DENOISE") ?: "") == "0");
 
+  EXPECT(ParseCustomFps(@"1") == 1 && ParseCustomFps(@"999") == 999);
+  for (NSString* invalid in @[@"", @"0", @"-1", @"60x", @"1.5", @"1000"])
+    EXPECT(ParseCustomFps(invalid) == 0);
+  [d setInteger:kMacCustomLimit forKey:kFrameLimitKey];
+  [d setInteger:73 forKey:kCustomFpsKey];
+  ApplyOptions(d);
+  EXPECT(std::string(std::getenv("GTAIV_FPS_LIMIT") ?: "") == "73");
+  EXPECT([ModifiedOptionSummaries(d) containsObject:@"FrameLimit = Custom (73 fps)"]);
+  [d setInteger:0 forKey:kFrameLimitKey];
+  EXPECT(![ModifiedOptionSummaries(d) containsObject:@"FrameLimit = Custom (73 fps)"]);
+  [d setInteger:kMacCustomLimit forKey:kFrameLimitKey];
+  EXPECT(CustomFps(d) == 73);
+  [d setInteger:1000 forKey:kCustomFpsKey];
+  ApplyOptions(d);
+  EXPECT(std::string(std::getenv("GTAIV_FPS_LIMIT") ?: "") == "60");
+
   // Extended frame limits: 144 and 240 fps + clamping.
   [d setInteger:4 forKey:kFrameLimitKey];
   ApplyOptions(d);

@@ -48,13 +48,14 @@ inline NSArray* MobileGameRows(bool tv) {
     @[@"Stun punch on anyone",kStunPunchKey], @[@"Executions on anyone",kExecutionsKey]]];
   return rows;
 }
+constexpr NSInteger kMobileCustomLimit = 4;
 inline NSArray* MobileGraphicsRows(bool tv, NSArray* resolutions) {
   return @[
     @[@"Resolution",MobileResolutionKey(tv),resolutions],
     @[@"Anti-aliasing",kAntiAliasingKey,@[@"Off",@"SMAA",@"TAA"]],
     @[@"Sharpening",kTaaSharpeningKey,@[@"Off",@"Low",@"Medium",@"High"]],
     @[@"Console gamma",kConsoleGammaKey,@[@"Off",@"Xbox 360",@"PS3"]],
-    @[@"Frame limit",MobileFrameLimitKey(tv),@[@"60",@"40",@"30",@"Off"]],
+    @[@"Frame limit",MobileFrameLimitKey(tv),@[@"60",@"40",@"30",@"Off",@"Custom…"]],
     @[@"Shadows",kShadowsKey,@[@"Game's",@"High"]],
     @[@"Reflections",kReflectionsKey,@[@"Game's",@"High"]],
     @[@"Field of view",kFovKey,@[@"+0",@"+5",@"+10",@"+15",@"+20"]],
@@ -87,6 +88,12 @@ inline int MobileFrameLimit(NSInteger choice, int refresh) {
     default:return refresh > 60 ? 60 : 0;
   }
 }
+inline void ApplyMobileFrameLimit(NSUserDefaults* d, bool tv, int refresh) {
+  NSInteger choice = [d integerForKey:MobileFrameLimitKey(tv)];
+  int limit = choice == kMobileCustomLimit ? CustomFps(d) : MobileFrameLimit(choice, refresh);
+  if (limit) setenv("GTAIV_FPS_LIMIT", std::to_string(limit).c_str(), 1);
+  else unsetenv("GTAIV_FPS_LIMIT");
+}
 inline void ApplyMobileOptions(NSUserDefaults* d, bool tv, int refresh) {
   ApplyOptions(d);
   ApplyLauncherHud(d);
@@ -97,8 +104,6 @@ inline void ApplyMobileOptions(NSUserDefaults* d, bool tv, int refresh) {
   setenv("GTAIV_VSYNC","1",1);
   setenv("GTAIV_RUN_IN_BACKGROUND","0",1);
   if (tv) { setenv("GTAIV_TOUCH","0",1); setenv("GTAIV_SAVE_SYNC","0",1); }
-  const int limit = MobileFrameLimit([d integerForKey:MobileFrameLimitKey(tv)],refresh);
-  if (limit) setenv("GTAIV_FPS_LIMIT",std::to_string(limit).c_str(),1);
-  else unsetenv("GTAIV_FPS_LIMIT");
+  ApplyMobileFrameLimit(d, tv, refresh);
 }
 }

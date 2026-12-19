@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <cstdlib>
+#include <iterator>
 #include <string>
 
 #include "episode_files.h"
@@ -20,9 +21,30 @@ NSString* const kWindowKey = @"Windowed";
 NSString* const kTouchKey = @"TouchControls";
 NSString* const kOverNotchKey = @"FullScreenOverNotch";
 NSString* const kVsyncKey = @"VerticalSync";  // 0 the game's setting, 1 on, 2 off
-// The Mac's frame limit (the iPad has its own, launcher_ios.mm): 0 off, 1-5 an entry of kMacFrameLimits.
+// Keep the stored preset indices stable. Custom follows the last preset.
 NSString* const kFrameLimitKey = @"FrameLimit";
 const int kMacFrameLimits[] = {0, 30, 60, 120, 144, 240};
+constexpr NSInteger kMacCustomLimit = std::size(kMacFrameLimits);
+NSString* const kCustomFpsKey = @"CustomFPS";
+
+inline NSInteger ParseCustomFps(NSString* text) {
+  if (!text.length || text.length > 3) return 0;
+  for (NSUInteger i = 0; i < text.length; ++i) {
+    unichar c = [text characterAtIndex:i];
+    if (c < '0' || c > '9') return 0;
+  }
+  return text.integerValue;
+}
+
+inline int CustomFps(NSUserDefaults* d) {
+  NSInteger fps = [d integerForKey:kCustomFpsKey];
+  return fps >= 1 && fps <= 999 ? int(fps) : 60;
+}
+
+inline NSInteger MacFrameLimitChoice(NSUserDefaults* d) {
+  NSInteger choice = [d integerForKey:kFrameLimitKey];
+  return choice == kMacCustomLimit ? choice : std::clamp<NSInteger>(choice, 0, kMacCustomLimit - 1);
+}
 // Low-latency frame pacing (RECOMP_LOW_LATENCY / GTAIV_LOW_LATENCY): on by default.
 NSString* const kLowLatencyKey = @"LowLatency";
 NSString* const kMetalFXKey = @"MetalFX";      // earlier versions: on/off
@@ -497,6 +519,10 @@ inline NSArray<NSString*>* ModifiedOptionSummaries(NSUserDefaults* d) {
     [seen addObject:key];
     id val = [d objectForKey:key];
     if (!val) continue;
+    if ([key isEqual:kFrameLimitKey] && MacFrameLimitChoice(d) == kMacCustomLimit) {
+      [lines addObject:[NSString stringWithFormat:@"FrameLimit = Custom (%d fps)", CustomFps(d)]];
+      continue;
+    }
     id def = reg[key] ?: @0;
     if ([key isEqualToString:kGameLanguageKey]) def = @"system";
     if ([val isEqual:def]) continue;
@@ -551,7 +577,8 @@ void ApplyOptions(NSUserDefaults* d) {
   }
   // At most this many frames a second (the runtime's limiter); off, the
   // variable is left as it is.
-  if (const int limit = kMacFrameLimits[std::clamp<NSInteger>([d integerForKey:kFrameLimitKey], 0, 5)])
+  const NSInteger choice = MacFrameLimitChoice(d);
+  if (const int limit = choice == kMacCustomLimit ? CustomFps(d) : kMacFrameLimits[choice])
     setenv("GTAIV_FPS_LIMIT", std::to_string(limit).c_str(), 1);
   // Low-latency pacing (Metal Reflex-style JIT pacing + main-thread pacer +
   // 5 ms audio mixer period).

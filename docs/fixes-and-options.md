@@ -4,8 +4,8 @@ Apple TV now opens a remote-friendly launcher with Game, Graphics, Fixes and Ext
 
 The Mac's launcher has four tabs. **General**: the game folder, full screen
 (on a display with a notch, the screen below it, or the whole screen) or a
-window, vertical sync,
-a frame limit (off, 30, 60 or 120 fps), anti-aliasing (TAA, SMAA, MetalFX)
+window, vertical sync, a frame limit (Off, 30, 60, 120, 144, 240 or Custom),
+anti-aliasing (TAA, SMAA, MetalFX)
 with the MetalFX resolution and sharpening, the console gamma (off, the
 Xbox 360's or the PS3's contrast), Auto HDR (off, subtle, balanced or
 vivid), the performance overlay,
@@ -26,6 +26,13 @@ On the iPad and iPhone the settings screen has the same in sections: **Game**
 game's language, mods, fast loading, stun punch and executions on anyone), **Extras**, **Graphics**
 (resolution, anti-aliasing, sharpening, console gamma, frame limit, shadows, reflections, field of view,
 the performance overlay) and **Fixes**.
+
+**Custom frame limit**. On Mac, choose **General → Frame limit → Custom**, enter a whole number
+from 1 to 999, then click **Play**. On iPhone, iPad and Apple TV, choose
+**Graphics → Frame limit → Custom**, enter the FPS and select **Save**.
+Choose **Custom** again to edit the saved value. Switching to a preset or
+**Off** keeps that value for later. The limit sets a maximum. Vertical
+sync and the display refresh rate can still keep the frame rate lower.
 
 **Pad icons** need the other pads' button pictures, which the game does not
 have: the update folder's `update/pc/textures/buttons_360.wtd` must hold,

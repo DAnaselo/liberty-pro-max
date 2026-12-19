@@ -742,6 +742,7 @@ static NSString* AchievementGameTitle(gtaiv::achievements::Game game) {
 @property(strong) NSTextField* displayInfo;
 @property(strong) NSPopUpButton* vsync;
 @property(strong) NSPopUpButton* frameLimit;
+@property(strong) NSTextField* customFps;
 @property(strong) NSButton* lowLatency;
 @property(strong) NSPopUpButton* language;
 @property(strong) NSPopUpButton* antialiasing;
@@ -896,8 +897,15 @@ constexpr CGFloat kWindowWidth = 760, kNoteWidth = 520;
                   selected:std::clamp<NSInteger>([d integerForKey:kVsyncKey], 0, 2)];
   self.vsync.target = self;
   self.vsync.action = @selector(generalOptionChanged:);
-  self.frameLimit = [self popup:@[ @"Off", @"30 fps", @"60 fps", @"120 fps", @"144 fps", @"240 fps" ]
-                       selected:std::clamp<NSInteger>([d integerForKey:kFrameLimitKey], 0, 5)];
+  self.frameLimit = [self popup:@[ @"Off", @"30 fps", @"60 fps", @"120 fps", @"144 fps", @"240 fps", @"Custom" ]
+                       selected:MacFrameLimitChoice(d)];
+  self.customFps = [NSTextField textFieldWithString:@(CustomFps(d)).stringValue];
+  self.customFps.placeholderString = @"1–999";
+  self.customFps.toolTip = @"Custom frame limit in FPS (1–999)";
+  [self.customFps setAccessibilityLabel:@"Custom frame limit in FPS"];
+  [self.customFps.widthAnchor constraintEqualToConstant:68].active = YES;
+  self.customFps.hidden = self.frameLimit.indexOfSelectedItem != kMacCustomLimit;
+  NSStackView* limitRow = [NSStackView stackViewWithViews:@[self.frameLimit, self.customFps]];
   self.frameLimit.target = self;
   self.frameLimit.action = @selector(generalOptionChanged:);
   self.lowLatency = [NSButton checkboxWithTitle:@"Low-latency frame pacing (reduces input and audio lag)"
@@ -995,7 +1003,7 @@ constexpr CGFloat kWindowWidth = 760, kNoteWidth = 520;
     @[ [self label:@"Display:"], displayRow ],
     @[ NSGridCell.emptyContentView, self.overNotch ],
     @[ [self label:@"Vertical sync:"], self.vsync ],
-    @[ [self label:@"Frame limit:"], self.frameLimit ],
+    @[ [self label:@"Frame limit:"], limitRow ],
     @[ NSGridCell.emptyContentView, self.lowLatency ],
     @[ [self label:@"Anti-aliasing:"], self.antialiasing ],
     @[ NSGridCell.emptyContentView, self.denoiseNote ],
@@ -1475,6 +1483,10 @@ static NSString* DefaultPlayerName() {
 }
 
 - (void)generalOptionChanged:(id)sender {
+  if (sender == self.frameLimit) {
+    self.customFps.hidden = self.frameLimit.indexOfSelectedItem != kMacCustomLimit;
+    if (!self.customFps.hidden) [self.customFps selectText:nil];
+  }
   if (!_applyingPreset) [self.preset selectItemAtIndex:0];
 }
 
@@ -1554,6 +1566,7 @@ static NSString* DefaultPlayerName() {
       break;
     default: break;
   }
+  self.customFps.hidden = self.frameLimit.indexOfSelectedItem != kMacCustomLimit;
   [self antialiasingChanged:nil];
   [self rayTracingChanged:nil];
   [self updateAdvancedFilter];
@@ -1604,6 +1617,17 @@ static NSString* DefaultPlayerName() {
 
 - (void)play:(id)sender {
   NSUserDefaults* d = NSUserDefaults.standardUserDefaults;
+  if (self.frameLimit.indexOfSelectedItem == kMacCustomLimit) {
+    NSInteger fps = ParseCustomFps(self.customFps.stringValue);
+    if (!fps) {
+      NSAlert* alert = [NSAlert new];
+      alert.messageText = @"Enter a whole number from 1 to 999 for the frame limit.";
+      [alert runModal];
+      [self.customFps selectText:nil];
+      return;
+    }
+    Store(d, kCustomFpsKey, @(fps));
+  }
   [d setObject:self.folder forKey:kFolderKey];
   Store(d, kWindowKey, @(self.display.indexOfSelectedItem == 1));
   Store(d, kOverNotchKey, @(self.overNotch.state == NSControlStateValueOn));

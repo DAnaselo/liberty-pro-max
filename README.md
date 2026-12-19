@@ -35,7 +35,7 @@ For the iPad, the iPhone and the Apple TV, see [Install](#install).
 | | Mac | iPad and iPhone |
 |---|---|---|
 | **Renderer** | Metal, written for this port: drawing encoded on its own thread, geometry read in place from the game's memory, several frames in flight | the same |
-| **Frame rate** | about 125 fps indoors, 60–100 fps outdoors at 3440×1440, maximum settings, M3 Pro; no frame rate cap unless you set the launcher's frame limit (30, 60 or 120 fps) | 60 fps indoors, 45–60 outdoors at 1792×1344, iPad Air (M4) |
+| **Frame rate** | about 125 fps indoors, 60–100 fps outdoors at 3440×1440, maximum settings, M3 Pro; no frame rate cap unless you set the launcher's frame limit (preset or custom) | 60 fps indoors, 45–60 outdoors at 1792×1344, iPad Air (M4) |
 | **Anti-aliasing** | TAA (default), SMAA, MetalFX temporal and SMAA + MetalFX spatial upscaling; TAA and MetalFX sharpened (AMD RCAS, off to high) | SMAA (default), TAA (sharpened as on the Mac) |
 | **Screens** | any resolution, ultrawide included, field of view, full screen as a macOS Space with Game Mode | 1536×1152 to 2732×2048 (iPhone: half to all of its own screen), field of view |
 | **Launcher** | a window with all options before the game | a settings screen with all options and **Play** |
@@ -144,8 +144,9 @@ The first run takes about 40 minutes.
 Then open **Liberty Pro Max** on the iPad, check the settings, press
 **Play**. The defaults are 1792×1344 with SMAA at 60 fps; the game's own
 graphics menu decides the rest: lower its view and detail distance if busy
-streets drop below 60. **Frame limit** is 60, 40, 30 or Off; Off leaves the
-pace to the screen, up to 120 fps on a 120 Hz one. The game's log is
+streets drop below 60. **Frame limit** offers 60, 40, 30, Off or Custom. For a custom cap,
+enter an integer from 1 to 999 and tap **Save**. Off leaves the pace to
+the screen, up to 120 fps on a 120 Hz one. The game's log is
 `log.txt` in the app's Documents (Files › On My iPad, or `devicectl`).
 
 ### iPhone (experimental)
@@ -170,14 +171,14 @@ After the Mac install, with the Apple TV paired:
 ./install-ios.sh --tv YOUR_TEAM_ID
 ```
 
-The same steps as for the iPad, built for tvOS. The app has no settings
-screen: it starts the game at 1920×1080 with SMAA at 60 fps. The A15 cannot
+The same steps as for the iPad, built for tvOS. The launcher defaults to
+1920×1080 with SMAA and no software frame limit. Choose **Graphics → Frame
+limit → Custom** to enter a cap with the remote. The A15 cannot
 sample the game's DXT textures, so they are decoded on upload and take
 several times their size: keep the game's texture quality at its default,
 or the Apple TV's 2.1 GB per app runs out. The log is `log.txt` in the
-app's Library/Caches (`devicectl`). The episodes are on there (with no
-settings screen, nothing could turn them on), and their folders are copied
-with the game's.
+app's Library/Caches (`devicectl`). The episodes are on by default and can be changed
+in **Extras**. Their folders are copied with the game's.
 
 The app's icon is made on your Mac from the logo in your own game files,
 as on the iPad.
@@ -357,8 +358,8 @@ before `install-ios.sh` to have them on the iPad, iPhone or Apple TV too.
 
 The Mac's launcher has three tabs. **General**: the game folder, full screen
 (on a display with a notch, the screen below it, or the whole screen) or a
-window, vertical sync,
-a frame limit (off, 30, 60 or 120 fps), anti-aliasing (TAA, SMAA, MetalFX)
+window, vertical sync, a frame limit (Off, 30, 60, 120, 144, 240 or Custom),
+anti-aliasing (TAA, SMAA, MetalFX)
 with the MetalFX resolution and sharpening, the console gamma (off, the
 Xbox 360's or the PS3's contrast), the performance overlay,
 skipping the logo screens, continuing the last save, the game's language,
@@ -377,6 +378,13 @@ On the iPad and iPhone the settings screen has the same in sections: **Game**
 game's language, mods, fast loading, stun punch and executions on anyone), **Extras**, **Graphics**
 (resolution, anti-aliasing, sharpening, console gamma, frame limit, shadows, reflections, field of view,
 the performance overlay) and **Fixes**.
+
+**Custom frame limit**. On Mac, choose **General → Frame limit → Custom**, enter a whole number
+from 1 to 999, then click **Play**. On iPhone, iPad and Apple TV, choose
+**Graphics → Frame limit → Custom**, enter the FPS and select **Save**.
+Choose **Custom** again to edit the saved value. Switching to a preset or
+**Off** keeps that value for later. The limit sets a maximum. Vertical
+sync and the display refresh rate can still keep the frame rate lower.
 
 **Pad icons** need the other pads' button pictures, which the game does not
 have: the update folder's `update/pc/textures/buttons_360.wtd` must hold,
