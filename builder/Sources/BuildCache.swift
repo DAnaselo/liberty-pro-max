@@ -28,9 +28,170 @@ struct BuildCache {
     let link: Bool
   }
 
+  /// Per-translation-unit compile record saved alongside each `.o` / `.pch`
+  /// so edits to unrelated kit files (e.g. runtime `.mm` sources or headers
+  /// not included by a unit) retain unaffected cached objects.
+  struct UnitRecord: Codable, Equatable {
+    let argsHash: String
+    let pchDigest: String?
+    let deps: [String: String]
+  }
+
   let work: URL
 
   init(work: URL) { self.work = work }
+
+  /// SHA-256 hex digest of a regular file, or nil if missing/unreadable.
+  static func fileDigest(_ url: URL) -> String? {
+    guard let file = try? FileHandle(forReadingFrom: url) else { return nil }
+    defer { try? file.close() }
+    var hasher = SHA256()
+    while let chunk = try? file.read(upToCount: 4 * 1024 * 1024), !chunk.isEmpty {
+      hasher.update(data: chunk)
+    }
+    return hasher.finalize().map { String(format: "%02x", $0) }.joined()
+  }
+
+  /// SHA-256 hex digest of a compiler argument vector.
+  static func argsDigest(_ args: [String]) -> String {
+    var hasher = SHA256()
+    hasher.update(data: Data(schemaVersion.utf8))
+    hasher.update(data: Data([0]))
+    for a in args {
+      hasher.update(data: Data(a.utf8))
+      hasher.update(data: Data([0]))
+    }
+    return hasher.finalize().map { String(format: "%02x", $0) }.joined()
+  }
+
+  /// Removes any pre-existing dependency-generation flags from `args` so the
+  /// Builder can inject its own `-MMD -MF <depfile>` cleanly.
+  static func stripDepFlags(_ args: [String]) -> [String] {
+    var out: [String] = []
+    out.reserveCapacity(args.count)
+    var skipNext = false
+    for a in args {
+      if skipNext {
+        skipNext = false
+        continue
+      }
+      if a == "-MF" || a == "-MT" || a == "-MQ" {
+        skipNext = true
+        continue
+      }
+      if a == "-MD" || a == "-MMD" || a == "-MP" { continue }
+      out.append(a)
+    }
+    return out
+  }
+
+  /// Parses a clang `-MMD -MF` Makefile depfile into unique dependency paths
+  /// (handling `\\\n` line continuations and `\ ` escaped spaces).
+  static func parseDepfile(_ text: String) -> [String] {
+    let joined = text.replacingOccurrences(of: "\\\r\n", with: " ")
+                     .replacingOccurrences(of: "\\\n", with: " ")
+    // Skip target(s) up to the first unescaped ':' followed by whitespace or EOL.
+    var body = joined[...]
+    var idx = body.startIndex
+    var escaped = false
+    while idx < body.endIndex {
+      let ch = body[idx]
+      if escaped {
+        escaped = false
+      } else if ch == "\\" {
+        escaped = true
+      } else if ch == ":" {
+        let next = body.index(after: idx)
+        if next == body.endIndex || body[next].isWhitespace {
+          body = body[next...]
+          break
+        }
+      }
+      idx = body.index(after: idx)
+    }
+    var paths: [String] = []
+    var seen: Set<String> = []
+    var cur = ""
+    var inEscape = false
+    for ch in body {
+      if inEscape {
+        cur.append(ch)
+        inEscape = false
+      } else if ch == "\\" {
+        inEscape = true
+      } else if ch.isWhitespace {
+        if !cur.isEmpty {
+          if seen.insert(cur).inserted { paths.append(cur) }
+          cur.removeAll(keepingCapacity: true)
+        }
+      } else {
+        cur.append(ch)
+      }
+    }
+    if inEscape { cur.append("\\") }
+    if !cur.isEmpty && seen.insert(cur).inserted { paths.append(cur) }
+    return paths
+  }
+
+  static func depfileURL(for output: URL) -> URL {
+    URL(fileURLWithPath: output.path + ".d")
+  }
+
+  static func metaURL(for output: URL) -> URL {
+    URL(fileURLWithPath: output.path + ".meta")
+  }
+
+  /// Writes a per-unit dependency + argument record after compiling `output`.
+  /// If a depfile exists at `output.d`, all transitive dependencies are hashed;
+  /// otherwise only `source` is hashed.
+  static func recordUnit(output: URL, source: URL, args: [String], pchDigest: String? = nil) throws {
+    let depURL = depfileURL(for: output)
+    var paths: [String] = [source.standardizedFileURL.path]
+    if let depText = try? String(contentsOf: depURL, encoding: .utf8) {
+      for p in parseDepfile(depText) {
+        let norm = URL(fileURLWithPath: p).standardizedFileURL.path
+        if !paths.contains(norm) { paths.append(norm) }
+      }
+    }
+    var deps: [String: String] = [:]
+    deps.reserveCapacity(paths.count)
+    for p in paths {
+      guard let d = fileDigest(URL(fileURLWithPath: p)) else {
+        // Missing dependency: leave no stale meta so next build recompiles conservatively.
+        try? FileManager.default.removeItem(at: metaURL(for: output))
+        return
+      }
+      deps[p] = d
+    }
+    let rec = UnitRecord(argsHash: argsDigest(args), pchDigest: pchDigest, deps: deps)
+    let data = try JSONEncoder().encode(rec)
+    try data.write(to: metaURL(for: output), options: .atomic)
+  }
+
+  /// True when `output` must be (re)compiled: missing/empty output, missing
+  /// source, missing/corrupt dependency record, changed args/PCH, or any
+  /// transitive dependency whose content digest changed.
+  static func needsUnitCompile(output: URL, source: URL, args: [String], pchDigest: String? = nil) -> Bool {
+    let fm = FileManager.default
+    guard let outAttrs = try? fm.attributesOfItem(atPath: output.path),
+          let outSize = outAttrs[.size] as? NSNumber, outSize.int64Value > 0 else {
+      return true
+    }
+    guard fm.fileExists(atPath: source.path) else { return true }
+    guard let metaData = try? Data(contentsOf: metaURL(for: output)),
+          let rec = try? JSONDecoder().decode(UnitRecord.self, from: metaData) else {
+      return true  // conservative invalidation when dep record is missing/corrupt
+    }
+    if rec.argsHash != argsDigest(args) { return true }
+    if rec.pchDigest != pchDigest { return true }
+    if rec.deps.isEmpty { return true }
+    for (path, expected) in rec.deps {
+      guard let actual = fileDigest(URL(fileURLWithPath: path)), actual == expected else {
+        return true
+      }
+    }
+    return false
+  }
 
   /// Computes a SHA-256 fingerprint from arbitrary tags and kit inputs
   /// (regular files or directories walked recursively in deterministic order,
@@ -84,13 +245,18 @@ struct BuildCache {
   }
 
   /// Computes independent stage fingerprints so only affected stages rebuild.
+  /// Pass `compileInputs: []` when using per-unit depfile invalidation so
+  /// `compile` tracks only the toolchain/CPU/SDK environment and preserves
+  /// unaffected objects across header or runtime implementation edits.
   static func stageFingerprints(exeSHA256: String, clangVersion: String, cpuTarget: String,
                                 sdkName: String, liftInputs: [URL], nativeInputs: [URL],
                                 compileInputs: [URL], linkInputs: [URL]) throws -> StageFingerprints {
     let lift = try hashInputs(tags: ["lift", exeSHA256], kitInputs: liftInputs)
     let native = try hashInputs(tags: ["native", exeSHA256], kitInputs: nativeInputs)
-    let compile = try hashInputs(tags: ["compile", lift, native, clangVersion, cpuTarget, sdkName],
-                                 kitInputs: compileInputs)
+    let compileTags = compileInputs.isEmpty
+      ? ["compile-per-unit", clangVersion, cpuTarget, sdkName]
+      : ["compile", lift, native, clangVersion, cpuTarget, sdkName]
+    let compile = try hashInputs(tags: compileTags, kitInputs: compileInputs)
     let link = try hashInputs(tags: ["link", compile, clangVersion, sdkName], kitInputs: linkInputs)
     return StageFingerprints(lift: lift, native: native, compile: compile, link: link)
   }
@@ -118,8 +284,8 @@ struct BuildCache {
     }
     let liftHit = !forceClean && readMarker(Self.liftMarker) == stages.lift
     let nativeHit = !forceClean && readMarker(Self.nativeMarker) == stages.native
-    let compileHit = !forceClean && liftHit && nativeHit && readMarker(Self.compileMarker) == stages.compile
-    let linkHit = !forceClean && compileHit && readMarker(Self.linkMarker) == stages.link
+    let compileHit = !forceClean && readMarker(Self.compileMarker) == stages.compile
+    let linkHit = !forceClean && liftHit && nativeHit && compileHit && readMarker(Self.linkMarker) == stages.link
 
     if !liftHit {
       // Remove lifted C++/header files in generated/ while leaving native/ if nativeHit.

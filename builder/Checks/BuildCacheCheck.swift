@@ -9,10 +9,11 @@ struct BuildCacheCheck {
     try checkFingerprints()
     try checkPrepareAndMarkers()
     try checkStageSplitInvalidation()
+    try checkPerUnitDepInvalidation()
     try checkNeedsOutputAndLink()
     try checkCachedBytesAndClear()
     try await checkRunCancellation()
-    print("PASS: build cache fingerprints, stage invalidation, expected outputs, and subprocess cancellation")
+    print("PASS: build cache fingerprints, stage & per-unit dep invalidation, expected outputs, and subprocess cancellation")
   }
 
   private static func require(_ ok: Bool, _ message: String) throws {
@@ -174,6 +175,101 @@ struct BuildCacheCheck {
     try require(fm.fileExists(atPath: g0.path) && fm.fileExists(atPath: nat.path),
                 "Header edit preserves lifted and native generated files")
     try require(!fm.fileExists(atPath: obj.path), "Header edit clears stale object files")
+  }
+
+  /// Follow-up §7: Verify per-unit depfile invalidation retains unaffected
+  /// objects across runtime implementation edits and targeted header edits,
+  /// while conservatively rebuilding when dep records are missing or PCH/args
+  /// change.
+  private static func checkPerUnitDepInvalidation() throws {
+    let dir = try tempDir()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let fm = FileManager.default
+    let work = dir.appendingPathComponent("work")
+    let kit = dir.appendingPathComponent("kit")
+    let incDir = kit.appendingPathComponent("include/runtime/gfx")
+    let srcDir = kit.appendingPathComponent("src")
+    let objDir = work.appendingPathComponent("obj")
+    for p in [incDir, srcDir, objDir] {
+      try fm.createDirectory(at: p, withIntermediateDirectories: true)
+    }
+
+    let metalMm = incDir.appendingPathComponent("metal_device.mm")
+    let denoiseH = incDir.appendingPathComponent("rt_denoise.h")
+    let sharedH = incDir.appendingPathComponent("shared space.h")
+    let launcherSrc = srcDir.appendingPathComponent("launcher_mac.mm")
+    let otherSrc = srcDir.appendingPathComponent("other.cpp")
+    let liftedSrc = srcDir.appendingPathComponent("gen_0.cpp")
+    let launcherObj = objDir.appendingPathComponent("launcher_mac.mm.o")
+    let otherObj = objDir.appendingPathComponent("other.cpp.o")
+    let liftedObj = objDir.appendingPathComponent("gen_0.cpp.o")
+
+    try Data("// metal v1".utf8).write(to: metalMm)
+    try Data("#define DN 1".utf8).write(to: denoiseH)
+    try Data("#define SH 1".utf8).write(to: sharedH)
+    try Data("void launcher(){}".utf8).write(to: launcherSrc)
+    try Data("void other(){}".utf8).write(to: otherSrc)
+    try Data("void gen0(){}".utf8).write(to: liftedSrc)
+    for o in [launcherObj, otherObj, liftedObj] { try Data("obj".utf8).write(to: o) }
+
+    // Verify depfile parser handles continuations and escaped spaces.
+    let depSample = "\(launcherObj.path): \(launcherSrc.path) \\\n  \(denoiseH.path) \(sharedH.path.replacingOccurrences(of: " ", with: "\\ "))\n"
+    let parsed = BuildCache.parseDepfile(depSample)
+    try require(parsed.count == 3 && parsed.contains(sharedH.path),
+                "Depfile parser must handle line continuations and escaped spaces")
+
+    // Verify stripDepFlags removes pre-existing -MD/-MF/-MT flags.
+    let stripped = BuildCache.stripDepFlags(["-O2", "-MD", "-MT", "a.o", "-MF", "a.d", "-c", "a.cpp"])
+    try require(stripped == ["-O2", "-c", "a.cpp"], "stripDepFlags removes existing dep flags cleanly")
+
+    // Record per-unit depfiles & metadata.
+    let argsLauncher = ["-O2", "-c", launcherSrc.path, "-o", launcherObj.path]
+    let argsOther = ["-O2", "-c", otherSrc.path, "-o", otherObj.path]
+    let argsLifted = ["-O2", "-c", liftedSrc.path, "-o", liftedObj.path]
+    try depSample.write(to: BuildCache.depfileURL(for: launcherObj), atomically: true, encoding: .utf8)
+    try "\(otherObj.path): \(otherSrc.path)\n".write(to: BuildCache.depfileURL(for: otherObj), atomically: true, encoding: .utf8)
+    try "\(liftedObj.path): \(liftedSrc.path)\n".write(to: BuildCache.depfileURL(for: liftedObj), atomically: true, encoding: .utf8)
+
+    try BuildCache.recordUnit(output: launcherObj, source: launcherSrc, args: argsLauncher)
+    try BuildCache.recordUnit(output: otherObj, source: otherSrc, args: argsOther)
+    try BuildCache.recordUnit(output: liftedObj, source: liftedSrc, args: argsLifted, pchDigest: "pch-v1")
+
+    // Initially all 3 are up to date.
+    try require(!BuildCache.needsUnitCompile(output: launcherObj, source: launcherSrc, args: argsLauncher),
+                "Freshly recorded launcher object is cached")
+    try require(!BuildCache.needsUnitCompile(output: otherObj, source: otherSrc, args: argsOther),
+                "Freshly recorded other object is cached")
+    try require(!BuildCache.needsUnitCompile(output: liftedObj, source: liftedSrc, args: argsLifted, pchDigest: "pch-v1"),
+                "Freshly recorded lifted object is cached")
+
+    // 1. Runtime implementation edit (metal_device.mm): affects ZERO units!
+    try Data("// metal v2".utf8).write(to: metalMm)
+    try require(!BuildCache.needsUnitCompile(output: launcherObj, source: launcherSrc, args: argsLauncher) &&
+                !BuildCache.needsUnitCompile(output: otherObj, source: otherSrc, args: argsOther) &&
+                !BuildCache.needsUnitCompile(output: liftedObj, source: liftedSrc, args: argsLifted, pchDigest: "pch-v1"),
+                "Editing unreferenced metal_device.mm retains all cached objects")
+
+    // 2. Targeted header edit (rt_denoise.h): invalidates ONLY launcher, retains other & lifted!
+    try Data("#define DN 2".utf8).write(to: denoiseH)
+    try require(BuildCache.needsUnitCompile(output: launcherObj, source: launcherSrc, args: argsLauncher),
+                "Editing rt_denoise.h invalidates launcher_mac.mm.o")
+    try require(!BuildCache.needsUnitCompile(output: otherObj, source: otherSrc, args: argsOther),
+                "Editing rt_denoise.h retains unaffected other.cpp.o")
+    try require(!BuildCache.needsUnitCompile(output: liftedObj, source: liftedSrc, args: argsLifted, pchDigest: "pch-v1"),
+                "Editing rt_denoise.h retains unaffected lifted object")
+
+    // 3. PCH digest change: invalidates ONLY PCH consumer (liftedObj), retains otherObj!
+    try require(BuildCache.needsUnitCompile(output: liftedObj, source: liftedSrc, args: argsLifted, pchDigest: "pch-v2"),
+                "Changed PCH digest invalidates PCH-consuming lifted object")
+    try require(!BuildCache.needsUnitCompile(output: otherObj, source: otherSrc, args: argsOther),
+                "Changed PCH digest retains non-PCH object")
+
+    // 4. Changed compile args or missing meta record: conservative invalidation!
+    try require(BuildCache.needsUnitCompile(output: otherObj, source: otherSrc, args: argsOther + ["-DFOO=1"]),
+                "Changed compile args force recompile")
+    try fm.removeItem(at: BuildCache.metaURL(for: otherObj))
+    try require(BuildCache.needsUnitCompile(output: otherObj, source: otherSrc, args: argsOther),
+                "Missing .meta record conservatively forces recompile")
   }
 
   private static func checkNeedsOutputAndLink() throws {

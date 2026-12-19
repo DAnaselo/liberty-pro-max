@@ -504,12 +504,12 @@ final class Engine: ObservableObject {
       Kit.root.appendingPathComponent("manifest/native.list"),
       Kit.root.appendingPathComponent("symbols"),
     ]
-    let compileInputs = [
-      Kit.root.appendingPathComponent("recipe.json"),
-      Kit.root.appendingPathComponent("src"),
-      Kit.root.appendingPathComponent("include"),
-    ]
+    // Per-unit depfiles (-MMD -MF) + argument hashes track src/, include/,
+    // recipe.json, and lifted.pch individually so runtime implementation edits
+    // or unrelated header edits retain unaffected cached objects.
+    let compileInputs: [URL] = []
     let linkInputs = [
+      Kit.root.appendingPathComponent("recipe.json"),
       Kit.root.appendingPathComponent("lib"),
       Kit.root.appendingPathComponent("app/\(Kit.appName)/Contents/Frameworks"),
     ]
@@ -623,56 +623,77 @@ final class Engine: ObservableObject {
       cache.markNativeComplete(stages.native)
     }
 
-    // 3. Compiled with the Mac's own compiler.
+    // 3. Compiled with the Mac's own compiler (per-unit depfile + arg tracking).
+    // Precompile runtime/lifted.h separately first so PCH changes invalidate
+    // only lifted PCH consumers while unrelated header/runtime edits keep them.
+    var pchPath: String? = nil
+    var pchDigest: String? = nil
+    if let pch = recipe.pch, recipe.compile.contains(where: { $0.usePch == true }) {
+      let pchOut = pch.out.expanded(work: work.path, sdk: sdk, cpu: cpuTarget)
+      let pchOutURL = URL(fileURLWithPath: pchOut)
+      let pchHeaderURL = URL(fileURLWithPath: pch.header.expanded(work: work.path, sdk: sdk, cpu: cpuTarget))
+      let pchArgs = BuildCache.stripDepFlags(pch.args.map { $0.expanded(work: work.path, sdk: sdk, cpu: cpuTarget) })
+      if !BuildCache.needsUnitCompile(output: pchOutURL, source: pchHeaderURL, args: pchArgs, pchDigest: nil) {
+        pchPath = pchOut
+        pchDigest = BuildCache.fileDigest(pchOutURL)
+      } else {
+        step = "Precompiling runtime header"
+        progress = -1
+        say("== precompiling lifted header")
+        try? FileManager.default.createDirectory(atPath: (pchOut as NSString).deletingLastPathComponent,
+                                                 withIntermediateDirectories: true)
+        let depFile = BuildCache.depfileURL(for: pchOutURL)
+        let r = await Run.run("/usr/bin/xcrun",
+                              ["clang++", "-MMD", "-MF", depFile.path] + pchArgs,
+                              env: toolchain)
+        try Task.checkCancellation()
+        if r.ok {
+          try? BuildCache.recordUnit(output: pchOutURL, source: pchHeaderURL, args: pchArgs, pchDigest: nil)
+          pchPath = pchOut
+          pchDigest = BuildCache.fileDigest(pchOutURL)
+        } else {
+          try? FileManager.default.removeItem(atPath: pchOut)
+          try? FileManager.default.removeItem(at: BuildCache.metaURL(for: pchOutURL))
+          say("== PCH skipped (falling back to regular headers)")
+        }
+      }
+    }
+    let activePch = pchPath
+    let activePchDigest = pchDigest
     let pendingCompile = recipe.compile.filter { u in
       let outURL = URL(fileURLWithPath: u.out.expanded(work: work.path, sdk: sdk, cpu: cpuTarget))
       let srcURL = URL(fileURLWithPath: u.src.expanded(work: work.path, sdk: sdk, cpu: cpuTarget))
-      return BuildCache.needsOutput(output: outURL, newerThan: srcURL)
+      let baseArgs = BuildCache.stripDepFlags(u.args.map { $0.expanded(work: work.path, sdk: sdk, cpu: cpuTarget) })
+      let unitPchDigest = (u.usePch == true && activePch != nil) ? activePchDigest : nil
+      return BuildCache.needsUnitCompile(output: outURL, source: srcURL, args: baseArgs, pchDigest: unitPchDigest)
     }
     if pendingCompile.isEmpty {
       say("== using \(recipe.compile.count) cached object files")
     } else {
-      // Precompile runtime/lifted.h once so the ~270 lifted gen_*.cpp units
-      // skip re-parsing C++20/x87/SSE headers on every invocation.
-      var pchPath: String? = nil
-      if let pch = recipe.pch, pendingCompile.contains(where: { $0.usePch == true }) {
-        let pchOut = pch.out.expanded(work: work.path, sdk: sdk, cpu: cpuTarget)
-        let pchOutURL = URL(fileURLWithPath: pchOut)
-        let pchHeaderURL = URL(fileURLWithPath: pch.header.expanded(work: work.path, sdk: sdk, cpu: cpuTarget))
-        if !BuildCache.needsOutput(output: pchOutURL, newerThan: pchHeaderURL) {
-          pchPath = pchOut
-        } else {
-          step = "Precompiling runtime header"
-          progress = -1
-          say("== precompiling lifted header")
-          try? FileManager.default.createDirectory(atPath: (pchOut as NSString).deletingLastPathComponent,
-                                                   withIntermediateDirectories: true)
-          let r = await Run.run("/usr/bin/xcrun",
-                                ["clang++"] + pch.args.map { $0.expanded(work: work.path, sdk: sdk, cpu: cpuTarget) },
-                                env: toolchain)
-          try Task.checkCancellation()
-          if r.ok {
-            pchPath = pchOut
-          } else {
-            try? FileManager.default.removeItem(atPath: pchOut)
-            say("== PCH skipped (falling back to regular headers)")
-          }
-        }
-      }
       let cached = recipe.compile.count - pendingCompile.count
       say("== compiling \(pendingCompile.count) files" + (cached > 0 ? " (\(cached) cached)" : ""))
-      let activePch = pchPath
       try await parallel(pendingCompile, label: "Compiling") { u in
         let out = u.out.expanded(work: work.path, sdk: sdk, cpu: cpuTarget)
+        let outURL = URL(fileURLWithPath: out)
+        let srcURL = URL(fileURLWithPath: u.src.expanded(work: work.path, sdk: sdk, cpu: cpuTarget))
         try? FileManager.default.createDirectory(atPath: (out as NSString).deletingLastPathComponent,
                                                  withIntermediateDirectories: true)
-        var args = u.args.map { $0.expanded(work: work.path, sdk: sdk, cpu: cpuTarget) }
-        if u.usePch == true, let activePch {
+        let baseArgs = BuildCache.stripDepFlags(u.args.map { $0.expanded(work: work.path, sdk: sdk, cpu: cpuTarget) })
+        let depFile = BuildCache.depfileURL(for: outURL)
+        var args = ["-MMD", "-MF", depFile.path] + baseArgs
+        let usePch = u.usePch == true && activePch != nil
+        if usePch, let activePch {
           args = ["-include-pch", activePch] + args
         }
         let r = await Run.run("/usr/bin/xcrun", ["clang++"] + args, env: toolchain)
-        if !r.ok { try? FileManager.default.removeItem(atPath: out) }
-        return r.ok ? nil : "\(u.src):\n\(r.output.suffix(1500))"
+        if !r.ok {
+          try? FileManager.default.removeItem(atPath: out)
+          try? FileManager.default.removeItem(at: BuildCache.metaURL(for: outURL))
+          return "\(u.src):\n\(r.output.suffix(1500))"
+        }
+        try? BuildCache.recordUnit(output: outURL, source: srcURL, args: baseArgs,
+                                   pchDigest: usePch ? activePchDigest : nil)
+        return nil
       }
     }
 

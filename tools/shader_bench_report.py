@@ -36,7 +36,9 @@ import sys
 COMPILE_SLOW_MS = 20.0
 HITCH_MS = 50.0
 
-RE_COMPILE = re.compile(r"gfx: pipeline \d+ compiled in ([\d.]+) ms")
+RE_COMPILE = re.compile(
+    r"gfx: pipeline (\d+)(?: \(key ([0-9a-fA-F]+), frame (\d+)\))? compiled in ([\d.]+) ms"
+)
 RE_PERF = re.compile(
     r"gfx: perf: .*?in (\d+) frames: .*?(\d+) shaders \(([\d.]+) ms, (\d+) MSL compiles\), "
     r"(\d+) pipelines compiled while drawing \(([\d.]+) ms, max ([\d.]+)\)"
@@ -48,6 +50,7 @@ RE_HITCH = re.compile(r"hitch: frame \d+ took ([\d.]+) ms \(t=([\d.]+) s\)")
 RE_FPS = re.compile(r"fps: ([\d.]+) at t=([\d.]+) s \(interval ms: min [\d.]+ p1 ([\d.]+) median ([\d.]+) "
                     r"p99 ([\d.]+) max ([\d.]+)")
 RE_LOAD_DOWN = re.compile(r"load: loading screen down at ([\d.]+) s")
+RE_GFX_FIRST_SCENE = re.compile(r"gfx: first scene at t=([\d.]+) s")
 RE_PLACED = re.compile(r"gtaiv: bench: player placed at")
 RE_FARM_STOPPED = re.compile(r"farm: .*measurement stopped")
 RE_MSL_CACHED = re.compile(r"gfx: (\d+) translated shaders from earlier runs")
@@ -73,13 +76,20 @@ def _empty_archive():
 
 
 def _section(lines):
-    compiles, hitches, fps = [], [], []
+    compiles, compile_events, hitches, fps = [], [], [], []
     perf = _empty_perf()
     archive = _empty_archive()
     for line in lines:
         m = RE_COMPILE.search(line)
         if m:
-            compiles.append(float(m.group(1)))
+            ms = float(m.group(4))
+            compiles.append(ms)
+            ev = {"pipeline": int(m.group(1)), "ms": ms}
+            if m.group(2) is not None:
+                ev["key"] = m.group(2).lower()
+            if m.group(3) is not None:
+                ev["frame"] = int(m.group(3))
+            compile_events.append(ev)
             continue
         m = RE_PERF.search(line)
         if m:
@@ -121,10 +131,43 @@ def _section(lines):
     slow = [c for c in compiles if c >= COMPILE_SLOW_MS]
     big = [h for h in hitches if h["ms"] >= HITCH_MS]
     rates = [f["fps"] for f in fps]
+    # Group draw-time pipeline compiles by frame serial so multi-pipeline stalls
+    # on a single frame (whose individual items may sit under 20 ms) are ranked.
+    by_frame = {}
+    by_key = {}
+    for ev in compile_events:
+        if "frame" in ev:
+            g = by_frame.setdefault(ev["frame"], {"frame": ev["frame"], "count": 0, "total_ms": 0.0,
+                                                  "max_ms": 0.0, "keys": []})
+            g["count"] += 1
+            g["total_ms"] += ev["ms"]
+            g["max_ms"] = max(g["max_ms"], ev["ms"])
+            if "key" in ev:
+                g["keys"].append(ev["key"])
+        if "key" in ev:
+            k = by_key.setdefault(ev["key"], {"key": ev["key"], "count": 0, "total_ms": 0.0,
+                                              "max_ms": 0.0, "first_frame": ev.get("frame")})
+            k["count"] += 1
+            k["total_ms"] += ev["ms"]
+            k["max_ms"] = max(k["max_ms"], ev["ms"])
+            if k["first_frame"] is None and "frame" in ev:
+                k["first_frame"] = ev["frame"]
+    compile_groups = sorted(
+        ({**g, "total_ms": round(g["total_ms"], 1), "max_ms": round(g["max_ms"], 1)} for g in by_frame.values()),
+        key=lambda g: (-g["total_ms"], -g["count"], g["frame"]),
+    )
+    compile_keys = sorted(
+        ({**k, "total_ms": round(k["total_ms"], 1), "max_ms": round(k["max_ms"], 1)} for k in by_key.values()),
+        key=lambda k: (-k["total_ms"], -k["count"], k["first_frame"] if k["first_frame"] is not None else 1 << 60),
+    )
     return {
         "compiles_logged": len(compiles),
         "compiles_slow": len(slow),
+        "compile_total_ms": round(sum(compiles), 1),
         "compile_worst_ms": max(compiles) if compiles else None,
+        "compile_group_worst_ms": compile_groups[0]["total_ms"] if compile_groups else None,
+        "compile_groups": compile_groups[:20],
+        "compile_keys": compile_keys[:20],
         "perf": perf,
         "archive": archive,
         "hitches": len(big),
@@ -141,7 +184,10 @@ def summarize(text, label=None):
     lines = text.splitlines()
     placed = next((i for i, line in enumerate(lines) if RE_PLACED.search(line)), None)
     downs = [(i, float(m.group(1))) for i, line in enumerate(lines) for m in [RE_LOAD_DOWN.search(line)] if m]
+    gfx_scenes = [float(m.group(1)) for line in lines for m in [RE_GFX_FIRST_SCENE.search(line)] if m]
     before = [d for d in downs if placed is None or d[0] < placed]
+    load_down_s = before[-1][1] if before else None
+    gfx_first_scene_s = gfx_scenes[0] if gfx_scenes else None
     if placed is not None:
         start, marker = placed + 1, "bench placement"
     elif downs:
@@ -149,12 +195,22 @@ def summarize(text, label=None):
     else:
         start, marker = 0, "none (whole log)"
     cached = [int(m.group(1)) for line in lines for m in [RE_MSL_CACHED.search(line)] if m]
+    if gfx_first_scene_s is not None:
+        first_scene_s = gfx_first_scene_s
+        first_scene_from = "gfx: first scene, s since start"
+    elif load_down_s is not None:
+        first_scene_s = load_down_s
+        first_scene_from = "last loading screen down before the scene, s since start"
+    else:
+        first_scene_s = None
+        first_scene_from = "not in the log (no gfx: first scene or load: lines; GTAIV_LOAD_LOG=1)"
     return {
         "label": label,
         "scene_marker": marker,
-        "first_scene_s": before[-1][1] if before else None,
-        "first_scene_from": "last loading screen down before the scene, s since start" if before else
-                            "not in the log (no load: lines; GTAIV_LOAD_LOG=1)",
+        "loading_screen_down_s": load_down_s,
+        "gfx_first_scene_s": gfx_first_scene_s,
+        "first_scene_s": first_scene_s,
+        "first_scene_from": first_scene_from,
         "msl_from_earlier_runs": cached[0] if cached else 0,
         "farm_interrupted": any(RE_FARM_STOPPED.search(line) for line in lines),
         "all": _section(lines),
@@ -178,12 +234,17 @@ def _archive(s, key):
 
 
 ROWS = [
+    ("loading screen down (s)", lambda s: s.get("loading_screen_down_s")),
+    ("gfx first scene (s)", lambda s: s.get("gfx_first_scene_s")),
     ("time to first scene (s)", lambda s: s["first_scene_s"]),
     ("MSL from earlier runs", lambda s: s["msl_from_earlier_runs"]),
+    ("pipelines logged (all)", lambda s: s["all"]["compiles_logged"]),
     ("pipelines >= 20 ms (all)", lambda s: s["all"]["compiles_slow"]),
     ("worst pipeline ms (all)", lambda s: s["all"]["compile_worst_ms"]),
+    ("worst frame group ms (all)", lambda s: s["all"].get("compile_group_worst_ms")),
     ("pipelines >= 20 ms (scene)", lambda s: s["scene"]["compiles_slow"]),
     ("worst pipeline ms (scene)", lambda s: s["scene"]["compile_worst_ms"]),
+    ("worst frame group ms (scene)", lambda s: s["scene"].get("compile_group_worst_ms")),
     ("PERF shaders", lambda s: s["all"]["perf"]["shaders"]),
     ("PERF shader ms", lambda s: s["all"]["perf"]["shader_ms"]),
     ("PERF MSL compiles", lambda s: s["all"]["perf"]["msl_compiles"]),

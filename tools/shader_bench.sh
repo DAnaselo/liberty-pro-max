@@ -188,8 +188,17 @@ prepare_save() {
 FARM_PID=
 GAME_PID=
 
-# The game the farm started for this run: its child, this executable.
+# The game started for this run: in --local mode the launched background
+# process IS the game (exec'd directly); in farm mode it is the farm's child
+# running this executable.
 find_game() {
+  if [ "$LOCAL_MODE" = 1 ]; then
+    if [ -n "$FARM_PID" ] && kill -0 "$FARM_PID" 2> /dev/null; then
+      GAME_PID=$FARM_PID
+      return 0
+    fi
+    return 1
+  fi
   local p
   for p in $(pgrep -P "$FARM_PID"); do
     if [ "$(ps -o comm= -p "$p" | sed 's/ *$//')" = "$BIN" ]; then
@@ -200,11 +209,26 @@ find_game() {
   return 1
 }
 
-# Stops this run's game only (by its PID, checked to still be the farm's
-# child running the bench executable), then waits for the farm to finish.
+# Stops this run's game only (in local mode: the directly launched PID; in farm
+# mode: the farm's child running the bench executable), then waits for exit.
 stop_game() {
-  if [ -n "$GAME_PID" ] && kill -0 "$GAME_PID" 2> /dev/null &&
-     [ "$(ps -o ppid= -p "$GAME_PID" | tr -d ' ')" = "$FARM_PID" ]; then
+  if [ "$LOCAL_MODE" = 1 ]; then
+    if [ -n "$GAME_PID" ] && kill -0 "$GAME_PID" 2> /dev/null; then
+      echo "shader_bench: stopping the game (PID $GAME_PID)"
+      kill -TERM "$GAME_PID"
+      for _ in $(seq 1 60); do
+        kill -0 "$GAME_PID" 2> /dev/null || break
+        sleep 0.25
+      done
+      if kill -0 "$GAME_PID" 2> /dev/null; then
+        echo "shader_bench: the game ignored SIGTERM: SIGKILL"
+        kill -KILL "$GAME_PID"
+      fi
+    elif [ -n "$FARM_PID" ] && kill -0 "$FARM_PID" 2> /dev/null; then
+      kill -TERM "$FARM_PID" 2> /dev/null || true
+    fi
+  elif [ -n "$GAME_PID" ] && kill -0 "$GAME_PID" 2> /dev/null &&
+       [ "$(ps -o ppid= -p "$GAME_PID" | tr -d ' ')" = "$FARM_PID" ]; then
     echo "shader_bench: stopping the game (PID $GAME_PID)"
     kill -TERM "$GAME_PID"
     for _ in $(seq 1 60); do
@@ -289,13 +313,21 @@ run_one() {
       > "$log" 2>&1 &
   fi
   FARM_PID=$!
+  local launch_t
+  launch_t=$(date +%s)
   t0=
+  if [ "$LOCAL_MODE" = 1 ]; then
+    GAME_PID=$FARM_PID
+    t0=$launch_t
+    echo "shader_bench: the game started (PID $GAME_PID)"
+  fi
   while :; do
     sleep 1
     now=$(date +%s)
     if ! kill -0 "$FARM_PID" 2> /dev/null; then
       wait "$FARM_PID"
-      echo "shader_bench: the game ended by itself (farm exit $?); last lines:" >&2
+      local rc=$?
+      echo "shader_bench: the game ended by itself (exit $rc); last lines:" >&2
       tail -n 15 "$log" >&2
       FARM_PID=
       GAME_PID=
@@ -303,15 +335,23 @@ run_one() {
       report "$kind" "$dir"
       return 1
     fi
-    if grep -q "farm: .*measurement stopped" "$log"; then
+    if [ "$LOCAL_MODE" != 1 ] && grep -q "farm: .*measurement stopped" "$log"; then
       echo "shader_bench: the farm stopped the measurement (the owner's game): run discarded" >&2
       stop_game
       return 1
     fi
     if [ -z "$GAME_PID" ]; then
-      find_game || continue
-      t0=$now
-      echo "shader_bench: the game started (PID $GAME_PID)"
+      if find_game; then
+        t0=$now
+        echo "shader_bench: the game started (PID $GAME_PID)"
+      else
+        if [ $((now - launch_t)) -ge "$START_TIMEOUT" ]; then
+          echo "shader_bench: game process did not start in $START_TIMEOUT s" >&2
+          stop_game
+          return 1
+        fi
+        continue
+      fi
     fi
     if [ -z "$scene_t" ]; then
       if grep -q "gtaiv: bench: player placed" "$log"; then

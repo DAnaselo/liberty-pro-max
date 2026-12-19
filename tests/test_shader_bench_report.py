@@ -187,5 +187,39 @@ class ArchiveTests(unittest.TestCase):
         self.assertTrue(save.endswith("23.4"))
 
 
+class KeyedPipelineAndSceneTests(unittest.TestCase):
+    """New keyed+framed pipeline format, frame grouping, and gfx: first scene."""
+
+    KEYED_LOG = "\n".join([
+        "load: loading screen down at 7.50 s",
+        "gfx: first scene at t=13.25 s (since the process started; the device made at t=0.48 s)",
+        "warning: gtaiv: bench: player placed at -421.90,1494.00,18.90 heading 90.0",
+        "gfx: pipeline 10 (key 0123abcd4567ef00, frame 29033) compiled in 18.0 ms (2 built ahead so far)",
+        "gfx: pipeline 11 (key 0123abcd4567ef01, frame 29033) compiled in 19.5 ms (2 built ahead so far)",
+        "gfx: pipeline 12 (key 0123abcd4567ef02, frame 29033) compiled in 21.2 ms (2 built ahead so far)",
+        "gfx: pipeline 13 (key 0123abcd4567ef03, frame 29033) compiled in 19.0 ms (2 built ahead so far)",
+        "gfx: pipeline 14 (key 0123abcd4567ef04, frame 29413) compiled in 15.1 ms (2 built ahead so far)",
+        "gfx: pipeline 15 (key 0123abcd4567ef05, frame 29413) compiled in 14.0 ms (2 built ahead so far)",
+        "gfx: pipeline 16 (key 0123abcd4567ef06, frame 29413) compiled in 20.1 ms (2 built ahead so far)",
+    ])
+
+    def test_keyed_format_and_groups(self):
+        s = report.summarize(self.KEYED_LOG, "keyed")
+        self.assertEqual(s["loading_screen_down_s"], 7.5)
+        self.assertEqual(s["gfx_first_scene_s"], 13.25)
+        self.assertEqual(s["first_scene_s"], 13.25)
+        sc = s["scene"]
+        self.assertEqual(sc["compiles_logged"], 7)
+        self.assertEqual(sc["compiles_slow"], 2)  # 21.2 and 20.1
+        self.assertEqual(sc["compile_worst_ms"], 21.2)
+        self.assertEqual(sc["compile_group_worst_ms"], 77.7)
+        self.assertEqual(sc["compile_groups"][0]["frame"], 29033)
+        self.assertEqual(sc["compile_groups"][0]["count"], 4)
+        self.assertEqual(sc["compile_groups"][1]["frame"], 29413)
+        self.assertEqual(sc["compile_groups"][1]["total_ms"], 49.2)
+        self.assertEqual(len(sc["compile_keys"]), 7)
+        self.assertEqual(sc["compile_keys"][0]["key"], "0123abcd4567ef02")
+
+
 if __name__ == "__main__":
     unittest.main()

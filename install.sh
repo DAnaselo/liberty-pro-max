@@ -75,14 +75,22 @@ cmake --build --preset release
 say "Installing to /Applications"
 app="out/build/release/Liberty Pro Max.app"
 [ -d "$app" ] || die "the build made no app: $app"
-rm -rf "/Applications/Liberty Pro Max.app"
-ditto "$app" "/Applications/Liberty Pro Max.app"
-# (The build puts the icon in only when it links the game anew.)
+codesign --verify --strict "$app" || die "built app bundle failed signature verification: $app"
+staged="/Applications/.Liberty Pro Max.app.staging.$$"
+trap 'rm -rf "$staged"' EXIT
+rm -rf "$staged"
+ditto "$app" "$staged"
 if [ -f "$icon" ]; then
-  mkdir -p "/Applications/Liberty Pro Max.app/Contents/Resources"
-  cp -f "$icon" "/Applications/Liberty Pro Max.app/Contents/Resources/"
+  mkdir -p "$staged/Contents/Resources"
+  if [ ! -f "$staged/Contents/Resources/AppIcon.icns" ] || ! cmp -s "$icon" "$staged/Contents/Resources/AppIcon.icns"; then
+    cp -f "$icon" "$staged/Contents/Resources/AppIcon.icns"
+    codesign --force --sign - "$staged" >/dev/null 2>&1
+  fi
 fi
-codesign --force --sign - "/Applications/Liberty Pro Max.app" >/dev/null 2>&1 || true
+codesign --verify --strict "$staged" || die "staged app bundle failed signature verification"
+rm -rf "/Applications/Liberty Pro Max.app"
+mv "$staged" "/Applications/Liberty Pro Max.app"
+trap - EXIT
 
 say "Done"
 cat <<EOF

@@ -89,7 +89,7 @@ if(TARGET gtaiv_lifted)
     list(APPEND _native_opts -fprofile-instr-generate)
   elseif(RECOMP_PGO)
     list(APPEND _native_opts -fprofile-instr-use=${RECOMP_PGO}
-         -Wno-profile-instr-unprofiled -Wno-profile-instr-out-of-date)
+         -Wno-profile-instr-unprofiled)
   endif()
   if(_native_opts)
     set_source_files_properties(src/native.cpp PROPERTIES COMPILE_OPTIONS "${_native_opts}")
@@ -170,29 +170,38 @@ if(TARGET gtaiv_lifted)
       recomp_opengl recomp_ucrt recomp_online recomp_xlive recomp_sdl2
       recomp_dbghelp)
     set(_bundle_deps "$<TARGET_FILE:gtaiv>" "${CMAKE_CURRENT_SOURCE_DIR}/macos/Info.plist")
+    set(_bundle_outputs
+      "${app}/Contents/MacOS/gtaiv"
+      "${app}/Contents/Info.plist"
+      "${app}/Contents/_CodeSignature/CodeResources")
     set(_bundle_dylib_files)
     foreach(_lib IN LISTS _bundle_dylib_targets)
       if(TARGET ${_lib})
         list(APPEND _bundle_deps "$<TARGET_FILE:${_lib}>")
         list(APPEND _bundle_dylib_files "$<TARGET_FILE:${_lib}>")
+        list(APPEND _bundle_outputs "${app}/Contents/Frameworks/lib${_lib}.dylib")
       endif()
     endforeach()
     set(_bundle_icon "${CMAKE_CURRENT_SOURCE_DIR}/out/icons/AppIcon.icns")
     if(EXISTS "${_bundle_icon}")
       list(APPEND _bundle_deps "${_bundle_icon}")
+      list(APPEND _bundle_outputs "${app}/Contents/Resources/AppIcon.icns")
     endif()
     set(_bundle_stamp "${CMAKE_BINARY_DIR}/gtaiv_bundle.stamp")
+    set(_bundle_manifest "${CMAKE_BINARY_DIR}/gtaiv_bundle.digests")
+    list(APPEND _bundle_outputs "${_bundle_stamp}")
     add_custom_command(
-      OUTPUT "${_bundle_stamp}"
+      OUTPUT ${_bundle_outputs}
       DEPENDS ${_bundle_deps} "${CMAKE_CURRENT_SOURCE_DIR}/macos/refresh_bundle.sh"
       COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/macos/refresh_bundle.sh"
               "${app}" "$<TARGET_FILE:gtaiv>"
               "${CMAKE_CURRENT_SOURCE_DIR}/macos/Info.plist" "${_bundle_icon}"
+              "${_bundle_manifest}"
               ${_bundle_dylib_files}
       COMMAND ${CMAKE_COMMAND} -E touch "${_bundle_stamp}"
       COMMENT "Refreshing Liberty Pro Max.app bundle"
       VERBATIM)
-    add_custom_target(gtaiv_bundle ALL DEPENDS "${_bundle_stamp}")
+    add_custom_target(gtaiv_bundle ALL DEPENDS ${_bundle_outputs})
   endif()
 endif()
 
