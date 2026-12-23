@@ -186,6 +186,26 @@ The [new MetalFX marker](../vendor/x86recomp/src/runtime/gfx/metal_device.mm#L70
 
 Keep the trial behind a switch until image comparisons cover motion, disocclusion, fences, reflections, cuts and resets. Retest on longer alternating routes with matched caches, visible frame pacing, logging off and a second GPU. Include sustained mobile power and memory use before enabling it there.
 
+### Image comparison of the shared-tile mask (December 23)
+
+The tiled mask is on by default since `e2c0ead`. Both kernels were run on the same inputs through `EncodeMasks`, and every pixel was compared.
+
+**The logic is the same; the last bit was not.** Picture borders, partial edge groups, tile edges, neighbor order and the history copies all agree. But the two kernels are compiled separately with fast math, and each summed the reprojection's matrix product in a different order. The earlier checks used only identity and shift matrices, where the order does not matter, so they matched byte for byte. With a real camera matrix they do not.
+
+| Comparison, installed kernels | Pixels compared | Pixels that differ |
+|---|---:|---:|
+| Game at 1920×1080 and 58%, camera still, 72 frames | 50 million | 0 |
+| Same, camera turning and walking, 2,326 frames | 1,622 million | 63,796 (0.004%, about 27 a frame) |
+| Synthetic street, 10 sizes, both depth directions | 269 million | 256,181 (0.1%) |
+
+In the game 95% of the differing pixels are one step of 255 apart; 50 in the whole run were 0 in one mask and 1 in the other. Hit distances never differ. Against double-precision arithmetic both kernels are equally close (0.10% of the pixels one step off). **This is rounding, not a defect, and no reason to turn the tiled mask off.**
+
+**Repair.** The product is now written as one fixed chain of `fma`, a single statement in the function both kernels share. The two masks are then identical in every comparison: 1,155 million synthetic pixels at the game's sizes, odd sizes and every size from 1×1 to 40×40, and all 2,398 game frames. It costs no GPU time. Safe math would also do it, but takes a quarter more time. Fast math stays on, so the test guards the result, not the language: `rt_denoise_test` now covers a camera matrix, tile remainders, frames in a row, a cut and changed albedo. The earlier test passed on the kernels that differed.
+
+GPU time of the mask alone at 1114×626, medians: 367 µs before, 216 µs tiled with the camera moving; 462 and 232 µs standing still. If every pixel's depth changed after the lighting, the tiled mask is slower (148 against 111 µs), because it always fills the tile.
+
+None of this runs with ray tracing off. Other GPU families, iPhone and iPad were not tested.
+
 ### Reproduce the trial
 
 In an isolated copy of [the mask kernel](../vendor/x86recomp/src/runtime/gfx/rt_denoise.mm#L103-L130), insert this before the bounds check. All lanes must reach the barrier under the same uniform flag.
@@ -250,6 +270,65 @@ In the existing Ninja kit, only [the launcher](../src/launcher_mac.mm#L47) among
 - **Dispatch.** I loaded [the real compact table](../vendor/x86recomp/src/runtime/dispatch_table.h#L29-L91) with distinct pointer identifiers for 49,903 generated addresses, 4,746 unaligned. All [9,869,818 byte offsets](../symbols/gtaiv/pe_info.txt#L5) agreed with the dense reference, including holes. Both out-of-range checks also passed. The payload fell from 78,958,544 to 5,197,056 bytes, saving 70.34 MiB. This counts table storage only. No identifier was called.
 - **Guest memory.** I compiled [allocator](../vendor/x86recomp/src/runtime/guest_alloc.cpp#L99-L122) and [memory](../vendor/x86recomp/src/runtime/guest_memory.cpp#L96-L145) sources at `e4f103c` and `2241b71` with `-O3 -mcpu=apple-m1`. For a 16 MiB range, median commit / decommit went from 1,485 / 2,486 µs to 6.0 / 5.1 µs. For 256 MiB, 19,453 / 29,315 µs became 45.7 / 32.6 µs. Each size used 24 samples per revision in alternating order, with one warm-up per process. The aligned read/write ranges started at 1 MiB in a 1 GiB arena. The decommit timer includes checking both endpoints. No guest bytes were touched, so this excludes page faults on first use.
 - **Tests.** All 121 distinct registered checks passed across two invocations. These included [post-stall pacing](../tests/main_pacer_test.cpp#L118-L162), dispatch, allocation and denoising. I ran 120 with the game directory available and three test workers, then `game_exe_start` after linking. The 11 standalone Python benchmark-report tests also passed with the older fixtures. The first CTest invocation overlapped compilation. Its duration is unsuitable as a test-speed baseline.
+
+## The December 19 runtime change, measured (December 23)
+
+The runtime commit `e2c0ead` was in daily use before it was measured. With the settings used for play (ray tracing off, MetalFX at 58%, 60 fps limit, low latency) it does not make launching faster. It also had one bug that matters for play: with achievements on, two threads drew the achievement message at the same time.
+
+### Method
+
+- Three builds of the same game: the runtime before the commit (`2241b71`), with it (`e2c0ead`), and with the fixes made on December 23.
+- Settings: `RECOMP_UPSCALER=metalfx RECOMP_RENDER_SCALE=0.58 GTAIV_RT=off GTAIV_FPS_LIMIT=60 RECOMP_LOW_LATENCY=1 GTAIV_LOW_LATENCY=1`, achievements on. The window was hidden and vsync off.
+- Fresh: the first launch of a copy with its own bundle ID and an empty home folder, so that neither the game nor macOS had compiled shaders. Reused: the next launch of the same copy.
+- The builds took turns, and the order was reversed from round to round. Launches ran one at a time, but the Mac was in use.
+- The game's own quality settings file was byte-identical in every copy.
+- Time frozen is the sum of what each pause lasted beyond 0.1 s, up to about 20 s after the scene was loaded. The benchmark's own scene load is left out.
+
+### Launching
+
+Median of three launches, range in parentheses:
+
+| Launch | Measure | Before | With the commit | With the fixes |
+|---|---|---:|---:|---:|
+| Fresh | First scene after launch | 20.2 s (19.5-24.4) | 22.9 s (21.9-24.8) | 22.7 s (22.3-23.6) |
+| Fresh | Time frozen | 10.3 s (10.2-11.9) | 13.1 s (12.7-14.8) | 11.9 s (11.8-15.3) |
+| Fresh | Longest pause | 3.4 s (3.3-3.6) | 4.2 s (3.8-4.6) | 3.7 s (3.7-4.3) |
+| Fresh | Pauses over one second | 4 in each | 4 in each | 4 in each |
+| Reused | First scene after launch | 12.0 s (10.9-14.8) | 11.5 s (11.4-14.4) | 12.0 s (11.5-12.3) |
+| Reused | Time frozen | 0.14 s (0.12-0.17) | 0.12 s (0.00-0.30) | 0.12 s (0.02-0.12) |
+| Reused | Longest pause | 0.22 s (0.19-0.23) | 0.19 s (0.10-0.25) | 0.20 s (0.12-0.22) |
+
+The commit does not meet the test this document set for changing a default: time to the first scene, time frozen, number of long pauses and longest pause should improve. On reused caches nothing changed beyond the spread. On fresh caches it froze longer in every round, but the load on the Mac was not the same from launch to launch (twice about 30 with the commit, once 46 and twice under 10 before it), so this does not prove that the commit is the cause.
+
+### Each part
+
+| Part | What was found | Verdict |
+|---|---|---|
+| Leaving out empty frames | At a 60 fps limit there are only about 125 empty frames in a launch. The commit left out 114 of them over 1.9 s and slept a few milliseconds in all. To do so it asked for the achievement message on a second thread. | Change: pace the frames, do not leave them out |
+| Shader order file | With these settings none of the shaders waiting at the first frame were in the file (0 of 600 fresh, 0 of 446 reused): shaders used before are already queued by their pipeline recipes. With ray tracing on it was 26 of 470. The file grew by about 4 KB per launch and was never shortened. | Remove, or keep it bounded |
+| Plain fallback for ray-traced shaders | Seen once from start to end: 0.16 s for the plain shader instead of a 2.3 s compile. The plain version then stayed in place for draws without an alpha test. Not used with ray tracing off. | Keep, with the fix |
+| Urgent shader lane | All 16 fallbacks found their shader already in the normal queue, so the lane was never used. Not used with ray tracing off. | Change |
+| Preparing the denoiser off the frame | Read only. One left over after the denoiser went off was kept until exit. Not used with ray tracing off. | Keep, with the fix |
+
+### The achievement message
+
+The message's pixels are valid until the next request for them, so only one thread may ask. The commit added a second one, the thread that presents, on every frame.
+
+| Test | Before the commit, and fixed | With the commit |
+|---|---|---|
+| 30 frames through the Metal device: requests from the presenting thread | 0 | 30 |
+| Address sanitizer, window and back buffer of different sizes | No report | Double free |
+| Thread sanitizer, same and different sizes | No report | Data races |
+| 64 messages without a sanitizer: pixels freed while being copied | Not run | 19 times |
+
+The upstream runtime has one caller only and is not affected. The port needs no change.
+
+### What this does not show
+
+- Whole launches with ray tracing on were not compared, nor were the switches for each part or the pauses when dynamic resolution changes size. The verdicts for those parts come from the code and from two launches of a build that logs what they do.
+- Energy was not compared for an uncapped frame rate, where a loading screen can send tens of thousands of empty frames.
+- The freed pixels were shown in a test program that calls the port's own code, not in the game: a hidden window does not draw the message.
+- The five hang reports from play (December 20-22) were not reproduced with these settings: no report in 18 launches, and the longest pause was 4.6 s, below the 5 s that writes one. Two reports of the same kind appeared in a fresh launch with ray tracing on. The main thread waited at the same place while the render thread made the denoiser (first report) and compiled a shader (second report), and the game went on both times. That fits the known wait at the first scene. The exact stack from play, with the render thread waiting for a frame slot, did not appear.
 
 ## Reproduction and limits
 
