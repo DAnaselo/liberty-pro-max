@@ -21,29 +21,65 @@ NSString* const kWindowKey = @"Windowed";
 NSString* const kTouchKey = @"TouchControls";
 NSString* const kOverNotchKey = @"FullScreenOverNotch";
 NSString* const kVsyncKey = @"VerticalSync";  // 0 the game's setting, 1 on, 2 off
-// Keep the stored preset indices stable. Custom follows the last preset.
+// The Mac's frame limit (the iPad has its own, launcher_ios.mm), stored as
+// fps: one of the menu's, or the number typed for its last entry, Custom.
+// Earlier versions stored the menu index instead.
 NSString* const kFrameLimitKey = @"FrameLimit";
-const int kMacFrameLimits[] = {0, 30, 60, 120, 144, 240};
-constexpr NSInteger kMacCustomLimit = std::size(kMacFrameLimits);
-NSString* const kCustomFpsKey = @"CustomFPS";
-
-inline NSInteger ParseCustomFps(NSString* text) {
+const int kMacFrameLimits[] = {0, 30, 40, 45, 50, 60, 72, 90, 120, 144, 240};
+constexpr NSInteger kMacCustomLimitIndex = std::size(kMacFrameLimits);
+// What Custom takes. From 10, so that no number reads as an earlier
+// version's menu index.
+constexpr int kCustomLimitMin = 10, kCustomLimitMax = 999;
+inline int MacFrameLimitValue(NSInteger stored) {
+  // Earlier versions stored 0 off, 1 for 30, 2 for 60 and 3 for 120.
+  static const int kOldLimits[] = {0, 30, 60, 120};
+  if (stored >= 0 && stored <= 3) return kOldLimits[stored];
+  if (stored >= kCustomLimitMin && stored <= kCustomLimitMax) return int(stored);
+  // Earlier versions clamped stored values to their old menu range.
+  return stored < 0 ? kOldLimits[0] : kOldLimits[3];
+}
+inline NSInteger MacFrameLimitIndex(NSInteger stored) {
+  const int limit = MacFrameLimitValue(stored);
+  NSInteger index = 0;
+  for (int choice : kMacFrameLimits) {
+    if (choice == limit) return index;
+    ++index;
+  }
+  return kMacCustomLimitIndex;
+}
+// The typed number as fps, or 0 if it is not a whole number Custom takes.
+inline int ParseCustomLimit(NSString* text) {
+  int fps = 0;
   if (!text.length || text.length > 3) return 0;
   for (NSUInteger i = 0; i < text.length; ++i) {
-    unichar c = [text characterAtIndex:i];
+    const unichar c = [text characterAtIndex:i];
     if (c < '0' || c > '9') return 0;
+    fps = fps * 10 + (c - '0');
   }
-  return text.integerValue;
+  return fps >= kCustomLimitMin && fps <= kCustomLimitMax ? fps : 0;
 }
-
+// Convert the popup's index to the fps value stored on Play; Custom's is
+// the number typed (0 if it takes no such number).
+inline int MacFrameLimitForMenuIndex(NSInteger index, NSString* custom = nil) {
+  return index == kMacCustomLimitIndex ? ParseCustomLimit(custom) : kMacFrameLimits[index];
+}
+// The number last typed for Custom, kept while another limit is chosen. The
+// iPhone, iPad and Apple TV store their menu index and take Custom's from here.
+NSString* const kCustomFpsKey = @"CustomFPS";
 inline int CustomFps(NSUserDefaults* d) {
-  NSInteger fps = [d integerForKey:kCustomFpsKey];
-  return fps >= 1 && fps <= 999 ? int(fps) : 60;
+  const NSInteger fps = [d integerForKey:kCustomFpsKey];
+  return fps >= kCustomLimitMin && fps <= kCustomLimitMax ? int(fps) : 60;
 }
-
-inline NSInteger MacFrameLimitChoice(NSUserDefaults* d) {
-  NSInteger choice = [d integerForKey:kFrameLimitKey];
-  return choice == kMacCustomLimit ? choice : std::clamp<NSInteger>(choice, 0, kMacCustomLimit - 1);
+// The Mac's limit in fps, 0 for off. This branch's earlier builds went on
+// with 4 for 144, 5 for 240 and 6 for Custom.
+inline int MacFrameLimit(NSUserDefaults* d) {
+  const NSInteger stored = [d integerForKey:kFrameLimitKey];
+  switch (stored) {
+    case 4: return 144;
+    case 5: return 240;
+    case 6: return CustomFps(d);
+    default: return MacFrameLimitValue(stored);
+  }
 }
 // Low-latency frame pacing (RECOMP_LOW_LATENCY / GTAIV_LOW_LATENCY): on by default.
 NSString* const kLowLatencyKey = @"LowLatency";
@@ -334,6 +370,8 @@ const Fix kFixes[] = {
     {@"PlayerFullDamage", "GTAIV_PLAYER_FULL_DAMAGE", @"Full damage: the player takes bullet damage ×3, explosion, fire and thrown object damage ×1.5", false, true},
     {@"Achievements", "GTAIV_ACHIEVEMENTS", @"Achievements (local)", false, true},
     {@"Trainer", "GTAIV_TRAINER", @"Trainer: F4 opens a menu (god mode, wanted level, cars, weather, teleport), F5 to F9 quick keys; achievements are not recorded while it is on (Mac)", false, true},
+    {@"SteamAchievements", "GTAIV_STEAM_ACHIEVEMENTS", @"Steam achievements (Mac): unlock them on your Steam account (needs the game on Steam and the Steam client open; unofficial, at your own risk)", false, true},
+    {@"SteamNotify", "GTAIV_STEAM_NOTIFY", @"Steam achievements: also show a macOS notification for each unlock (needs Steam achievements)", false, true},
 };
 
 // The options that need the extended shaders (Fix::hidden): not shown, as
@@ -368,7 +406,8 @@ inline const Fix& ShownFix(NSInteger row) {
 // and iPhone the system spatialises the game's stereo itself; main.cpp
 // keeps it off there whatever is stored).
 inline bool IpadExtraShown(const Fix& f) {
-  return f.extra && ![f.key isEqualToString:@"SpatialAudio"] && ![f.key isEqualToString:@"Trainer"];
+  return f.extra && ![f.key isEqualToString:@"SpatialAudio"] && ![f.key isEqualToString:@"Trainer"] &&
+         ![f.key isEqualToString:@"SteamAchievements"] && ![f.key isEqualToString:@"SteamNotify"];
 }
 inline NSInteger ExtraCount() {
   NSInteger n = 0;
@@ -519,8 +558,8 @@ inline NSArray<NSString*>* ModifiedOptionSummaries(NSUserDefaults* d) {
     [seen addObject:key];
     id val = [d objectForKey:key];
     if (!val) continue;
-    if ([key isEqual:kFrameLimitKey] && MacFrameLimitChoice(d) == kMacCustomLimit) {
-      [lines addObject:[NSString stringWithFormat:@"FrameLimit = Custom (%d fps)", CustomFps(d)]];
+    if ([key isEqual:kFrameLimitKey]) {
+      if (const int fps = MacFrameLimit(d)) [lines addObject:[NSString stringWithFormat:@"FrameLimit = %d fps", fps]];
       continue;
     }
     id def = reg[key] ?: @0;
@@ -577,8 +616,7 @@ void ApplyOptions(NSUserDefaults* d) {
   }
   // At most this many frames a second (the runtime's limiter); off, the
   // variable is left as it is.
-  const NSInteger choice = MacFrameLimitChoice(d);
-  if (const int limit = choice == kMacCustomLimit ? CustomFps(d) : kMacFrameLimits[choice])
+  if (const int limit = MacFrameLimit(d))
     setenv("GTAIV_FPS_LIMIT", std::to_string(limit).c_str(), 1);
   // Low-latency pacing (Metal Reflex-style JIT pacing + main-thread pacer +
   // 5 ms audio mixer period).

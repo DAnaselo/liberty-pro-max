@@ -196,6 +196,24 @@ libraries require the Windows game. Get mod data from its original
 distributor. Add mods before `install-ios.sh` to copy them to the iPad,
 iPhone or Apple TV.
 
+## Steam achievements (Mac)
+
+Off until you turn on "Steam achievements" on the launcher's Extras tab
+(`GTAIV_STEAM_ACHIEVEMENTS=1`). If you own Grand Theft Auto IV: The Complete
+Edition on Steam (app 12210), each achievement you earn here is also unlocked
+on your Steam account. The Steam client for the Mac must be open and signed in;
+Steam shows you as playing while the game runs. Unlocks not sent yet wait in
+`~/Library/Application Support/gtaiv/steam_achievements_pending.txt`. A second
+checkbox (`GTAIV_STEAM_NOTIFY=1`) adds a macOS notification for each unlock.
+Lines in `~/Library/Logs/gtaiv.log` starting `steam:` say what happened.
+
+It is unofficial. It loads the Steam client's own `steamclient.dylib` and calls
+its interfaces by their position, so a Steam update can break it, and Valve has
+not approved it: use it at your own risk. Only new unlocks count, and none
+while the trainer is on. Nothing is ever removed from your account. The ten Live
+multiplayer achievements have no Steam counterpart. Ids 1-40 are checked
+against the GTAMods list; the episodes' (51-65) are not tested.
+
 ## Local achievements
 
 The PC game reports an achievement through Games for Windows Live

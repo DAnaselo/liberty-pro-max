@@ -20,7 +20,7 @@ Then open **Liberty Pro Max** on the iPad, check the settings, press
 of 2732×2048, say) with SMAA at 60 fps; the game's own graphics menu
 decides the rest: lower its view and detail distance if busy streets drop
 below 60. **Frame limit** offers 60, 40, 30, Off or Custom. For a custom cap,
-enter an integer from 1 to 999 and tap **Save**. Off leaves the pace to
+enter an integer from 10 to 999 and tap **Save**. Off leaves the pace to
 the screen, up to 120 fps on a 120 Hz one. The game's log is
 `log.txt` in the app's Documents (Files › On My iPad, or `devicectl`).
 
@@ -49,7 +49,7 @@ After the Mac install, with the Apple TV paired:
 The same steps as for the iPad, built for tvOS. Before gameplay, a native
 launcher offers Game, Graphics, Fixes and Extras tabs, with a shared Play
 button. The default is 1920×1080 with SMAA and no software frame limit.
-Choose **Graphics → Frame limit → Custom**, enter 1–999 FPS with the remote
+Choose **Graphics → Frame limit → Custom**, enter 10–999 FPS with the remote
 and select **Save**. Choose **Off** to remove the cap.
 Graphics also offers 1280×720 and 1600×900. The fourth-generation Apple TV
 4K (A19) adds 3840×2160 under **Graphics → Resolution**. The episodes are on

@@ -101,7 +101,7 @@ if(TARGET gtaiv_lifted)
   # The game's hot functions translated to C++ by tools/x86n.py from the
   # player's GTAIV.exe (tools/lift.sh writes them to generated/native/).
   target_include_directories(gtaiv PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/generated")
-  target_sources(gtaiv PRIVATE src/achievements.cpp src/achievement_runtime.cpp)
+  target_sources(gtaiv PRIVATE src/achievements.cpp src/achievement_runtime.cpp src/steam_achievements.cpp)
   if(APPLE)
     target_sources(gtaiv PRIVATE src/achievement_overlay.mm)
     target_link_libraries(gtaiv PRIVATE
@@ -419,6 +419,14 @@ if(GTAIV_TESTS AND NOT RECOMP_IOS)
     target_compile_options(gtaiv_save_cloud_util_test PRIVATE -fobjc-arc)
     target_link_libraries(gtaiv_save_cloud_util_test PRIVATE "-framework Foundation")
     add_test(NAME save_cloud_util COMMAND gtaiv_save_cloud_util_test)
+    # Which unlocks the Steam sync keeps to send (src/steam_achievements.h):
+    # none with the sync off or the trainer on. No Steam client is loaded.
+    add_executable(gtaiv_steam_achievements_test tests/steam_achievements_test.cpp src/steam_achievements.cpp)
+    target_include_directories(gtaiv_steam_achievements_test PRIVATE src "${X86RECOMP_DIR}/src")
+    target_link_libraries(gtaiv_steam_achievements_test PRIVATE "-framework CoreFoundation")
+    foreach(state off on trainer)
+      add_test(NAME steam_achievements_${state} COMMAND gtaiv_steam_achievements_test ${state})
+    endforeach()
   endif()
 endif()
 

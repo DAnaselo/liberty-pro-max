@@ -46,6 +46,11 @@ void TestExtras() {
   // The higher TLAD bike camera changes the stock camera: off.
   const Fix* bike = Find(@"TladBikeCamera");
   EXPECT(bike && !bike->extra && !bike->on && !bike->hidden);
+  // The Steam sync needs the Mac's Steam client: off until turned on.
+  const Fix* steam = Find(@"SteamAchievements");
+  EXPECT(steam && steam->extra && !steam->on && !IpadExtraShown(*steam));
+  const Fix* notify = Find(@"SteamNotify");
+  EXPECT(notify && notify->extra && !notify->on && !IpadExtraShown(*notify));
   EXPECT(ExtraCount() == NSInteger(want.count));
   for (NSInteger i = 0; i < ExtraCount() && i < NSInteger(want.count); i++) {
     const Fix& f = ExtraAt(i);
@@ -106,6 +111,67 @@ void TestDefaults() {
     EXPECT(Find(k) != nullptr);
     EXPECT(Find(k) && !Find(k)->on);
   }
+}
+
+void TestFrameLimit() {
+  NSUserDefaults* d = [[NSUserDefaults alloc] initWithSuiteName:@"launcher_options_test.frame_limit"];
+  [d removePersistentDomainForName:@"launcher_options_test.frame_limit"];
+  RegisterDefaults(d);
+  EXPECT([d integerForKey:kFrameLimitKey] == 0);
+  const int want[] = {0, 30, 40, 45, 50, 60, 72, 90, 120, 144, 240};
+  EXPECT(sizeof(kMacFrameLimits) / sizeof(kMacFrameLimits[0]) == sizeof(want) / sizeof(want[0]));
+  EXPECT(kMacCustomLimitIndex == 11);
+  for (NSInteger i = 0; i < 11; ++i) {
+    EXPECT(kMacFrameLimits[i] == want[i]);
+    EXPECT(MacFrameLimitForMenuIndex(i) == want[i]);
+    [d setInteger:want[i] forKey:kFrameLimitKey];
+    unsetenv("GTAIV_FPS_LIMIT");
+    ApplyOptions(d);
+    const char* got = std::getenv("GTAIV_FPS_LIMIT");
+    EXPECT(want[i] ? got && std::string(got) == std::to_string(want[i]) : got == nullptr);
+    EXPECT(MacFrameLimitIndex(want[i]) == i);
+  }
+  // The old menu indexes keep their meanings after the list grew.
+  // Unknown values keep the old clamping behavior as well.
+  const struct {
+    NSInteger stored;
+    int limit;
+    NSInteger index;
+  } cases[] = {{0, 0, 0}, {1, 30, 1}, {2, 60, 5}, {3, 120, 8},
+               {-1, 0, 0}, {7, 120, 8}, {9, 120, 8}, {1000, 120, 8},
+               // This branch's earlier menu: 144, 240 and Custom (100 here).
+               {4, 144, 9}, {5, 240, 10}, {6, 100, 11},
+               // Custom's numbers, stored as they were typed.
+               {10, 10, 11}, {59, 59, 11}, {100, 100, 11}, {999, 999, 11}};
+  [d setInteger:100 forKey:kCustomFpsKey];
+  for (const auto& c : cases) {
+    [d setInteger:c.stored forKey:kFrameLimitKey];
+    unsetenv("GTAIV_FPS_LIMIT");
+    ApplyOptions(d);
+    const char* got = std::getenv("GTAIV_FPS_LIMIT");
+    EXPECT(c.limit ? got && std::string(got) == std::to_string(c.limit) : got == nullptr);
+    EXPECT(MacFrameLimit(d) == c.limit);
+    EXPECT(MacFrameLimitIndex(MacFrameLimit(d)) == c.index);
+    NSString* line = [NSString stringWithFormat:@"FrameLimit = %d fps", c.limit];
+    EXPECT([ModifiedOptionSummaries(d) containsObject:line] == (c.limit != 0));
+  }
+  // Custom's last number, where there is none it takes: 60.
+  for (NSNumber* fps in @[ @0, @9, @1000 ]) {
+    [d setObject:fps forKey:kCustomFpsKey];
+    EXPECT(CustomFps(d) == 60);
+  }
+  // Every number Custom takes is stored, read back and used unchanged.
+  for (int fps = kCustomLimitMin; fps <= kCustomLimitMax; ++fps) {
+    EXPECT(MacFrameLimitForMenuIndex(kMacCustomLimitIndex, @(fps).stringValue) == fps);
+    EXPECT(MacFrameLimitValue(fps) == fps);
+  }
+  // No other text is taken; the menu's own entries don't look at it.
+  for (NSString* text in @[ @"", @"0", @"9", @"1000", @"-60", @"+60", @"60.5", @"60 ", @"60fps", @"4294967356", @"\u0666\u0660" ]) {
+    EXPECT(MacFrameLimitForMenuIndex(kMacCustomLimitIndex, text) == 0);
+    EXPECT(MacFrameLimitForMenuIndex(5, text) == 60);
+  }
+  EXPECT(MacFrameLimitForMenuIndex(kMacCustomLimitIndex) == 0);
+  [d removePersistentDomainForName:@"launcher_options_test.frame_limit"];
 }
 
 // The Apple TV's own, over those: with no settings screen there, the
@@ -475,7 +541,7 @@ void TestSearchResetAndModifiedSummaries() {
   [d removePersistentDomainForName:suite];
 }
 
-void TestLowLatencyFrameLimitsAndRtQuality() {
+void TestLowLatencyAndRtQuality() {
   NSString* suite = @"launcher_options_test.perf_rt";
   NSUserDefaults* d = [[NSUserDefaults alloc] initWithSuiteName:suite];
   [d removePersistentDomainForName:suite];
@@ -494,33 +560,6 @@ void TestLowLatencyFrameLimitsAndRtQuality() {
   EXPECT(std::string(std::getenv("GTAIV_RT_FORWARD_LIGHTS_HALF") ?: "") == "0");
   EXPECT(std::getenv("RECOMP_FOG") == nullptr);
   EXPECT(std::string(std::getenv("GTAIV_RT_DENOISE") ?: "") == "0");
-
-  EXPECT(ParseCustomFps(@"1") == 1 && ParseCustomFps(@"999") == 999);
-  for (NSString* invalid in @[@"", @"0", @"-1", @"60x", @"1.5", @"1000"])
-    EXPECT(ParseCustomFps(invalid) == 0);
-  [d setInteger:kMacCustomLimit forKey:kFrameLimitKey];
-  [d setInteger:73 forKey:kCustomFpsKey];
-  ApplyOptions(d);
-  EXPECT(std::string(std::getenv("GTAIV_FPS_LIMIT") ?: "") == "73");
-  EXPECT([ModifiedOptionSummaries(d) containsObject:@"FrameLimit = Custom (73 fps)"]);
-  [d setInteger:0 forKey:kFrameLimitKey];
-  EXPECT(![ModifiedOptionSummaries(d) containsObject:@"FrameLimit = Custom (73 fps)"]);
-  [d setInteger:kMacCustomLimit forKey:kFrameLimitKey];
-  EXPECT(CustomFps(d) == 73);
-  [d setInteger:1000 forKey:kCustomFpsKey];
-  ApplyOptions(d);
-  EXPECT(std::string(std::getenv("GTAIV_FPS_LIMIT") ?: "") == "60");
-
-  // Extended frame limits: 144 and 240 fps + clamping.
-  [d setInteger:4 forKey:kFrameLimitKey];
-  ApplyOptions(d);
-  EXPECT(std::string(std::getenv("GTAIV_FPS_LIMIT") ?: "") == "144");
-  [d setInteger:5 forKey:kFrameLimitKey];
-  ApplyOptions(d);
-  EXPECT(std::string(std::getenv("GTAIV_FPS_LIMIT") ?: "") == "240");
-  [d setInteger:99 forKey:kFrameLimitKey];
-  ApplyOptions(d);
-  EXPECT(std::string(std::getenv("GTAIV_FPS_LIMIT") ?: "") == "240");
 
   // Low latency OFF + RT Performance (0) + Denoiser ON.
   [d setBool:NO forKey:kLowLatencyKey];
@@ -597,6 +636,7 @@ int main() {
     TestExtras();
     TestListsApart();
     TestDefaults();
+    TestFrameLimit();
     TestClearedOnce();
     TestSharpening();
     TestConsoleGamma();
@@ -609,7 +649,7 @@ int main() {
     TestLauncherLanguage();
     TestRayTracing();
     TestSearchResetAndModifiedSummaries();
-    TestLowLatencyFrameLimitsAndRtQuality();
+    TestLowLatencyAndRtQuality();
   }
   if (g_failures) return 1;
   std::puts("launcher_options_test: ok");

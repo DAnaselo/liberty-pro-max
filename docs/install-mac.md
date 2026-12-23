@@ -179,7 +179,7 @@ the Zycore submodule in the Zydis checkout. Then run
 packaging uses ad hoc signing.
 
 To cap the frame rate, choose **General → Frame limit → Custom** in the
-game launcher. Enter a whole number from 1 to 999 and click **Play**.
+game launcher. Enter a whole number from 10 to 999 and click **Play**.
 The launcher remembers the value even if you later choose **Off**.
 
 Saves and settings are kept in `~/Library/Application Support/gtaiv`; the
