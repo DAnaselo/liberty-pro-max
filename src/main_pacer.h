@@ -12,13 +12,20 @@
 // After 008A1860 hands off frame N (so the render thread is never delayed),
 // MainThreadPacer computes how long the main thread can safely sleep before
 // starting frame N+1 while still arriving ahead of the next render handoff
-// with a safety margin. When CPU-bound, single-threaded, loading, or during
-// a simulation spike, the computed sleep drops to 0 automatically.
+// with a safety margin. Only its wait for the render thread is time to spare:
+// what 008A1860 does after it (the particle and audio joins) holds the
+// handoff up, so it counts as work; as spare time, each sleep would lengthen
+// the frame, which would make room for a longer one. When CPU-bound,
+// single-threaded, loading, or during a simulation spike, the computed sleep
+// drops to 0 automatically.
 
 #include <algorithm>
 #include <cstdint>
 
 namespace gtaiv {
+
+// When 008A1860 last had the render thread (hook_008A187C), main thread only.
+inline uint64_t g_render_ready_ns = 0;
 
 struct MainThreadPacer {
   static constexpr int kWindow = 16;
@@ -45,12 +52,14 @@ struct MainThreadPacer {
 
   // Called right after 008A1860 finishes handing off frame N.
   // - t_enter_ns: monotonic ns before 008A1860 waited for the render thread.
+  // - t_ready_ns: monotonic ns when that wait was over.
   // - t_exit_ns: monotonic ns after 008A1860 finished handoff & frame hooks.
   // - single_threaded: true if the game ran single-threaded rendering this frame.
   // Returns the recommended sleep duration in ns (0 if no sleep).
   // Caller MUST call NoteWake(now_ns) after sleeping (or immediately with
   // t_exit_ns if returning 0).
-  uint64_t ComputeSleepNs(uint64_t t_enter_ns, uint64_t t_exit_ns, bool single_threaded) {
+  uint64_t ComputeSleepNs(uint64_t t_enter_ns, uint64_t t_ready_ns, uint64_t t_exit_ns, bool single_threaded) {
+    const uint64_t wait_ns = t_ready_ns >= t_enter_ns && t_ready_ns <= t_exit_ns ? t_ready_ns - t_enter_ns : 0;
     if (single_threaded) {
       Reset();
       last_exit_ns = t_exit_ns;
@@ -78,7 +87,7 @@ struct MainThreadPacer {
     }
 
     if (last_wake_ns > 0 && t_enter_ns >= last_wake_ns) {
-      const uint64_t work = t_enter_ns - last_wake_ns;
+      const uint64_t work = t_exit_ns - last_wake_ns - wait_ns;
       if (work > kMaxPeriodNs) {
         Reset();
         last_exit_ns = t_exit_ns;
@@ -96,7 +105,6 @@ struct MainThreadPacer {
     last_exit_ns = t_exit_ns;
 
     if (work_count < 4 || period_count < 4) return 0;
-    const uint64_t wait_ns = t_exit_ns >= t_enter_ns ? (t_exit_ns - t_enter_ns) : 0;
     if (wait_ns < kMinWaitNs) return 0;
 
     uint64_t max_work = 0;

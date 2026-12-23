@@ -155,7 +155,7 @@ void f_008A1860(Ctx& c) {
   GtaivNowPlayingFrame(c);
   if (low_latency) {
     const uint64_t t_exit = SDL_GetTicksNS();
-    const uint64_t sleep_ns = pacer.ComputeSleepNs(t_enter, t_exit, single_threaded);
+    const uint64_t sleep_ns = pacer.ComputeSleepNs(t_enter, gtaiv::g_render_ready_ns, t_exit, single_threaded);
     if (sleep_ns > 0) {
       SDL_DelayPrecise(sleep_ns);
       pacer.NoteWake(SDL_GetTicksNS());

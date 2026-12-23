@@ -27,6 +27,8 @@
 //     without flicker at their cuts at high frame rates (ZolikaPatch's
 //     cutscene fixes; FusionFix's cutscene camera).
 
+#include <SDL3/SDL.h>
+
 #include <algorithm>
 #include <cctype>
 #include <chrono>
@@ -40,6 +42,7 @@
 #include <unordered_map>
 
 #include "hook_util.h"
+#include "main_pacer.h"
 #include "option.h"
 #include "runtime/lifted.h"
 #include "runtime/runtime.h"
@@ -293,6 +296,7 @@ void hook_009AD73B(Ctx& c) {
   Wr32(0x01352E80, c.eax);
 }
 void hook_008A187C(Ctx& c) {  // cmp byte [018CACDD], 0
+  gtaiv::g_render_ready_ns = SDL_GetTicksNS();  // (main_pacer.h)
   if (g_water_flip_pending) {
     Wr32(0x01352E80, g_water_flip_to);
     g_water_flip_pending = false;

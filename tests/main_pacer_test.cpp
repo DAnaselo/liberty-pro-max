@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <cstdint>
 #include <cstdio>
 
@@ -27,7 +28,7 @@ void Test60HzSteady() {
   for (int f = 0; f < 16; f++) {
     const uint64_t t_enter = t + work;
     const uint64_t t_exit = (f == 0) ? (t_enter + 14 * kMs) : (p.last_exit_ns + period);
-    last_sleep = p.ComputeSleepNs(t_enter, t_exit, false);
+    last_sleep = p.ComputeSleepNs(t_enter, t_exit, t_exit, false);
     t = t_exit + last_sleep;
     p.NoteWake(t);
   }
@@ -46,7 +47,7 @@ void Test120HzSteady() {
   for (int f = 0; f < 12; f++) {
     const uint64_t t_enter = t + work;
     const uint64_t t_exit = (f == 0) ? (t_enter + 6 * kMs) : (p.last_exit_ns + period);
-    last_sleep = p.ComputeSleepNs(t_enter, t_exit, false);
+    last_sleep = p.ComputeSleepNs(t_enter, t_exit, t_exit, false);
     t = t_exit + last_sleep;
     p.NoteWake(t);
   }
@@ -57,13 +58,12 @@ void Test120HzSteady() {
 // CPU-bound (barely waiting in 008A1860) -> must return 0 sleep (no FPS loss).
 void TestCpuBound() {
   gtaiv::MainThreadPacer p;
-  const uint64_t period = 16'000'000ull;
   const uint64_t work = 15'800'000ull;
   uint64_t t = 100 * kMs;
   for (int f = 0; f < 12; f++) {
     const uint64_t t_enter = t + work;
     const uint64_t t_exit = t_enter + 200'000ull;  // 0.2 ms wait < 0.5 ms
-    const uint64_t s = p.ComputeSleepNs(t_enter, t_exit, false);
+    const uint64_t s = p.ComputeSleepNs(t_enter, t_exit, t_exit, false);
     CHECK(s == 0, "CPU-bound frames must never sleep");
     t = t_exit;
     p.NoteWake(t);
@@ -78,14 +78,14 @@ void TestSpikeFastAttack() {
   for (int f = 0; f < 10; f++) {
     const uint64_t t_enter = t + 2'500'000ull;
     const uint64_t t_exit = (f == 0) ? (t_enter + 14 * kMs) : (p.last_exit_ns + period);
-    const uint64_t s = p.ComputeSleepNs(t_enter, t_exit, false);
+    const uint64_t s = p.ComputeSleepNs(t_enter, t_exit, t_exit, false);
     t = t_exit + s;
     p.NoteWake(t);
   }
   // Sudden 13 ms spike on main thread
   const uint64_t t_enter = t + 13'000'000ull;
   const uint64_t t_exit = t_enter + 1'000'000ull;
-  const uint64_t s = p.ComputeSleepNs(t_enter, t_exit, false);
+  const uint64_t s = p.ComputeSleepNs(t_enter, t_exit, t_exit, false);
   CHECK(s == 0, "Sudden main-thread CPU spike must immediately cancel JIT sleep");
 }
 
@@ -97,7 +97,7 @@ void TestSingleThreadedAndLoading() {
   for (int f = 0; f < 8; f++) {
     const uint64_t t_enter = t + 2 * kMs;
     const uint64_t t_exit = (f == 0) ? (t_enter + 14 * kMs) : (p.last_exit_ns + period);
-    const uint64_t s = p.ComputeSleepNs(t_enter, t_exit, true);
+    const uint64_t s = p.ComputeSleepNs(t_enter, t_exit, t_exit, true);
     CHECK(s == 0, "Single-threaded frames must never sleep");
     t = t_exit;
     p.NoteWake(t);
@@ -108,7 +108,7 @@ void TestSingleThreadedAndLoading() {
   for (int f = 0; f < 8; f++) {
     const uint64_t t_enter = t + 2 * kMs;
     const uint64_t t_exit = t_enter + 50 * kMs;  // 52 ms period > 40 ms
-    const uint64_t s = loading.ComputeSleepNs(t_enter, t_exit, false);
+    const uint64_t s = loading.ComputeSleepNs(t_enter, t_exit, t_exit, false);
     CHECK(s == 0, "Slow/loading frames (>40 ms) must never sleep");
     t = t_exit;
     loading.NoteWake(t);
@@ -125,14 +125,14 @@ void TestPostHitchResetAndRecovery(uint64_t stall_ms) {
   for (int f = 0; f < 24; f++) {
     const uint64_t t_enter = t + work;
     const uint64_t t_exit = (f == 0) ? (t_enter + 14 * kMs) : (p.last_exit_ns + period);
-    const uint64_t s = p.ComputeSleepNs(t_enter, t_exit, false);
+    const uint64_t s = p.ComputeSleepNs(t_enter, t_exit, t_exit, false);
     t = t_exit + s;
     p.NoteWake(t);
   }
   // Long handoff stall (50 ms or 120 ms).
   const uint64_t stall_enter = t + work;
   const uint64_t stall_exit = stall_enter + stall_ms * kMs;
-  const uint64_t post_stall_sleep = p.ComputeSleepNs(stall_enter, stall_exit, false);
+  const uint64_t post_stall_sleep = p.ComputeSleepNs(stall_enter, stall_exit, stall_exit, false);
   CHECK(post_stall_sleep == 0, "Warm pacer must not sleep immediately after a long stall");
   t = stall_exit + post_stall_sleep;
   p.NoteWake(t);
@@ -142,12 +142,32 @@ void TestPostHitchResetAndRecovery(uint64_t stall_ms) {
   for (int f = 0; f < 10; f++) {
     const uint64_t t_enter = t + work;
     const uint64_t t_exit = p.last_exit_ns + period;
-    recovered_sleep = p.ComputeSleepNs(t_enter, t_exit, false);
+    recovered_sleep = p.ComputeSleepNs(t_enter, t_exit, t_exit, false);
     t = t_exit + recovered_sleep;
     p.NoteWake(t);
   }
   CHECK(recovered_sleep >= 9'500'000ull && recovered_sleep <= 10'500'000ull,
         "Pacer should recover ~10.17 ms steady sleep after stable cadence resumes");
+}
+
+// Main and render thread, the render thread the slower one by 1 ms, and 3 ms
+// of joins between main's wait for it and the handoff that starts its next
+// frame: the sleeps must not lengthen the frame.
+void TestJoinsAreWork() {
+  gtaiv::MainThreadPacer p;
+  constexpr uint64_t kWork = 5 * kMs, kRender = 7 * kMs, kJoins = 3 * kMs;
+  uint64_t handoff = 100 * kMs, wake = handoff, half = 0;
+  constexpr int kFrames = 400;
+  for (int f = 0; f < kFrames; f++) {
+    const uint64_t t_enter = wake + kWork;
+    const uint64_t t_ready = std::max(t_enter, handoff + kRender);
+    handoff = t_ready + kJoins;
+    wake = handoff + p.ComputeSleepNs(t_enter, t_ready, handoff, false);
+    p.NoteWake(wake);
+    if (f == kFrames / 2 - 1) half = handoff;
+  }
+  const uint64_t frame = (handoff - half) / (kFrames / 2);
+  CHECK(frame <= kRender + kJoins + 50'000ull, "The pacer must not make the frame longer than render thread and joins");
 }
 
 }  // namespace
@@ -158,6 +178,7 @@ int main() {
   TestCpuBound();
   TestSpikeFastAttack();
   TestSingleThreadedAndLoading();
+  TestJoinsAreWork();
   TestPostHitchResetAndRecovery(50);
   TestPostHitchResetAndRecovery(120);
   if (g_fail) return 1;
