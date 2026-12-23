@@ -57,6 +57,17 @@ class WrapperTests(unittest.TestCase):
         self.assertGreater(len(starts), 100, 'manifest/native.list is all but empty')
         self.assertNotIn(va, starts, f'{va} is in manifest/native.list too')
 
+    def test_radio_station_name_commands_are_the_ports(self):
+        # 0084EB20 and 0084EB50 give a script the empty string instead of
+        # a null station name (src/fixes.cpp, src/radio_name.h).
+        text = sources()['fixes.cpp']
+        for va in ('0084EB20', '0084EB50'):
+            self.assertEqual(replaced().get(va, 0), 1, f'`replace {va}` lines in the manifest')
+            self.assertRegex(
+                text,
+                r'void f_%s\(Ctx& c\) \{\s*radio_name::NeverNull\([^;]*f_%s_lifted\(c\);' % (va, va),
+                f'src/fixes.cpp does not give f_{va} the empty string for null')
+
 
 if __name__ == '__main__':
     unittest.main()

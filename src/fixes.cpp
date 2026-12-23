@@ -9,6 +9,7 @@
 #include <unordered_map>
 
 #include "hook_util.h"
+#include "radio_name.h"
 #include "runtime/gfx/target_size.h"
 #include "runtime/lifted.h"
 #include "runtime/runtime.h"
@@ -30,6 +31,8 @@ void f_00893920_lifted(Ctx& c);
 void f_00896310_lifted(Ctx& c);
 void f_00B564A0_lifted(Ctx& c);
 void f_00423BA0_lifted(Ctx& c);
+void f_0084EB20_lifted(Ctx& c);
+void f_0084EB50_lifted(Ctx& c);
 
 // The sweep of a pool of objects (cdecl, keep-all flag) that ends it at
 // shutdown (008CCA80) reads each object's model's streaming flags
@@ -199,6 +202,22 @@ void f_00B564A0(Ctx& c) {
 void f_00893870(Ctx& c) {
   f_00893870_lifted(c);
   if (!c.eax) c.eax = EmptyRadioHudRecord(c);
+}
+
+// The commands that give the radio station's name (0084EB20, and its _ROLL
+// variant 0084EB50) give a null pointer when there is no station.
+// The script (independencefm) copies the result with STRCPY, which for a
+// null source (00624AD4) leaves before stepping over its size byte: the
+// byte (32) then runs as an instruction, OR, and takes a slot off the
+// script's stack each time. The script, and so the save, goes wrong
+// (saves too large to be accepted). A null name is made the empty string:
+// STRCPY writes the same single 0 and steps over its byte.
+void f_0084EB20(Ctx& c) {
+  radio_name::NeverNull(c.esp, Rd32, Wr32, [&c] { f_0084EB20_lifted(c); });
+}
+
+void f_0084EB50(Ctx& c) {
+  radio_name::NeverNull(c.esp, Rd32, Wr32, [&c] { f_0084EB50_lifted(c); });
 }
 
 // The time listened to each radio station (00895E50) is added to a table

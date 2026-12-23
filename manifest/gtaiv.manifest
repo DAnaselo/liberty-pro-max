@@ -97,6 +97,8 @@ replace 00893920 RadioHud_DrawLogo   # and no logo drawn for it
 replace 00896310 RadioHud_DrawWheelLogo  # the same, in the wheel (its fade still steps)
 replace 00B564A0 RadioHud_DrawMenuLogo   # the same, the menus' deferred logo
 hook 00895F59 00895F5E   # radio listening time: stations past the stats' 20 slots not counted (the save grew to hundreds of MB)
+replace 0084EB20 Script_RadioStationName      # no station: "", not null (the script's STRCPY then lost its place: oversized saves)
+replace 0084EB50 Script_RadioStationNameRoll  # the same, the _ROLL variant
 # Millisecond clocks and script timers keep their fractions (src/fixes.cpp).
 hook 007CC06F 007CC075   # CTimer: the game's clock
 hook 007CC1BB 007CC1C1   # CTimer: a second clock
