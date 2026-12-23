@@ -92,6 +92,19 @@ bool IsNew(NSString* device, NSString* app) {
   return files != nil;
 }
 
+// Keeps the Mac's copy of a save that is about to be replaced; false when
+// that failed. (Two devices in one run can both have a newer one: the second
+// backup gets a folder of its own.)
+bool Backup(NSString* path, NSString* backups, NSString* rel) {
+  NSFileManager* fm = NSFileManager.defaultManager;
+  NSString* keep = [backups stringByAppendingPathComponent:rel];
+  for (int n = 2; [fm fileExistsAtPath:keep]; ++n)
+    keep = [[backups stringByAppendingFormat:@"-%d", n] stringByAppendingPathComponent:rel];
+  [fm createDirectoryAtPath:keep.stringByDeletingLastPathComponent withIntermediateDirectories:YES attributes:nil
+                      error:nil];
+  return [fm copyItemAtPath:path toPath:keep error:nil];
+}
+
 void SyncDevice(NSString* device, NSString* name, NSString* app, NSString* deviceRoot, NSString* localRoot,
                 NSString* backups) {
   NSArray* files = DeviceFiles(device, app, deviceRoot, false);
@@ -122,26 +135,22 @@ void SyncDevice(NSString* device, NSString* name, NSString* app, NSString* devic
     // Seconds only: devicectl lists whole seconds.
     const double lt = l ? floor(l.timeIntervalSince1970) : 0, rt = r ? floor(r.timeIntervalSince1970) : 0;
     if (rt > lt + 1) {  // the device's is newer: to the Mac
-      if (l) {
-        NSString* keep = [backups stringByAppendingPathComponent:rel];
-        [fm createDirectoryAtPath:keep.stringByDeletingLastPathComponent withIntermediateDirectories:YES
-                       attributes:nil error:nil];
-        [fm copyItemAtPath:path toPath:keep error:nil];
+      if (l && !Backup(path, backups, rel)) {
+        Say([NSString stringWithFormat:@"%@ not backed up, so not replaced", rel]);
+        continue;
       }
       NSString* tmp = [path stringByAppendingString:@".sync"];
       [fm createDirectoryAtPath:path.stringByDeletingLastPathComponent withIntermediateDirectories:YES
                      attributes:nil error:nil];
-      if (DevicectlCopy(@[ @"device", @"copy", @"from", @"--device", device, @"--domain-type",
-                           @"appDataContainer", @"--domain-identifier", app, @"--source",
-                           [deviceRoot stringByAppendingPathComponent:rel], @"--destination", tmp ])) {
-        [fm removeItemAtPath:path error:nil];
-        [fm moveItemAtPath:tmp toPath:path error:nil];
-        [fm setAttributes:@{NSFileModificationDate : r} ofItemAtPath:path error:nil];
-        Say([NSString stringWithFormat:@"%@ from %@", rel, name]);
-      } else {
-        [fm removeItemAtPath:tmp error:nil];
-        Say([NSString stringWithFormat:@"%@ from %@: copy failed", rel, name]);
-      }
+      bool ok = DevicectlCopy(@[ @"device", @"copy", @"from", @"--device", device, @"--domain-type",
+                                 @"appDataContainer", @"--domain-identifier", app, @"--source",
+                                 [deviceRoot stringByAppendingPathComponent:rel], @"--destination", tmp ]);
+      // In one step, with its time already set: cut short anywhere, there is
+      // the old save or the new one.
+      ok = ok && [fm setAttributes:@{NSFileModificationDate : r} ofItemAtPath:tmp error:nil] &&
+           std::rename(tmp.fileSystemRepresentation, path.fileSystemRepresentation) == 0;
+      if (!ok) [fm removeItemAtPath:tmp error:nil];
+      Say([NSString stringWithFormat:ok ? @"%@ from %@" : @"%@ from %@: copy failed", rel, name]);
     } else if (lt > rt + 1) {  // the Mac's is newer: to the device
       if (DevicectlCopy(@[ @"device", @"copy", @"to", @"--device", device, @"--domain-type",
                            @"appDataContainer", @"--domain-identifier", app, @"--source", path,

@@ -3,6 +3,7 @@
 // whose device is a temporary folder. No device and no real save is touched.
 
 #import <Foundation/Foundation.h>
+#import <objc/runtime.h>
 
 namespace {
 NSString* g_tv;    // the device's app data container
@@ -162,6 +163,36 @@ void TestListingFails() {
   EXPECT([Read(Mac(rel)) isEqual:@"tv"]);
 }
 
+// The Mac's save being replaced is never taken away before the new one is
+// there, and one that cannot be backed up is not replaced.
+void TestReplace() {
+  NSFileManager* fm = NSFileManager.defaultManager;
+  NSString* save = Mac(@"user_c/SGTA400");
+  Write(save, @"mac", kTime);
+  Write(Tv(@"user_c/SGTA400"), @"tv", kTime + 100);
+  // Watches every removal the sync asks of the file manager.
+  __block int removed = 0;
+  Method method = class_getInstanceMethod(fm.class, @selector(removeItemAtPath:error:));
+  auto original = reinterpret_cast<BOOL (*)(id, SEL, NSString*, NSError**)>(method_getImplementation(method));
+  method_setImplementation(method, imp_implementationWithBlock(^BOOL(id self, NSString* path, NSError** error) {
+                             if ([save isEqual:path]) removed++;
+                             return original(self, @selector(removeItemAtPath:error:), path, error);
+                           }));
+  GtaivSyncSaves("test");
+  method_setImplementation(method, reinterpret_cast<IMP>(original));
+  EXPECT([Read(save) isEqual:@"tv"]);
+  EXPECT(removed == 0);
+  EXPECT(![fm fileExistsAtPath:[save stringByAppendingString:@".sync"]]);
+
+  Write(Tv(@"user_c/SGTA400"), @"tv2", kTime + 200);
+  NSString* backups = [DataDir() stringByAppendingPathComponent:@"save-backups"];
+  [fm removeItemAtPath:backups error:nil];
+  Write(backups, @"in the way", kTime);
+  GtaivSyncSaves("test");
+  EXPECT([Read(save) isEqual:@"tv"]);
+  [fm removeItemAtPath:backups error:nil];
+}
+
 }  // namespace
 
 int main() {
@@ -175,6 +206,7 @@ int main() {
     TestWhatIsASave();
     TestNewerWins();
     TestListingFails();
+    TestReplace();
     [fm removeItemAtPath:root error:nil];
   }
   if (g_failures) return 1;
