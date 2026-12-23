@@ -5,6 +5,10 @@
 	<key>CFBundleDevelopmentRegion</key><string>en</string>
 	<key>CFBundleDisplayName</key><string>Liberty Pro Max Builder</string>
 	<key>CFBundleExecutable</key><string>Builder</string>
+	<!-- builder/AppIcon.icon, compiled by make_builder.sh: Assets.car (the
+	     name) and AppIcon.icns (the file). -->
+	<key>CFBundleIconFile</key><string>AppIcon</string>
+	<key>CFBundleIconName</key><string>AppIcon</string>
 	<key>CFBundleIdentifier</key><string>io.github.awis13.liberty-pro-max.builder</string>
 	<key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
 	<key>CFBundleName</key><string>Liberty Pro Max Builder</string>

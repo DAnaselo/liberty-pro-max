@@ -5,9 +5,9 @@
 #   GTAIV_GAME_DIR=/path/to/game builder/make_builder.sh
 #
 # Needs what ./install.sh needs (Homebrew's cmake, ninja, glslang,
-# spirv-cross, llvm@22) and full Xcode (SwiftUI). The game folder is only
-# used to run the reference build the recipe is taken from: nothing of the
-# game goes into the Builder.
+# spirv-cross, llvm@22) and full Xcode 26 or newer (SwiftUI, the icon). The
+# game folder is only used to run the reference build the recipe is taken
+# from: nothing of the game goes into the Builder.
 #
 #   1. SDL3, FFmpeg, glslang, SPIRV-Cross for macOS from source
 #      (tools/apple_deps.sh, PLATFORMS=macos): no Homebrew in what ships;
@@ -101,6 +101,15 @@ DEVELOPER_DIR=$dev xcrun swiftc -O -warnings-as-errors -parse-as-library \
   -target arm64-apple-macos14.0 -swift-version 5 \
   builder/Sources/*.swift -o "$b/Contents/MacOS/Builder"
 cp builder/Info.plist "$b/Contents/Info.plist"
+# Its icon, our own drawing (nothing of the game): an Icon Composer document,
+# so Xcode 26 or newer; also drawn for macOS 14 and 15. actool can report an
+# error and still exit 0, so look for what it writes.
+DEVELOPER_DIR=$dev xcrun actool builder/AppIcon.icon --compile "$b/Contents/Resources" \
+  --app-icon AppIcon --platform macosx --target-device mac --minimum-deployment-target 14.0 \
+  --output-partial-info-plist $outdir/icon.plist --output-format human-readable-text --warnings --errors
+rm -f $outdir/icon.plist
+[[ -f "$b/Contents/Resources/Assets.car" && -f "$b/Contents/Resources/AppIcon.icns" ]] ||
+  { echo "builder: the icon did not compile (Xcode 26 or newer?)" >&2; exit 1; }
 builder/bundle_7zz.sh "$b/Contents/Resources"
 cp -R builder/RadioResources "$kit/radio"
 mv $kit "$b/Contents/Resources/kit"

@@ -108,7 +108,7 @@ cd liberty-pro-max
 `install.sh` installs the build tools from Homebrew, fetches the pinned
 x86recomp, checks your `GTAIV.exe`, translates the game's code, builds, and
 puts **Liberty Pro Max** in `/Applications`, with an icon made from the logo
-in your game files (the Builder's app has the standard icon for now). The first run takes about 15
+in your game files. The first run takes about 15
 minutes on an M-series Mac. Run it again after `git pull` to update.
 
 Saves and settings are kept in `~/Library/Application Support/gtaiv`; the
