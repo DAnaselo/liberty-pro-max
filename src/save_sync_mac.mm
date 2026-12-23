@@ -4,10 +4,11 @@
 // its paired devices with this port's app (a bundle id with
 // "libertypromax") through Xcode's devicectl, by cable or network, and per
 // save file (savegames/user_*/SGTA4nn and ControlMap.dat) the newer copy
-// wins: copied to the side that has an older one or none. A Mac copy about
-// to be replaced is kept first in <data>/save-backups/<time>/. Files are
-// never deleted (devicectl cannot). Without Xcode, or with no device in
-// reach, nothing happens.
+// wins: copied to the side that has an older one or none. A copy about to
+// be replaced is kept first on the Mac, in <data>/save-backups/<time>/, the
+// device's in <data>/save-backups/<time> (Apple TV)/. Files are never
+// deleted (devicectl cannot). Without Xcode, or with no device in reach,
+// nothing happens.
 
 #import <Foundation/Foundation.h>
 
@@ -92,17 +93,17 @@ bool IsNew(NSString* device, NSString* app) {
   return files != nil;
 }
 
-// Keeps the Mac's copy of a save that is about to be replaced; false when
-// that failed. (Two devices in one run can both have a newer one: the second
-// backup gets a folder of its own.)
-bool Backup(NSString* path, NSString* backups, NSString* rel) {
+// Where to keep a save that is about to be replaced: in `backups`, or in
+// "<backups>-2" and so on where this run has kept one already (two devices
+// in one run). Its folder is made.
+NSString* BackupPath(NSString* backups, NSString* rel) {
   NSFileManager* fm = NSFileManager.defaultManager;
   NSString* keep = [backups stringByAppendingPathComponent:rel];
   for (int n = 2; [fm fileExistsAtPath:keep]; ++n)
     keep = [[backups stringByAppendingFormat:@"-%d", n] stringByAppendingPathComponent:rel];
   [fm createDirectoryAtPath:keep.stringByDeletingLastPathComponent withIntermediateDirectories:YES attributes:nil
                       error:nil];
-  return [fm copyItemAtPath:path toPath:keep error:nil];
+  return keep;
 }
 
 void SyncDevice(NSString* device, NSString* name, NSString* app, NSString* deviceRoot, NSString* localRoot,
@@ -128,6 +129,11 @@ void SyncDevice(NSString* device, NSString* name, NSString* app, NSString* devic
   NSMutableSet* all = [NSMutableSet setWithArray:local.allKeys];
   [all addObjectsFromArray:remote.allKeys];
   NSFileManager* fm = NSFileManager.defaultManager;
+  auto fromDevice = [&](NSString* rel, NSString* dest) {
+    return DevicectlCopy(@[ @"device", @"copy", @"from", @"--device", device, @"--domain-type", @"appDataContainer",
+                            @"--domain-identifier", app, @"--source",
+                            [deviceRoot stringByAppendingPathComponent:rel], @"--destination", dest ]);
+  };
   for (NSString* rel in all) {
     NSDate* l = local[rel];
     NSDate* r = remote[rel];
@@ -135,16 +141,14 @@ void SyncDevice(NSString* device, NSString* name, NSString* app, NSString* devic
     // Seconds only: devicectl lists whole seconds.
     const double lt = l ? floor(l.timeIntervalSince1970) : 0, rt = r ? floor(r.timeIntervalSince1970) : 0;
     if (rt > lt + 1) {  // the device's is newer: to the Mac
-      if (l && !Backup(path, backups, rel)) {
+      if (l && ![fm copyItemAtPath:path toPath:BackupPath(backups, rel) error:nil]) {
         Say([NSString stringWithFormat:@"%@ not backed up, so not replaced", rel]);
         continue;
       }
       NSString* tmp = [path stringByAppendingString:@".sync"];
       [fm createDirectoryAtPath:path.stringByDeletingLastPathComponent withIntermediateDirectories:YES
                      attributes:nil error:nil];
-      bool ok = DevicectlCopy(@[ @"device", @"copy", @"from", @"--device", device, @"--domain-type",
-                                 @"appDataContainer", @"--domain-identifier", app, @"--source",
-                                 [deviceRoot stringByAppendingPathComponent:rel], @"--destination", tmp ]);
+      bool ok = fromDevice(rel, tmp);
       // In one step, with its time already set: cut short anywhere, there is
       // the old save or the new one.
       ok = ok && [fm setAttributes:@{NSFileModificationDate : r} ofItemAtPath:tmp error:nil] &&
@@ -152,6 +156,11 @@ void SyncDevice(NSString* device, NSString* name, NSString* app, NSString* devic
       if (!ok) [fm removeItemAtPath:tmp error:nil];
       Say([NSString stringWithFormat:ok ? @"%@ from %@" : @"%@ from %@: copy failed", rel, name]);
     } else if (lt > rt + 1) {  // the Mac's is newer: to the device
+      // (Newer by its clock: the device's is kept too, one of them may be wrong.)
+      if (r && !fromDevice(rel, BackupPath([backups stringByAppendingString:@" (Apple TV)"], rel))) {
+        Say([NSString stringWithFormat:@"%@ on %@ not backed up, so not replaced", rel, name]);
+        continue;
+      }
       if (DevicectlCopy(@[ @"device", @"copy", @"to", @"--device", device, @"--domain-type",
                            @"appDataContainer", @"--domain-identifier", app, @"--source", path,
                            @"--destination", [deviceRoot stringByAppendingPathComponent:rel] ]))

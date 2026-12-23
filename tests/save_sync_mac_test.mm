@@ -193,6 +193,26 @@ void TestReplace() {
   [fm removeItemAtPath:backups error:nil];
 }
 
+// The device's save is kept on the Mac before the Mac's newer one goes over
+// it, or it is left as it is.
+void TestDeviceBackup() {
+  NSFileManager* fm = NSFileManager.defaultManager;
+  NSString* rel = @"user_d/SGTA400";
+  Write(Tv(rel), @"tv", kTime);
+  Write(Mac(rel), @"mac", kTime + 100);
+  g_fail = @"copy from";
+  GtaivSyncSaves("test");
+  g_fail = nil;
+  EXPECT([Read(Tv(rel)) isEqual:@"tv"]);
+  GtaivSyncSaves("test");
+  EXPECT([Read(Tv(rel)) isEqual:@"mac"]);
+  NSString* backups = [DataDir() stringByAppendingPathComponent:@"save-backups"];
+  bool kept = false;
+  for (NSString* p in [fm enumeratorAtPath:backups])
+    if ([p hasSuffix:rel] && [Read([backups stringByAppendingPathComponent:p]) isEqual:@"tv"]) kept = true;
+  EXPECT(kept);
+}
+
 }  // namespace
 
 int main() {
@@ -207,6 +227,7 @@ int main() {
     TestNewerWins();
     TestListingFails();
     TestReplace();
+    TestDeviceBackup();
     [fm removeItemAtPath:root error:nil];
   }
   if (g_failures) return 1;
