@@ -55,7 +55,9 @@ bool DevicectlCopy(NSArray<NSString*>* args) {
 bool IsSave(NSString* rel) {
   NSString* name = rel.lastPathComponent;
   return rel.pathComponents.count == 2 && save_paths::IsProfileFolder(rel.pathComponents[0].UTF8String) &&
-         ([name hasPrefix:@"SGTA4"] || [name isEqualToString:@"ControlMap.dat"]);
+         ([name hasPrefix:@"SGTA4"] || [name isEqualToString:@"ControlMap.dat"]) &&
+         // Temporary files: this sync's, and save_cloud.mm's.
+         ![name hasSuffix:@".sync"] && ![name hasSuffix:@".part"];
 }
 
 // The saves on the Mac: relative path -> modification time.

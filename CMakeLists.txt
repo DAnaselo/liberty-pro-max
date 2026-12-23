@@ -422,6 +422,20 @@ if(GTAIV_TESTS AND NOT RECOMP_IOS)
     target_compile_options(gtaiv_save_cloud_util_test PRIVATE -fobjc-arc)
     target_link_libraries(gtaiv_save_cloud_util_test PRIVATE "-framework Foundation")
     add_test(NAME save_cloud_util COMMAND gtaiv_save_cloud_util_test)
+    # The iCloud save sync (src/save_cloud.mm) on temporary directories in
+    # place of the saves and the container.
+    add_executable(gtaiv_save_cloud_test tests/save_cloud_test.mm src/save_cloud.mm)
+    target_include_directories(gtaiv_save_cloud_test PRIVATE src)
+    target_compile_options(gtaiv_save_cloud_test PRIVATE -fobjc-arc -std=c++20)
+    target_link_libraries(gtaiv_save_cloud_test PRIVATE "-framework Foundation")
+    add_test(NAME save_cloud COMMAND gtaiv_save_cloud_test)
+    # What the Mac's sync with the Apple TV (src/save_sync_mac.mm, included
+    # by the test) takes for saves.
+    add_executable(gtaiv_save_sync_mac_test tests/save_sync_mac_test.mm)
+    target_include_directories(gtaiv_save_sync_mac_test PRIVATE src)
+    target_compile_options(gtaiv_save_sync_mac_test PRIVATE -fobjc-arc -std=c++20)
+    target_link_libraries(gtaiv_save_sync_mac_test PRIVATE "-framework Foundation")
+    add_test(NAME save_sync_mac COMMAND gtaiv_save_sync_mac_test)
     # Which unlocks the Steam sync keeps to send (src/steam_achievements.h):
     # none with the sync off or the trainer on. No Steam client is loaded.
     add_executable(gtaiv_steam_achievements_test tests/steam_achievements_test.cpp src/steam_achievements.cpp)

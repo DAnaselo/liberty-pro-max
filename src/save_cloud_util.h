@@ -83,7 +83,8 @@ inline bool ReplaceFileAtomically(NSString* from, NSString* to) {
   if (![fm fileExistsAtPath:from]) return false;
   [fm createDirectoryAtPath:to.stringByDeletingLastPathComponent withIntermediateDirectories:YES
                  attributes:nil error:nil];
-  NSString* tmp = [NSString stringWithFormat:@"%@.%@.part", to, NSUUID.UUID.UUIDString];
+  // One fixed name: what a replacement cut short leaves goes with the next.
+  NSString* tmp = [to stringByAppendingString:@".part"];
   [fm removeItemAtPath:tmp error:nil];
   if (![fm copyItemAtPath:from toPath:tmp error:nil]) return false;
   if (std::rename(tmp.fileSystemRepresentation, to.fileSystemRepresentation) != 0) {
