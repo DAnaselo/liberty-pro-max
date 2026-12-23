@@ -268,6 +268,19 @@ void TestWalk() {
   EXPECT(End(bad) == 0);
 }
 
+void TestIsCutShort() {
+  std::vector<uint8_t> save(100);
+  save_file::PutLe32(save.data() + save_file::kSizeAt, 100);
+  std::memcpy(save.data() + 0xC, "SAVE", 4);
+  EXPECT(!save_file::IsCutShort(save.data(), 100));
+  EXPECT(save_file::IsCutShort(save.data(), 99));
+  EXPECT(save_file::IsCutShort(save.data(), save_file::kHeaderSize));
+  EXPECT(!save_file::IsCutShort(save.data(), 101));  // longer: no sign of a write cut short
+  EXPECT(save_file::IsCutShort(nullptr, 0));
+  save[0xC] = 0;  // not a save (ControlMap.dat)
+  EXPECT(!save_file::IsCutShort(save.data(), 50));
+}
+
 // The sum before END: of the bytes before it, with the header's size the
 // data's own whatever the file's is.
 void TestBodySum() {
@@ -957,6 +970,7 @@ int main() {
   TestErrorHasFile();
   TestSmallestSave();
   TestWalk();
+  TestIsCutShort();
   TestBodySum();
   TestSealedTrailer();
   TestClassify();

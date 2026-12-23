@@ -88,6 +88,15 @@ inline uint32_t Le32(const uint8_t* p) {
   return uint32_t(p[0]) | uint32_t(p[1]) << 8 | uint32_t(p[2]) << 16 | uint32_t(p[3]) << 24;
 }
 
+// Whether a file is a save whose writing was cut short (the game or the
+// machine stopped, the disk full): the game empties the old one and fills it
+// again, so it is empty or shorter than its header says. head: the file's
+// first bytes, as many of kHeaderSize as it has.
+inline bool IsCutShort(const uint8_t* head, uint64_t file_size) {
+  return file_size == 0 ||
+         (file_size >= kHeaderSize && std::memcmp(head + 0xC, "SAVE", 4) == 0 && file_size < Le32(head + kSizeAt));
+}
+
 // The blocks of the save in p[0..n): each one's size, and where the data
 // ends, counted from p: just after "END" and its zero. False when the
 // bytes are not laid out as a save's within n. Nothing at or past p + n is

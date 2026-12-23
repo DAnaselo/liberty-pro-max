@@ -8,7 +8,9 @@
 
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 
+#include "save_file.h"
 #include "save_paths.h"
 
 extern "C" void GtaivCloudSavesStart();
@@ -31,13 +33,27 @@ constexpr double kTime = 1700000000;
 NSString* g_local;  // the game's saves folder
 NSString* g_cloud;  // the container's Documents
 
-void Write(NSString* path, NSString* text, double time) {
+// A save as the game writes it, as far as its size goes: `size` bytes of
+// which the first `have` were written.
+NSData* GameSave(uint32_t size, uint32_t have) {
+  NSMutableData* d = [NSMutableData dataWithLength:size];
+  auto* p = static_cast<uint8_t*>(d.mutableBytes);
+  save_file::PutLe32(p + save_file::kSizeAt, size);
+  std::memcpy(p + 0xC, "SAVE", 4);
+  return [d subdataWithRange:NSMakeRange(0, have)];
+}
+
+void WriteData(NSString* path, NSData* data, double time) {
   NSFileManager* fm = NSFileManager.defaultManager;
   [fm createDirectoryAtPath:path.stringByDeletingLastPathComponent withIntermediateDirectories:YES attributes:nil
                       error:nil];
-  [text writeToFile:path atomically:NO encoding:NSUTF8StringEncoding error:nil];
+  [data writeToFile:path atomically:NO];
   [fm setAttributes:@{NSFileModificationDate : [NSDate dateWithTimeIntervalSince1970:time]} ofItemAtPath:path
               error:nil];
+}
+
+void Write(NSString* path, NSString* text, double time) {
+  WriteData(path, [text dataUsingEncoding:NSUTF8StringEncoding], time);
 }
 
 NSString* Read(NSString* path) {
@@ -51,9 +67,8 @@ NSString* Cloud(NSString* rel) {
 }
 
 // A copy another device sent: the file and its sidecar.
-void WriteCloud(NSString* rel, NSString* text, double time) {
-  Write(Cloud(rel), text, time);
-  NSData* d = [text dataUsingEncoding:NSUTF8StringEncoding];
+void WriteCloudData(NSString* rel, NSData* d, double time) {
+  WriteData(Cloud(rel), d, time);
   unsigned char h[CC_SHA256_DIGEST_LENGTH];
   CC_SHA256(d.bytes, CC_LONG(d.length), h);
   NSMutableString* sha = [NSMutableString string];
@@ -61,6 +76,10 @@ void WriteCloud(NSString* rel, NSString* text, double time) {
   NSDictionary* m = @{@"time" : @(time), @"sha256" : sha, @"device" : @"other"};
   [[NSJSONSerialization dataWithJSONObject:m options:0 error:nil]
       writeToFile:[Cloud(rel) stringByAppendingString:@".json"] atomically:YES];
+}
+
+void WriteCloud(NSString* rel, NSString* text, double time) {
+  WriteCloudData(rel, [text dataUsingEncoding:NSUTF8StringEncoding], time);
 }
 
 // What the backups of one save hold, sorted.
@@ -249,6 +268,27 @@ void TestConflictCopy() {
   EXPECT([Read(Cloud(locked)) isEqualToString:@"canonical"]);
 }
 
+// A save cut short while it was written is newer than the whole one on the
+// other side, but it does not replace it: it is not sent, and not taken; at
+// the next start the whole one replaces it here.
+void TestCutShort() {
+  NSData* whole = GameSave(1000, 1000);
+  NSString* rel = @"user_i/SGTA400";
+  WriteCloudData(rel, whole, kTime);
+  WriteData(Local(rel), GameSave(1000, 600), kTime + 100);
+  GtaivCloudSavesFlush();
+  EXPECT([[NSData dataWithContentsOfFile:Cloud(rel)] isEqual:whole]);
+  GtaivCloudSavesStart();
+  EXPECT([[NSData dataWithContentsOfFile:Local(rel)] isEqual:whole]);
+
+  WriteData(Local(@"user_i/SGTA401"), whole, kTime);
+  WriteCloudData(@"user_i/SGTA401", GameSave(1000, 600), kTime + 100);
+  WriteData(Local(@"user_i/SGTA402"), NSData.data, kTime);
+  GtaivCloudSavesStart();
+  EXPECT([[NSData dataWithContentsOfFile:Local(@"user_i/SGTA401")] isEqual:whole]);
+  EXPECT(![NSFileManager.defaultManager fileExistsAtPath:Cloud(@"user_i/SGTA402")]);
+}
+
 }  // namespace
 
 int main() {
@@ -269,6 +309,7 @@ int main() {
     TestNoBackupNoReplace();
     TestFailureDoesNotPileUp();
     TestConflictCopy();
+    TestCutShort();
     [fm removeItemAtPath:root error:nil];
   }
   if (g_failures) return 1;

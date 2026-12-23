@@ -78,6 +78,8 @@ NSString* g_fail;  // the devicectl command that fails ("info files", ...), or n
 }
 @end
 
+#include "save_file.h"
+
 #define NSTask PretendTask
 #include "../src/save_sync_mac.mm"
 #undef NSTask
@@ -95,13 +97,27 @@ void Expect(bool ok, const char* what, int line) {
 
 constexpr double kTime = 1700000000;
 
-void Write(NSString* path, NSString* text, double time) {
+// A save as the game writes it, as far as its size goes: `size` bytes of
+// which the first `have` were written.
+NSData* GameSave(uint32_t size, uint32_t have) {
+  NSMutableData* d = [NSMutableData dataWithLength:size];
+  auto* p = static_cast<uint8_t*>(d.mutableBytes);
+  save_file::PutLe32(p + save_file::kSizeAt, size);
+  std::memcpy(p + 0xC, "SAVE", 4);
+  return [d subdataWithRange:NSMakeRange(0, have)];
+}
+
+void WriteData(NSString* path, NSData* data, double time) {
   NSFileManager* fm = NSFileManager.defaultManager;
   [fm createDirectoryAtPath:path.stringByDeletingLastPathComponent withIntermediateDirectories:YES attributes:nil
                       error:nil];
-  [text writeToFile:path atomically:NO encoding:NSUTF8StringEncoding error:nil];
+  [data writeToFile:path atomically:NO];
   [fm setAttributes:@{NSFileModificationDate : [NSDate dateWithTimeIntervalSince1970:time]} ofItemAtPath:path
               error:nil];
+}
+
+void Write(NSString* path, NSString* text, double time) {
+  WriteData(path, [text dataUsingEncoding:NSUTF8StringEncoding], time);
 }
 
 NSString* Read(NSString* path) {
@@ -213,6 +229,23 @@ void TestDeviceBackup() {
   EXPECT(kept);
 }
 
+// A save cut short while it was written is newer than the whole one on the
+// other side, but the whole one replaces it.
+void TestCutShort() {
+  NSData* whole = GameSave(1000, 1000);
+  WriteData(Mac(@"user_e/SGTA400"), GameSave(1000, 600), kTime + 100);
+  WriteData(Tv(@"user_e/SGTA400"), whole, kTime);
+  WriteData(Mac(@"user_e/SGTA401"), whole, kTime);
+  WriteData(Tv(@"user_e/SGTA401"), NSData.data, kTime + 100);
+  WriteData(Mac(@"user_e/SGTA402"), NSData.data, kTime);
+  GtaivSyncSaves("test");
+  for (NSString* rel in @[ @"user_e/SGTA400", @"user_e/SGTA401" ]) {
+    EXPECT([[NSData dataWithContentsOfFile:Mac(rel)] isEqual:whole]);
+    EXPECT([[NSData dataWithContentsOfFile:Tv(rel)] isEqual:whole]);
+  }
+  EXPECT(![NSFileManager.defaultManager fileExistsAtPath:Tv(@"user_e/SGTA402")]);
+}
+
 }  // namespace
 
 int main() {
@@ -228,6 +261,7 @@ int main() {
     TestListingFails();
     TestReplace();
     TestDeviceBackup();
+    TestCutShort();
     [fm removeItemAtPath:root error:nil];
   }
   if (g_failures) return 1;

@@ -20,6 +20,8 @@
 #import <CommonCrypto/CommonDigest.h>
 #import <Foundation/Foundation.h>
 #include <TargetConditionals.h>
+#include <fcntl.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 #include <algorithm>
@@ -30,6 +32,7 @@
 #include <mutex>
 #include <thread>
 
+#include "save_file.h"
 #include "save_cloud_util.h"
 #include "save_paths.h"
 
@@ -99,13 +102,25 @@ NSDate* MTime(NSString* path) {
   return [NSFileManager.defaultManager attributesOfItemAtPath:path error:nil].fileModificationDate;
 }
 
+// A save whose writing was cut short (save_file.h): never copied anywhere.
+bool CutShort(NSString* path) {
+  const int fd = open(path.fileSystemRepresentation, O_RDONLY);
+  if (fd < 0) return false;
+  uint8_t head[save_file::kHeaderSize] = {};
+  struct stat st;
+  const bool cut = fstat(fd, &st) == 0 && read(fd, head, sizeof head) >= 0 &&
+                   save_file::IsCutShort(head, uint64_t(st.st_size));
+  close(fd);
+  return cut;
+}
+
 // A cloud copy's sidecar: its write time and hash, or nil when the copy
-// and its sidecar do not match (yet).
+// and its sidecar do not match (yet), or the copy was cut short.
 NSDictionary* CloudMeta(NSString* file) {
   NSData* d = [NSData dataWithContentsOfFile:[file stringByAppendingString:@".json"]];
   NSDictionary* m = d ? [NSJSONSerialization JSONObjectWithData:d options:0 error:nil] : nil;
   if (![m isKindOfClass:NSDictionary.class] || !m[@"time"] || !m[@"sha256"]) return nil;
-  if (![Sha256(file) isEqualToString:m[@"sha256"]]) return nil;
+  if (![Sha256(file) isEqualToString:m[@"sha256"]] || CutShort(file)) return nil;
   return m;
 }
 
@@ -247,7 +262,9 @@ void Round(bool down, bool up) {
         claimed = std::max(claimed, SidecarTime(candidate));
       }
       const bool settled = !(up && haveLocal) || Settled(lp);
-      const double lt = haveLocal ? floor(MTime(lp).timeIntervalSince1970) : 0;
+      // (One cut short is older than any other: it stays here, and a cloud
+      // copy takes its place.)
+      const double lt = haveLocal && !CutShort(lp) ? floor(MTime(lp).timeIntervalSince1970) : 0;
       const double ct = meta ? [meta[@"time"] doubleValue] : 0;
       // A newer copy still on its way (its sidecar ahead of it, or either
       // not downloaded yet) is not sent over: it is left for the next round.

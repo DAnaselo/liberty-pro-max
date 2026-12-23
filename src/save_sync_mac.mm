@@ -11,10 +11,14 @@
 // nothing happens.
 
 #import <Foundation/Foundation.h>
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <unistd.h>
 
 #include <cstdio>
 #include <cstdlib>
 
+#include "save_file.h"
 #include "save_paths.h"
 
 namespace {
@@ -72,6 +76,18 @@ NSDictionary<NSString*, NSDate*>* LocalSaves(NSString* root) {
     if ([attrs.fileType isEqualToString:NSFileTypeRegular]) out[rel] = attrs.fileModificationDate;
   }
   return out;
+}
+
+// A save whose writing was cut short (save_file.h): never copied anywhere.
+bool CutShort(NSString* path) {
+  const int fd = open(path.fileSystemRepresentation, O_RDONLY);
+  if (fd < 0) return false;
+  uint8_t head[save_file::kHeaderSize] = {};
+  struct stat st;
+  const bool cut = fstat(fd, &st) == 0 && read(fd, head, sizeof head) >= 0 &&
+                   save_file::IsCutShort(head, uint64_t(st.st_size));
+  close(fd);
+  return cut;
 }
 
 // The files in a folder of the app's data on the device, or nil when that failed.
@@ -139,25 +155,33 @@ void SyncDevice(NSString* device, NSString* name, NSString* app, NSString* devic
     NSDate* r = remote[rel];
     NSString* path = [localRoot stringByAppendingPathComponent:rel];
     // Seconds only: devicectl lists whole seconds.
-    const double lt = l ? floor(l.timeIntervalSince1970) : 0, rt = r ? floor(r.timeIntervalSince1970) : 0;
+    // (One cut short is older than any other.)
+    const double lt = l && !CutShort(path) ? floor(l.timeIntervalSince1970) : 0;
+    double rt = r ? floor(r.timeIntervalSince1970) : 0;
     if (rt > lt + 1) {  // the device's is newer: to the Mac
-      if (l && ![fm copyItemAtPath:path toPath:BackupPath(backups, rel) error:nil]) {
-        Say([NSString stringWithFormat:@"%@ not backed up, so not replaced", rel]);
-        continue;
-      }
       NSString* tmp = [path stringByAppendingString:@".sync"];
       [fm createDirectoryAtPath:path.stringByDeletingLastPathComponent withIntermediateDirectories:YES
                      attributes:nil error:nil];
       bool ok = fromDevice(rel, tmp);
-      // In one step, with its time already set: cut short anywhere, there is
-      // the old save or the new one.
-      ok = ok && [fm setAttributes:@{NSFileModificationDate : r} ofItemAtPath:tmp error:nil] &&
-           std::rename(tmp.fileSystemRepresentation, path.fileSystemRepresentation) == 0;
-      if (!ok) [fm removeItemAtPath:tmp error:nil];
-      Say([NSString stringWithFormat:ok ? @"%@ from %@" : @"%@ from %@: copy failed", rel, name]);
-    } else if (lt > rt + 1) {  // the Mac's is newer: to the device
+      if (ok && CutShort(tmp)) {
+        [fm removeItemAtPath:tmp error:nil];
+        Say([NSString stringWithFormat:@"%@ on %@ is cut short", rel, name]);
+        rt = 0;  // the Mac's, if it has one, goes over it
+      } else if (ok && l && ![fm copyItemAtPath:path toPath:BackupPath(backups, rel) error:nil]) {
+        [fm removeItemAtPath:tmp error:nil];
+        Say([NSString stringWithFormat:@"%@ not backed up, so not replaced", rel]);
+      } else {
+        // In one step, with its time already set: cut short anywhere, there
+        // is the old save or the new one.
+        ok = ok && [fm setAttributes:@{NSFileModificationDate : r} ofItemAtPath:tmp error:nil] &&
+             std::rename(tmp.fileSystemRepresentation, path.fileSystemRepresentation) == 0;
+        if (!ok) [fm removeItemAtPath:tmp error:nil];
+        Say([NSString stringWithFormat:ok ? @"%@ from %@" : @"%@ from %@: copy failed", rel, name]);
+      }
+    }
+    if (lt > rt + 1) {  // the Mac's is newer: to the device
       // (Newer by its clock: the device's is kept too, one of them may be wrong.)
-      if (r && !fromDevice(rel, BackupPath([backups stringByAppendingString:@" (Apple TV)"], rel))) {
+      if (rt > 0 && !fromDevice(rel, BackupPath([backups stringByAppendingString:@" (Apple TV)"], rel))) {
         Say([NSString stringWithFormat:@"%@ on %@ not backed up, so not replaced", rel, name]);
         continue;
       }
