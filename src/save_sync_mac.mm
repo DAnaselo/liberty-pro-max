@@ -73,15 +73,36 @@ NSDictionary<NSString*, NSDate*>* LocalSaves(NSString* root) {
   return out;
 }
 
+// The files in a folder of the app's data on the device, or nil when that failed.
+NSArray<NSDictionary*>* DeviceFiles(NSString* device, NSString* app, NSString* folder, bool only_top) {
+  NSArray* args = @[ @"device", @"info", @"files", @"--device", device, @"--domain-type", @"appDataContainer",
+                     @"--domain-identifier", app, @"--subdirectory", folder ];
+  return Devicectl(only_top ? [args arrayByAddingObject:@"--no-recurse"] : args)[@"files"];
+}
+
+// Whether the port has no data on the device yet, asked when its saves could
+// not be listed. That fails on a new device, but also when it goes to sleep
+// or out of reach: taken for a device without saves, it would get every save
+// of the Mac's, over newer ones of its own.
+bool IsNew(NSString* device, NSString* app) {
+  // (Where install-ios.sh puts the game, so it is there.)
+  NSArray<NSDictionary*>* files = DeviceFiles(device, app, @"Library/Caches", true);
+  for (NSDictionary* f in files)
+    if ([[f[@"relativePath"] pathComponents].firstObject isEqual:@"gtaiv"]) return false;
+  return files != nil;
+}
+
 void SyncDevice(NSString* device, NSString* name, NSString* app, NSString* deviceRoot, NSString* localRoot,
                 NSString* backups) {
-  NSDictionary* listing = Devicectl(@[ @"device", @"info", @"files", @"--device", device, @"--domain-type",
-                                       @"appDataContainer", @"--domain-identifier", app, @"--subdirectory",
-                                       deviceRoot ]);
+  NSArray* files = DeviceFiles(device, app, deviceRoot, false);
+  if (!files && !IsNew(device, app)) {
+    Say([NSString stringWithFormat:@"%@: its saves could not be listed, so nothing is copied", name]);
+    return;
+  }
   NSMutableDictionary<NSString*, NSDate*>* remote = [NSMutableDictionary dictionary];
   NSISO8601DateFormatter* iso = [NSISO8601DateFormatter new];
   iso.formatOptions = NSISO8601DateFormatWithInternetDateTime | NSISO8601DateFormatWithFractionalSeconds;
-  for (NSDictionary* f in listing[@"files"]) {
+  for (NSDictionary* f in files) {
     NSString* rel = f[@"relativePath"];
     if (![f[@"resources"][@"isDirectory"] boolValue] && IsSave(rel)) {
       NSString* when = f[@"metadata"][@"lastModDate"];
@@ -90,7 +111,6 @@ void SyncDevice(NSString* device, NSString* name, NSString* app, NSString* devic
       if (d) remote[rel] = d;
     }
   }
-  // (No listing: the app has no saves folder yet, as on a new device.)
   NSDictionary<NSString*, NSDate*>* local = LocalSaves(localRoot);
   NSMutableSet* all = [NSMutableSet setWithArray:local.allKeys];
   [all addObjectsFromArray:remote.allKeys];
